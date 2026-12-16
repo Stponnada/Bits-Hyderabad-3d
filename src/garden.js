@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Geo, pip, bbox, centroid, addFlatPoly, addRibbon } from './geo.js';
 import { rng, canvasTex, grassTex, plainTex, noiseTex } from './textures.js';
+import { surfaceMaterial } from './surfaces.js';
 import { fbm, heightMods } from './world.js';
 import { leafTex, blob, merge, plantMaterials, extraPlants, noTreeZones, foliageGlow } from './plants.js';
 
@@ -43,7 +44,7 @@ function curve(pts, step = 0.8, closed = false) {
 const SHORE = curve([[-17.6, -81.5], [-16.2, -79.6], [-12, -78.3], [-6, -77.9], [-1, -79], [1.6, -82], [2.2, -87], [1.6, -94], [0, -100], [-1.6, -104]]);
 const MOUND = SHORE.concat([[-7, -109], [-18, -108], [-27, -101], [-28, -91], [-23, -84]]);
 const MOUND_BACK = [[-1.6, -104], [-7, -109], [-18, -108], [-27, -101], [-28, -91], [-23, -84], [-17.6, -81.5]];
-const WALK = curve([[-21.2, -71.6], [-16, -71.9], [-9, -71.8], [-2, -72.2], [3.2, -73.4], [6.6, -77], [7.9, -83], [7.8, -90], [6.6, -98], [4.2, -106]]);
+const WALK = curve([[-21.2, -71.6], [-16, -71.9], [-9, -71.8], [-2.5, -71.7], [4, -72.6], [7.6, -76.4], [8.6, -83], [8.4, -90], [7, -98], [4.6, -106]]);
 // the steps' western end curls back around the big trees
 const RETURN = [[-50.5, -36.5], [-51.8, -32.5], [-50.8, -28]];
 
@@ -67,11 +68,11 @@ const isLow = (p) => p[1] <= -131.9 && p[0] > -26;
 let amphiLine = null, inward = 1;      // the top step, west to east, and which side of it the lawn is on
 
 const hillAt = (x, z) => 8.6 * G2(x, z, -38, -127, 13.5) + 3.6 * G2(x, z, -55, -150, 12) + 5.4 * G2(x, z, -26, -107, 9.5) + 4.2 * G2(x, z, -45, -112, 8.5)
-  + 4.5 * G2(x, z, -63, -67, 7.5) * sstep(-50, -57, x);
+  + 4.0 * G2(x, z, -27, -95, 8) + 4.5 * G2(x, z, -63, -67, 7.5) * sstep(-50, -57, x);
 function moundAt(x, z) {
   if (x < -30 || x > 4 || z < -111 || z > -76 || !pip(x, z, MOUND)) return 0;
   const d = nearest(x, z, SHORE, false).d, back = nearest(x, z, MOUND_BACK, false).d;
-  return (1.5 * sstep(0, 2.2, d) + 4.0 * (1 - Math.exp(-d / 8.5))) * sstep(-1, 6, back) * (0.86 + 0.28 * fbm(x / 4, z / 4));
+  return (1.5 * sstep(0, 2.2, d) + 3.1 * (1 - Math.exp(-d / 8))) * sstep(-1, 6, back) * (0.74 + 0.52 * fbm(x / 5.5, z / 5.5));
 }
 const inPond = (x, z) => ((x - POND.x) * 0.878 + (z - POND.z) * 0.479) ** 2 / 81 + ((x - POND.x) * -0.479 + (z - POND.z) * 0.878) ** 2 / 225;
 // level of the open lawn, before the edges are shaped
@@ -111,6 +112,8 @@ const ringBase = () => lawnAt(RING.x, RING.z);
 let waterY = null;                      // the channel is one level pool, just below the highest lawn beside it
 function channelY() { return waterY ??= Math.max(...SHORE.map((p) => lawnAt(p[0] + 2, p[1]))) - 0.12; }
 
+let ROADS = [];
+const nearestRoad = (x, z) => Math.min(...ROADS.map((r) => nearest(x, z, r.pts, r.closed).d));
 export function prepareGarden(data) {
   const park = data.areas.find((a) => a.name === 'Rock Garden');
   if (!park) return;
@@ -142,7 +145,10 @@ export function prepareGarden(data) {
     inward = nearest(m[0], m[1] - 5, amphiLine, false).side;
   }
   heightMods.push(gardenHeight);
+  // the woodland here is low broadleaf and scrub, not tall evergreens
+  for (const t of data.trees) if (t[3] === 1 && inPark(t)) t[3] = 2 * (Math.abs(Math.round(t[0] * 7 + t[1] * 3)) % 2);
   data.rocks = data.rocks.filter((r) => !inPark(r));
+  ROADS = data.roads.filter((r) => !['foot', 'path', 'track'].includes(r.kind) && r.pts.some((p) => p[0] > -100 && p[0] < 90 && p[1] > -200 && p[1] < 10));
   const nearPond = (a) => Math.hypot(centroid(a.pts)[0] - POND.x, centroid(a.pts)[1] - POND.z) < 14;
   GARDEN.pond = data.areas.find((a) => a.kind === 'water' && nearPond(a))?.pts;
   data.areas = data.areas.filter((a) => !((a.kind === 'grass' || a.kind === 'water') && nearPond(a)));
@@ -153,7 +159,7 @@ export function prepareGarden(data) {
   data.roads.push({ kind: 'foot', w: 2.3, closed: false, garden: true, pts: WALK.filter((_, i) => i % 6 === 0 || i === WALK.length - 1) });
   data.roads.push({ kind: 'foot', w: 6, closed: true, garden: true, pts: ell(RING.x, RING.z, 5.4, 5.4, 0, 6.2832, 16).slice(0, -1) });
   noTreeZones.push([-30, -42, 20], [-14, -38, 16], [26, -98, 26], [36, -134, 17], [6, -62, 15], [8, -156, 12], [POND.x, POND.z, 18], [14, -116, 12], [-12, -156, 10],
-    [CLIFF.x + 4, CLIFF.z + 5, 11], [CLIFF.x + 4, CLIFF.z - 6, 11], [-8, -90, 16], [-20, -92, 10], [RING.x, RING.z, 13], [46, -120, 10], [-40, -128, 8]);
+    [21, -59, 7], [-3, -112, 7], [-38, -128, 12], [-28, -131, 9], [-45, -115, 9], [CLIFF.x + 4, CLIFF.z + 5, 11], [CLIFF.x + 4, CLIFF.z - 6, 11], [-8, -90, 16], [-20, -92, 10], [RING.x, RING.z, 13], [46, -120, 10]);
   for (const r of GARDEN.paths) for (const p of r.pts) noTreeZones.push([p[0], p[1], 3.4]);
   // nothing grows on the steps or in the wall's planting bed
   for (let i = 0; i < park.pts.length; i++) {
@@ -172,8 +178,8 @@ export function prepareGarden(data) {
   P(-16, -60.5, 'broad', 1.35, { tint: '#e2cfa0' }); P(-30.5, -82.5, 'broad', 1.35, { tint: '#dfe0a4' }); P(-37, -92, 'broad', 1.3, { tint: '#cfd39c' });
   P(22.6, -51.2, 'broad', 1.15, { tint: '#b7c59c' }); P(-15.5, -102.5, 'broad', 1.2, { tint: '#8fa07e' });
   // scrub woodland over the hillock
-  for (const [x, z, s, c] of [[-24, -106, 1.3, '#e0d998'], [-31, -103, 1.2, '#c8cf94'], [-20, -114, 1.3, '#cfd39c'], [-11, -117, 1.2, '#d6d29a'], [-5, -122, 1.15, '#c3cc92'], [-34, -114, 1.2, '#d9cf9c'], [-17, -124, 1.2, '#cfcb96'], [-27, -119, 1.1, '#d8cc9a'], [-49, -104, 1.4, '#c2cf96'], [-9, -134, 1.2, '#d2cf98'], [-22, -139, 1.3, '#c9cc92']]) P(x, z, 'broad', s, { tint: c });
-  for (const [x, z, s] of [[-31, -108, 1.2], [-23, -100.5, 1.0], [-15, -111, 1.1], [-36, -118, 1.1], [-20, -131, 1.2], [-14, -127, 1.0], [-4, -114.5, 0.9]]) P(x, z, 'scrub', s, { tint: '#d8c99a' });
+  for (const [x, z, s, c] of [[-24, -106, 1.3, '#e0d998'], [-31, -103, 1.2, '#c8cf94'], [-20, -114, 1.3, '#cfd39c'], [-11, -117, 1.2, '#d6d29a'], [-5, -122, 1.15, '#c3cc92'], [-17, -124, 1.2, '#cfcb96'], [-49, -104, 1.4, '#c2cf96'], [-9, -134, 1.2, '#d2cf98']]) P(x, z, 'broad', s, { tint: c });
+  for (const [x, z, s] of [[-31, -108, 1.2], [-23, -100.5, 1.0], [-15, -111, 1.1], [-20, -131, 1.2], [-14, -127, 1.0], [-4, -114.5, 0.9]]) P(x, z, 'scrub', s, { tint: '#d8c99a' });
   // small trees among the rocks on the north lawn
   P(9, -146, 'broad', 0.95, { tint: '#d3cf9e' }); P(13, -141, 'scrub', 1.2, { tint: '#cfc6a2' }); P(24, -143, 'broad', 0.9, { tint: '#d3cf9e' }); P(20, -147, 'scrub', 1.1, { tint: '#d8d2b4' }); P(3, -150, 'broad', 1.0, { tint: '#c6cc98' });
   P(28, -164, 'broad', 1.5); P(45, -152, 'broad', 1.3); P(-6, -166, 'broad', 1.4);
@@ -210,7 +216,7 @@ function rockData() {
 function graniteMaterial(tex) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.92, vertexColors: true });
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uRock = { value: tex };
+    sh.uniforms.uRock = { value: tex }; sh.uniforms.uWet = { value: new THREE.Vector4(-9, channelY(), -91, 1) };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRP; varying vec3 vRN;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vec4 rp = vec4(transformed, 1.0); vec3 rn = objectNormal;
@@ -218,7 +224,7 @@ function graniteMaterial(tex) {
           rp = instanceMatrix * rp; rn = mat3(instanceMatrix) * rn;
         #endif
         vRP = (modelMatrix * rp).xyz; vRN = mat3(modelMatrix) * rn;`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRP; varying vec3 vRN; uniform sampler2D uRock; float rockRelief;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRP; varying vec3 vRN; uniform sampler2D uRock; uniform vec4 uWet; float rockRelief;')
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec3 rn = normalize(vRN), rw = pow(abs(rn), vec3(4.0)); rw /= rw.x + rw.y + rw.z;
         vec4 ra = texture2D(uRock, vRP.zy * 0.42) * rw.x + texture2D(uRock, vRP.xz * 0.42) * rw.y + texture2D(uRock, vRP.xy * 0.42) * rw.z;
@@ -226,13 +232,14 @@ function graniteMaterial(tex) {
         float streak = texture2D(uRock, vec2((vRP.x - vRP.z) * 0.22, vRP.y * 0.018)).g;
         float steep = 1.0 - smoothstep(0.25, 0.75, abs(rn.y));
         vec3 rc = diffuseColor.rgb * (0.48 + 0.75 * ra.g + 0.25 * rb.g) * (0.66 + 0.5 * ra.r);
-        rc = mix(rc, rc * vec3(1.13, 0.97, 0.86), smoothstep(0.42, 0.6, rb.g));                // iron-stained feldspar
-        rc = mix(rc, dot(rc, vec3(0.33)) * vec3(0.98, 1.0, 0.99), 0.5 * smoothstep(0.5, 0.66, rb.b)); // weathered grey skin
-        rc *= 1.0 - 0.55 * steep * smoothstep(0.5, 0.68, streak);                                    // run-off stains
+        rc = mix(rc, rc * vec3(1.07, 0.98, 0.9), smoothstep(0.42, 0.6, rb.g));                // iron-stained feldspar
+        rc = mix(rc, dot(rc, vec3(0.33)) * vec3(0.98, 1.0, 0.99), 0.45 * smoothstep(0.46, 0.62, rb.b)); // weathered grey skin
+        rc *= 1.0 - 0.34 * steep * smoothstep(0.48, 0.7, streak) * smoothstep(0.35, 0.55, rb.r);                                    // run-off stains
         float lichen = smoothstep(0.53, 0.63, ra.b * 0.65 + rb.b * 0.35) * smoothstep(-0.2, 0.5, rn.y);
         rc = mix(rc, mix(vec3(0.16, 0.165, 0.125), vec3(0.34, 0.34, 0.26), ra.r), lichen * 0.6);
-        rc *= 0.55 + 0.45 * smoothstep(0.0, 0.35, ra.a);
-        rockRelief = ra.a * 0.02 + ra.g * 0.03 + ra.r * 0.004;
+        rc *= 1.0 - 0.3 * (1.0 - smoothstep(0.0, 0.5, ra.a)) * smoothstep(0.5, 0.6, rb.g);
+        rc *= 1.0 - 0.5 * uWet.w * smoothstep(uWet.y + 0.42, uWet.y + 0.12, vRP.y + ra.g * 0.2) * step(abs(vRP.x - uWet.x), 15.0) * step(abs(vRP.z - uWet.z), 17.0);   // damp line above the channel
+        rockRelief = ra.a * 0.008 + ra.g * 0.03 + ra.r * 0.004;
         diffuseColor.rgb = rc;`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         { vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition), r1 = cross(dy, normal), r2 = cross(normal, dx);
@@ -257,12 +264,12 @@ function turfMaterial(noise) {
         float blade = dot(ta * 0.62 + tb * 0.38, vec3(0.35, 0.5, 0.15));
         vec3 f1 = texture2D(uNoise, vGP / 3.7).rgb, f2 = texture2D(uNoise, vGP / 23.0).rgb, f3 = texture2D(uNoise, vGP.yx / 71.0).rgb;
         float wear = f2.r * 0.5 + f3.r * 0.24 + f1.r * 0.26 + (vColor.r - 0.5);
-        float dry = smoothstep(0.47, 0.64, wear);
+        float dry = smoothstep(0.39, 0.70, wear + (blade - 0.35) * 0.5);
         float bare = smoothstep(0.35, 0.75, vColor.g + (f1.g - 0.5) * 0.7);
-        vec3 green = mix(vec3(0.075, 0.135, 0.022), vec3(0.175, 0.215, 0.045), clamp(f2.g * 0.7 + f1.r * 0.5 - 0.1, 0.0, 1.0));
-        vec3 straw = mix(vec3(0.33, 0.255, 0.115), vec3(0.42, 0.30, 0.165), f1.g);
-        vec3 earth = mix(vec3(0.31, 0.175, 0.095), vec3(0.42, 0.265, 0.155), f1.r);
-        vec3 tc = mix(green, straw, dry * 0.82);
+        vec3 green = mix(vec3(0.115, 0.18, 0.026), vec3(0.245, 0.275, 0.05), clamp(f2.g * 0.7 + f1.r * 0.5 - 0.1, 0.0, 1.0));
+        vec3 straw = mix(vec3(0.36, 0.27, 0.115), vec3(0.46, 0.32, 0.175), f1.g);
+        vec3 earth = mix(vec3(0.22, 0.14, 0.085), vec3(0.36, 0.235, 0.14), f1.r);
+        vec3 tc = mix(green, straw, dry * 0.78);
         tc *= 0.42 + 2.9 * blade;
         tc = mix(tc, earth * (0.75 + blade), bare);
         turfRelief = (blade * 0.05 + f1.g * 0.012) * (1.0 - 0.6 * dry);
@@ -329,7 +336,7 @@ function waterMaterial(color, ripples, noise, pads = null) {
         float rank = 1.0 - smoothstep(0.34, 0.56, crowd) * 0.86;
         pad = smoothstep(rank - 0.03, rank + 0.03, pt.b) * step(0.16, pt.b);
         vec3 leaf = mix(vec3(0.085, 0.15, 0.04), vec3(0.22, 0.28, 0.085), pt.r);
-        leaf = mix(leaf, vec3(0.42, 0.31, 0.05), smoothstep(0.35, 0.8, pt.g) * 0.85);
+        leaf = mix(leaf, vec3(0.42, 0.31, 0.05), smoothstep(0.5, 0.9, pt.g) * 0.8);
         diffuseColor.rgb = mix(diffuseColor.rgb, leaf * (0.45 + pt.r * 0.9), pad);` : ''}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor + 0.12 * smoothstep(40.0, 160.0, length(vViewPosition)), 0.42, pad);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -340,7 +347,7 @@ function waterMaterial(color, ripples, noise, pads = null) {
           normal = normalize(mix((viewMatrix * vec4(wnrm, 0.0)).xyz, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, pad)); }`)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
         { vec3 up = inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix);
-          reflectedLight.indirectSpecular *= mix(vec3(0.16, 0.19, 0.11), vec3(1.0), smoothstep(0.12, 0.5, up.y + (wn.g - 0.5) * 0.12)); }`);
+          reflectedLight.indirectSpecular *= mix(vec3(0.24, 0.28, 0.16), vec3(1.1), smoothstep(0.06, 0.42, up.y + (wn.g - 0.5) * 0.12)); }`);
   };
   m.customProgramCacheKey = () => 'garden-water-v1-' + !!pads;
   return m;
@@ -367,7 +374,7 @@ function rubble(base = [172, 146, 116], mortar = '#4e4338') {
 function concreteTex() {
   return canvasTex(512, 512, (g, w, h) => {
     const r = rng(406);
-    g.fillStyle = '#a89f90'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#bba88a'; g.fillRect(0, 0, w, h);
     for (let i = 0; i < 70; i++) { const v = r() < 0.55 ? '70,60,48' : '214,206,190'; g.fillStyle = `rgba(${v},${r() * 0.11})`; g.beginPath(); g.ellipse(r() * w, r() * h, 12 + r() * 90, 8 + r() * 40, r() * 3, 0, 7); g.fill(); }
     for (let i = 0; i < 15000; i++) { const v = r() < 0.5 ? 60 : 226; g.fillStyle = `rgba(${v},${v},${v - 8},${r() * 0.16})`; g.fillRect(r() * w, r() * h, 1 + r() * 2, 1 + r() * 2); }
     for (let i = 0; i < 26; i++) { const x = r() * w, l = 40 + r() * 260, y = r() * h * 0.5, gr = g.createLinearGradient(0, y, 0, y + l); gr.addColorStop(0, 'rgba(50,42,34,0.2)'); gr.addColorStop(1, 'rgba(50,42,34,0)'); g.fillStyle = gr; g.fillRect(x, y, 3 + r() * 12, l); }
@@ -406,9 +413,9 @@ function fallTex() {
 
 // Rounded corestone boulder in unit space: a noisy ball with a few softly blended flats.
 // surf(dir) is reused to drape water over it.
-function makeRock(seed, detail = 3, rough = 0.3, cuts = 5, soft = 0.1) {
+function makeRock(seed, detail = 3, rough = 0.3, cuts = 5, soft = 0.1, cut = 0.7) {
   const q = rng(seed * 131 + 7);
-  const planes = Array.from({ length: cuts }, () => ({ v: new THREE.Vector3(q() - 0.5, (q() - 0.35) * 0.9, q() - 0.5).normalize(), c: 0.7 + q() * 0.22 }));
+  const planes = Array.from({ length: cuts }, () => ({ v: new THREE.Vector3(q() - 0.5, (q() - 0.35) * 0.9, q() - 0.5).normalize(), c: cut + q() * 0.22 }));
   const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; };
   const surf = (d) => {
     let n = 1 - rough / 2 + rough * (fbm(d.x * 1.3 + seed, d.z * 1.3 + d.y * 1.7 + seed * 1.7) * 0.8 + fbm(d.x * 3.4 + seed, d.y * 3.4 + d.z * 2.6) * 0.2);
@@ -457,7 +464,7 @@ export function hedgeLine(geo, pts, w, h, colTop, colBot, heightFn, skip, wobble
   rows.forEach((row, i) => {
     if (!row) { prev = null; return; }
     const ids = emit(row);
-    if (prev) for (let k = 0; k < prof.length - 1; k++) geo.i.push(prev[k], ids[k], prev[k + 1], prev[k + 1], ids[k], ids[k + 1]);
+    if (prev) for (let k = 0; k < prof.length - 1; k++) geo.i.push(prev[k], prev[k + 1], ids[k], prev[k + 1], ids[k + 1], ids[k]);
     if (!prev || !rows[i + 1]) for (let k = 1; k < prof.length - 1; k++) geo.i.push(ids[0], ids[k], ids[k + 1]);      // end cap (drawn double sided)
     for (let k = 1; k < prof.length - 1; k++) if (((i * 7 + k * 3) % 2) === 0) geo.tufts.push({ p: row[k].q, n: row[k].n, c: row[k].c });
     prev = ids;
@@ -553,10 +560,11 @@ export function buildGarden(scene, height, env) {
           if (a.side === inward && a.d < NS * TREAD) y = Math.min(y, -0.3 - NS * RISE * Math.max(0, Math.min(1, (a.d - 0.3) / (NS * TREAD - 1.3))));
           else if (isWall(q) && n.d < WALL) y = n.d < 1.2 ? 0 : lawnAt(x, z);
           const hill = hillAt(x, z) + moundAt(x, z) * 0.6;
-          wear += sstep(0.7, 3.5, hill) * 0.25; bare = sstep(1.2, 4.5, hill) * 0.62;
+          wear += sstep(0.7, 3.5, hill) * 0.25; bare = Math.max(sstep(1.2, 4.5, hill) * 0.62, pip(x, z, MOUND) ? 0.85 : 0);
           for (const [wx, wz, wr, w, b = 0] of WORN) { const e = G2(x, z, wx, wz, wr * 0.7); wear += w * e; bare = Math.max(bare, b * e); }
           if (isWall(q)) wear += 0.07 * sstep(WALL + 3, WALL, n.d);
         }
+        if (GARDEN.pond && pip(x, z, GARDEN.pond)) y = PY - 0.36;
         if (Math.hypot(x - RING.x, z - RING.z) < RING.steps[0] - 0.3) y = ringBase() - 0.35;   // below the plinth
         idx[k] = geo.vert([x, y, z], [0, 1, 0], x / 5, z / 5);
         cols.push(wear, bare, inside ? 0 : 1);
@@ -613,6 +621,15 @@ export function buildGarden(scene, height, env) {
     const c = bedAt(-107.6, -110.6, 1.2); if (c.length > 1) hedgeLine(hg, c, 1.9, 0.85, '#aebb33', '#5f731f', () => 0.06, null, 0.03);
     GARDEN.wallTop = off(wall, -0.85);
   }
+  // ---- paving from the garden's edge out to the roadside footpath
+  {
+    const pv = new Geo(), reach = (p) => Math.max(0, Math.min(5, nearestRoad(p[0], p[1]) - 4.6));
+    for (const [line, s] of [[wall.run, -wall.sign], [amphi.slice(RETURN.length * 4), -inward]]) {
+      const inner = offsetLine(line, -s * 0.24), outer = offsetLine(line, s).map((q, i) => { const p = line[i], w = reach(p); return [p[0] + (q[0] - p[0]) * w, p[1] + (q[1] - p[1]) * w]; });
+      strip(pv, line === wall.run ? inner : line, outer, 0.05, 0.05, 0.62);
+    }
+    add(pv.build(), surfaceMaterial('pavers', '#b87766', { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  }
   // ---- the low stone wall that carries on around the north lawn, below a grass verge
   {
     const face = off(low, LOW), back = off(low, LOW - 0.4), top = (x, z) => lawnAt(x, z) + 0.8;
@@ -623,15 +640,15 @@ export function buildGarden(scene, height, env) {
   const rockTex = rockData(), rockMat = graniteMaterial(rockTex);
   const bigs = [], smalls = [[], [], []], blocks = [];
   const tone = (c, v = 1) => new THREE.Color(c).multiplyScalar(v);
-  const TAN = '#b79674', GREY = '#9c8d7c', PALE = '#b5a695';
+  const TAN = '#b29370', GREY = '#8f8272', PALE = '#a3917a';
   const onPath = (x, z, m) => GARDEN.paths.some((p) => nearest(x, z, p.pts, false).d < m) || nearest(x, z, WALK, false).d < m - 0.4;
   const tint = () => { const q = r(); return tone(q < 0.45 ? GREY : q < 0.75 ? PALE : TAN, 0.8 + r() * 0.38); };
   const addSmall = (x, z, s, { lift = 0, flatten = 0.62 + r() * 0.34, tilt = 0.45, c = tint() } = {}) => { if (!onPath(x, z, 2 + s)) smalls[smalls[0].length <= smalls[1].length ? (smalls[0].length <= smalls[2].length ? 0 : 2) : (smalls[1].length <= smalls[2].length ? 1 : 2)].push({ x, z, s, y: height(x, z) + s * 0.2 + lift, f: flatten, tilt, c }); };
   const fall = fallTex(); waterTextures.push(fall);
   const fallMat = new THREE.MeshLambertMaterial({ map: fall, transparent: true, depthWrite: false, side: THREE.DoubleSide, color: '#eef4f6', emissive: '#8fa3ad', emissiveIntensity: 0.12, opacity: 0.6 });
   const m4 = new THREE.Matrix4(), quat = new THREE.Quaternion(), eul = new THREE.Euler();
-  const addRock = (x, y, z, sx, sy, sz, rotY, seed, { detail = 8, c = TAN, v = 1, rough, cuts, tilt = 0, falls } = {}) => {
-    const R = makeRock(seed, detail, rough, cuts);
+  const addRock = (x, y, z, sx, sy, sz, rotY, seed, { detail = 6, c = TAN, v = 1, rough, cuts, soft, cut, tilt = 0, falls } = {}) => {
+    const R = makeRock(seed, detail, rough, cuts, soft, cut);
     const M = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(tilt, rotY, tilt * 0.6, 'YXZ')), new THREE.Vector3(sx, sy, sz));
     bigs.push({ geo: R.geo, M, c: tone(c, v) });
     for (const f of falls || []) {
@@ -648,7 +665,7 @@ export function buildGarden(scene, height, env) {
       add(fg, fallMat, { receive: false }).renderOrder = 5;
     }
   };
-  const deep = waterMaterial('#2b2a12', ripples, noise), poolWater = waterMaterial('#2c3a2a', ripples, noise);
+  const deep = waterMaterial('#57501c', ripples, noise), poolWater = waterMaterial('#4f6446', ripples, noise);
   // water between two lines, lighter and browner where it shoals at the edges
   const ribbonWater = (A, B, y, mat) => {
     const w = new Geo(), c = [], n = A.length;
@@ -662,14 +679,16 @@ export function buildGarden(scene, height, env) {
   {
     const base = lawnAt(CLIFF.x + 6, CLIFF.z), { x: X, z: Z } = CLIFF;
     const falls = (a, w) => [{ a, w, floor: base + 0.05 }];
-    addRock(X + 0.6, base + 2.6, Z + 7.6, 4.1, 6.6, 4.9, 0.3, 11, { detail: 15, rough: 0.2, cuts: 4 });
-    addRock(X - 0.6, base + 3.6, Z + 1.0, 4.3, 7.6, 4.2, 1.1, 12, { detail: 15, rough: 0.22, cuts: 4, falls: falls(-0.1, 0.5) });
-    addRock(X - 0.4, base + 3.0, Z - 5.6, 4.0, 7.2, 3.9, 2.0, 13, { detail: 15, rough: 0.2, cuts: 4, v: 0.94, falls: falls(0.25, 0.4) });
-    addRock(X + 0.2, base + 1.8, Z - 11, 3.7, 5.4, 3.3, 0.7, 14, { detail: 12, rough: 0.22, v: 0.97 });
-    addRock(X + 0.4, base + 1.5, Z + 13, 3.2, 4.5, 3.2, 1.7, 15, { detail: 12, rough: 0.24, c: GREY });
-    addRock(X - 2.2, base + 10.2, Z - 2.4, 2.7, 2.3, 2.9, 0.4, 21, { detail: 10, rough: 0.2 });
-    addRock(X - 1.8, base + 9.4, Z - 7.6, 2.3, 2.0, 2.2, 1.2, 22, { detail: 10, rough: 0.2, c: PALE });
-    addRock(X - 1.6, base + 9.0, Z + 5.6, 2.9, 1.9, 2.8, 2.2, 25, { detail: 10, rough: 0.2 });
+    addRock(X + 0.2, base + 2.4, Z + 7.4, 4.9, 6.2, 6.4, 0.2, 11, { detail: 11, rough: 0.24, cuts: 13, soft: 0.07, cut: 0.62 });
+    addRock(X - 0.4, base + 2.2, Z + 0.4, 4.6, 5.6, 4.3, 1.2, 12, { detail: 11, rough: 0.24, cuts: 13, soft: 0.07, cut: 0.6, falls: falls(-0.1, 0.4) });
+    addRock(X - 0.6, base + 3.6, Z - 5.2, 4.2, 7.0, 3.2, 2.0, 13, { detail: 11, rough: 0.22, cuts: 13, soft: 0.07, cut: 0.6, v: 0.94, falls: falls(0.2, 0.35) });
+    addRock(X + 0.0, base + 2.4, Z - 10, 3.8, 6.4, 2.9, 0.7, 14, { detail: 10, rough: 0.24, cuts: 13, soft: 0.07, cut: 0.6, v: 0.97, c: PALE });
+    addRock(X + 0.6, base + 0.6, Z + 14.4, 3.0, 3.6, 3.0, 1.7, 15, { detail: 8, rough: 0.24, cuts: 8, c: GREY });
+    addRock(X - 0.9, base + 8.6, Z + 1.8, 3.6, 3.4, 3.7, 0.4, 21, { detail: 9, rough: 0.24, cuts: 11, soft: 0.07, cut: 0.62 });
+    addRock(X - 1.0, base + 10.4, Z - 8.4, 2.5, 2.2, 2.6, 1.2, 22, { detail: 8, rough: 0.2, c: PALE });
+    addRock(X - 3.0, base + 8.0, Z + 8.2, 3.6, 2.6, 3.4, 2.2, 25, { detail: 8, rough: 0.24, c: GREY });
+    addRock(X + 2.6, base + 4.0, Z - 2.2, 2.4, 2.6, 2.2, 1.9, 27, { rough: 0.24, cuts: 11, cut: 0.62, soft: 0.07 });
+    addRock(X + 1.8, base + 6.0, Z + 11.6, 2.8, 2.4, 2.9, 0.9, 28, { rough: 0.24, cuts: 11, cut: 0.62, soft: 0.07, c: PALE });
     addRock(X + 4.4, base + 0.6, Z + 3.6, 2.0, 1.7, 2.1, 0.7, 23, { rough: 0.22 });
     addRock(X + 4.3, base + 0.5, Z - 2.6, 1.8, 1.5, 1.9, 2.1, 24, { rough: 0.22, c: PALE });
     addRock(X + 4.0, base + 0.4, Z - 8.6, 1.5, 1.3, 1.7, 1.1, 26, { rough: 0.22 });
@@ -685,12 +704,12 @@ export function buildGarden(scene, height, env) {
   // where the steps curl round the trees
   addRock(-54.5, -0.2, -38.5, 4.4, 3.0, 3.3, 0.5, 31, { c: GREY, v: 0.85 }); addRock(-50.6, -0.7, -39.5, 2.2, 1.6, 2.0, 1.4, 32, { c: GREY, v: 0.9 });
   // hilltop: three house-sized tors showing above the trees
-  for (const [x, z, sx, sy, sz, lift, seed, c, v] of [[-38.5, -127.5, 6.2, 6.4, 5.4, 2.6, 41, TAN, 1.1], [-43.8, -129.5, 4.6, 4.6, 4.4, 1.6, 42, PALE, 1.1], [-34, -123, 4.0, 3.0, 3.6, 0.8, 48, GREY, 1],
-    [-28, -130.5, 5.2, 6.8, 4.6, 2.6, 43, TAN, 1.12], [-23.5, -133, 3.4, 3.2, 3.2, 0.8, 44, PALE, 1], [-45, -114.5, 4.8, 5.0, 4.2, 2.0, 45, TAN, 1.08], [-49.5, -117.5, 3.4, 3.4, 3.2, 1.0, 46, GREY, 1], [-55, -149, 3.4, 2.6, 2.9, 1.0, 47, PALE, 1], [-34, -112, 2.8, 2.2, 2.6, 0.7, 49, GREY, 1]])
-    addRock(x, height(x, z) + lift, z, sx, sy, sz, r() * 6, seed, { detail: 11, rough: 0.24, cuts: 5, c, v });
+  for (const [x, z, sx, sy, sz, lift, seed, c, v] of [[-38.5, -127.5, 7.2, 8.0, 6.4, 5.2, 41, TAN, 1.1], [-44.6, -129.5, 5.4, 6.4, 5.0, 4.0, 42, PALE, 1.1], [-34, -123, 4.0, 3.0, 3.6, 0.8, 48, GREY, 1],
+    [-28, -130.5, 6.0, 8.6, 5.2, 5.8, 43, TAN, 1.12], [-23.5, -133, 3.4, 3.2, 3.2, 0.8, 44, PALE, 1], [-45, -114.5, 5.8, 7.4, 5.0, 4.8, 45, TAN, 1.08], [-49.5, -117.5, 3.4, 3.4, 3.2, 1.0, 46, GREY, 1], [-55, -149, 3.4, 2.6, 2.9, 1.0, 47, PALE, 1], [-34, -112, 2.8, 2.2, 2.6, 0.7, 49, GREY, 1]])
+    addRock(x, height(x, z) + lift, z, sx, sy, sz, r() * 6, seed, { detail: 8, rough: 0.26, cuts: 12, soft: 0.07, cut: 0.62, c, v });
   for (let i = 0; i < 80; i++) { const x = -74 + r() * 78, z = -172 + r() * 80; if (pip(x, z, poly) && hillAt(x, z) > 1.0 && !pip(x, z, MOUND)) addSmall(x, z, 0.45 + r() * r() * 1.9); }
   // loose boulders on the lawn
-  for (const [x, z, sx, sy, sz, seed, c] of [[8.0, -81.0, 1.35, 0.95, 1.05, 51, PALE], [9.8, -71.4, 1.45, 0.7, 1.0, 52, TAN], [10.9, -71.0, 0.9, 0.55, 0.8, 53, PALE], [4.5, -74.9, 1.25, 0.75, 0.9, 54, TAN],
+  for (const [x, z, sx, sy, sz, seed, c] of [[11.3, -76.6, 1.15, 0.85, 0.95, 51, PALE], [13.4, -68.2, 1.45, 0.7, 1.0, 52, TAN], [14.5, -67.6, 0.9, 0.55, 0.8, 53, PALE], [4.4, -76.4, 1.15, 0.75, 0.9, 54, TAN],
     [33.2, -108.2, 2.7, 1.5, 1.9, 55, PALE], [33.6, -104.4, 1.6, 0.8, 1.2, 56, PALE], [28.2, -104.2, 0.9, 0.8, 0.8, 57, GREY], [35.6, -113.4, 1.0, 0.75, 0.8, 58, TAN], [24.4, -54.8, 1.2, 0.7, 0.9, 59, GREY], [21.6, -56.2, 1.0, 0.6, 0.8, 60, PALE], [-25, -35, 1.3, 0.35, 0.9, 61, TAN]])
     addRock(x, height(x, z) + sy * 0.35, z, sx, sy, sz, r() * 6, seed, { c, rough: 0.24, v: 1.08 });
   for (const [x, z, s] of [[16, -60, 0.5], [12, -118, 0.45], [26, -66, 0.4], [-9, -50, 0.5], [2, -62, 0.35], [17, -124, 0.5], [40, -122, 0.4], [-18, -45, 0.4]]) addSmall(x, z, s, { flatten: 0.5 });
@@ -701,22 +720,22 @@ export function buildGarden(scene, height, env) {
   const onMound = (d, along) => { const p = SHORE[Math.round(along * (SHORE.length - 1))], a = SHORE[Math.max(0, Math.round(along * (SHORE.length - 1)) - 1)], b = SHORE[Math.min(SHORE.length - 1, Math.round(along * (SHORE.length - 1)) + 1)];
     const l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = (b[1] - a[1]) / l, nz = -(b[0] - a[0]) / l; return [p[0] + nx * d, p[1] + nz * d]; };
   {
-    const cell = 0.92;
+    const cell = 0.86;
     for (let z = -111; z < -76; z += cell) for (let x = -29; x < 4; x += cell) {
       const px = x + (r() - 0.5) * 0.55, pz = z + (r() - 0.5) * 0.55;
       if (!pip(px, pz, MOUND)) continue;
       const d = nearest(px, pz, SHORE, false).d, back = nearest(px, pz, MOUND_BACK, false).d;
       if (d < 0.15) continue;
       const face = d < 6.5;
-      if (r() > (face ? 0.93 : 0.4) * (back < 3 && !face ? 0.6 : 1)) continue;
-      addSmall(px, pz, face ? 0.5 + r() * 0.34 + (r() < 0.09 ? 0.35 : 0) : 0.4 + r() * r() * 1.0, { lift: 0.04 });
+      if (r() > (face ? 0.95 : 0.55) * (back < 3 && !face ? 0.6 : 1)) continue;
+      addSmall(px, pz, face ? 0.5 + r() * 0.34 + (r() < 0.09 ? 0.35 : 0) : 0.42 + r() * r() * 1.35, { lift: 0.04 });
     }
     // footing course along the water, then the larger stones that anchor the corner
     const line = densify(SHORE, 0.95); line.forEach((p) => addSmall(p[0] + (r() - 0.5) * 0.3, p[1] + (r() - 0.5) * 0.3, 0.52 + r() * 0.22, { lift: 0.02 }));
     for (const [al, d, sx, sy, sz, seed, c] of [[0.36, 1.7, 1.7, 1.45, 1.5, 71, TAN], [0.28, 0.9, 1.5, 0.8, 1.1, 72, PALE], [0.2, 2.6, 1.3, 1.1, 1.1, 73, GREY], [0.46, 2.6, 1.2, 1.1, 1.0, 74, PALE], [0.62, 4.8, 1.5, 1.2, 1.2, 75, GREY], [0.72, 6.5, 1.5, 1.4, 1.3, 76, TAN], [0.52, 6.8, 1.4, 1.1, 1.2, 77, PALE], [0.84, 4.6, 1.3, 1.1, 1.1, 78, GREY], [0.4, 10.5, 1.6, 1.3, 1.4, 79, GREY], [0.66, 10, 1.8, 1.4, 1.5, 80, PALE]]) {
       const [x, z] = onMound(d, al); addRock(x, height(x, z) + sy * 0.4, z, sx, sy, sz, r() * 6, seed, { c, rough: 0.24, v: 0.98 });
     }
-    for (const [al, d, sx, sz, seed, t] of [[0.34, 7.6, 3.4, 2.2, 81, 0.16], [0.24, 6.4, 2.6, 1.8, 82, 0.12], [0.44, 12.5, 3.2, 2.4, 83, 0.1], [0.58, 12.5, 2.6, 2.2, 84, -0.1], [0.16, 8, 2.4, 1.8, 85, 0.1]]) {
+    for (const [al, d, sx, sz, seed, t] of [[0.34, 7.6, 3.4, 2.2, 81, 0.16], [0.24, 6.4, 2.6, 1.8, 82, 0.12], [0.44, 12.5, 3.2, 2.4, 83, 0.1], [0.58, 12.5, 2.6, 2.2, 84, -0.1], [0.16, 8, 2.4, 1.8, 85, 0.1], [0.5, 9.5, 2.6, 1.9, 86, 0.14], [0.7, 12, 2.8, 2.2, 87, 0.1], [0.3, 13, 2.6, 2.0, 88, 0.12], [0.8, 9, 2.2, 1.8, 89, 0.1]]) {
       const [x, z] = onMound(d, al); addRock(x, height(x, z) + 0.15, z, sx, 0.75, sz, r() * 6, seed, { c: PALE, v: 0.92, rough: 0.22, tilt: t });
     }
     // low dry-stone terraces
@@ -741,7 +760,7 @@ export function buildGarden(scene, height, env) {
   const pads3d = [];
   if (GARDEN.pond) {
     const c = centroid(GARDEN.pond), pts = curve(GARDEN.pond.filter((_, i) => i % 2 === 0), 1, true), top = PY + 0.24, y = PY - 0.1;
-    const water = waterMaterial('#241f0f', ripples, noise, padTex());
+    const water = waterMaterial('#463a22', ripples, noise, padTex());
     const pg = new Geo(); addFlatPoly(pg, pts, [], y, 1 / 9); const pc = []; for (let i = 0; i < pg.p.length; i++) pc.push(1);
     const pb = pg.build(); pb.setAttribute('color', new THREE.Float32BufferAttribute(pc, 3)); add(pb, water);
     const loop = pts.concat([pts[0]]), grow = (d) => loop.map((p) => { const l = Math.hypot(p[0] - c[0], p[1] - c[1]); return [p[0] + ((p[0] - c[0]) / l) * d, p[1] + ((p[1] - c[1]) / l) * d]; });
@@ -829,8 +848,8 @@ export function buildGarden(scene, height, env) {
     list.forEach((s, i) => { d.position.set(0, 0, 0); d.rotation.set(0, 0, 0); d.scale.set(1, 1, 1); place(s, i); d.updateMatrix(); im.setMatrixAt(i, d.matrix); im.setColorAt(i, color ? color(s, i) : white); });
     im.castShadow = cast; im.receiveShadow = receive; im.computeBoundingSphere(); to.add(im); return im;
   };
-  smalls.forEach((list, v) => instances(makeRock(91 + v * 7, 2, 0.32, 8, 0.07).geo, rockMat, list.filter((s) => pip(s.x, s.z, poly)),
-    (s) => { d.position.set(s.x, s.y, s.z); d.rotation.set((r() - 0.5) * s.tilt * 2, r() * 6.28, (r() - 0.5) * s.tilt * 2); d.scale.set(s.s * (0.92 + r() * 0.4), s.s * s.f, s.s * (0.85 + r() * 0.3)); }, (s) => s.c, { to: g }));
+  smalls.forEach((list, v) => [2, 1].forEach((detail) => instances(makeRock(91 + v * 7, detail, 0.32, 8, 0.07).geo, rockMat, list.filter((s) => pip(s.x, s.z, poly) && (s.s > 0.72) === (detail === 2)),
+    (s) => { d.position.set(s.x, s.y, s.z); d.rotation.set((r() - 0.5) * s.tilt * 2, r() * 6.28, (r() - 0.5) * s.tilt * 2); d.scale.set(s.s * (0.92 + r() * 0.4), s.s * s.f, s.s * (0.85 + r() * 0.3)); }, (s) => s.c, { to: g })));
   instances(makeRock(131, 1, 0.16, 9, 0.05).geo, rockMat, blocks, (s) => { d.position.set(s.x, s.y, s.z); d.rotation.set((r() - 0.5) * 0.2, r() * 6.28, (r() - 0.5) * 0.2); d.scale.set(s.s * 1.25, s.s * 0.72, s.s); }, (s) => s.c, { cast: false });
 
   // ---- the paved walk: three abreast, sawn stone bedded in the turf
@@ -864,7 +883,7 @@ export function buildGarden(scene, height, env) {
     const a = new THREE.Color(c), b = col2 && new THREE.Color(col2);
     for (let i = 0; i < n; i++) {
       const t = r() * 6.283, u = r() * 1.5 - 0.5, q = Math.sqrt(1 - u * u), N = [Math.cos(t) * q, u, Math.sin(t) * q];
-      tufts.push({ p: [x + N[0] * rad, y + h / 2 + (N[1] * h) / 2, z + N[2] * rad], n: [N[0], Math.max(0.2, u + 0.5), N[2]], c: (b && r() < share ? b : a).clone().multiplyScalar(0.7 + 0.35 * (u + 0.5) + r() * 0.15).toArray() });
+      tufts.push({ p: [x + N[0] * rad, y + h / 2 + (N[1] * h) / 2, z + N[2] * rad], n: [N[0], Math.max(0.2, u + 0.5), N[2]], c: (b && r() < share ? b : a).clone().multiplyScalar(0.95 + 0.5 * (u + 0.5) + r() * 0.25).toArray() });
     }
   };
   // shrubs growing out of the rock mound
@@ -876,7 +895,7 @@ export function buildGarden(scene, height, env) {
   // flowering ring on the pond island
   for (let i = 0; i < 26; i++) { const a = i * 0.2417 + r() * 0.1; if (Math.abs(((a + 2.76) % 6.283) - 0) < 0.2) continue; bushes.push({ x: POND.x + Math.cos(a) * 3.05, z: POND.z + Math.sin(a) * 3.05, y: PY + 0.34, rad: 0.42, h: 0.42, c: i % 4 ? '#5c6a34' : '#6f5a44', flower: '#b0402a', n: 14 }); }
   for (const b of bushes) clump(b.x, b.y, b.z, b.rad * 0.98, b.h, b.c, b.n ?? Math.round(26 + b.rad * b.h * 20), b.flower, 0.3);
-  instances(merge([{ geo: blob(1, 2, 1, 3, '#ffffff', '#6f6f6f', 0.3), up: 0.7, uvWorld: true }]), mats.solid, bushes, (s) => { d.position.set(s.x, s.y + s.h * 0.46, s.z); d.rotation.y = r() * 6; d.scale.set(s.rad * 0.96, s.h * 0.52, s.rad * 0.96); }, (s) => new THREE.Color(s.c).multiplyScalar(0.9 + r() * 0.2), { receive: false });
+  instances(merge([{ geo: blob(1, 2, 1, 3, '#ffffff', '#8c8c8c', 0.3), up: 0.7, uvWorld: true }]), mats.solid, bushes, (s) => { d.position.set(s.x, s.y + s.h * 0.46, s.z); d.rotation.y = r() * 6; d.scale.set(s.rad * 0.96, s.h * 0.52, s.rad * 0.96); }, (s) => new THREE.Color(s.c).multiplyScalar(1.45 + r() * 0.3), { receive: false });
   instances(merge([{ geo: blob(1, 2, 1, 5, '#ffffff', '#6f6f6f', 0.12), up: 0.6, uvWorld: true }]), mats.solid, topiary, (s) => { d.position.set(s[0], 0.1 + s[2] * 0.85, s[1]); d.scale.set(s[2] * 0.62, s[2] * 0.95, s[2] * 0.62); }, () => new THREE.Color('#54733a'));
   // pots with bougainvillea along the steps and the wall, small ones on the channel's kerb
   {
@@ -890,25 +909,25 @@ export function buildGarden(scene, height, env) {
   }
   // sago palms: rosettes of stiff arching fronds on a short stem
   {
-    const parts = [], N = 20, stem = new THREE.CylinderGeometry(0.16, 0.24, 0.6, 7); stem.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(stem.attributes.position.count * 3).fill(0.28), 3));
+    const parts = [], N = 17, stem = new THREE.CylinderGeometry(0.16, 0.24, 0.6, 7); stem.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(stem.attributes.position.count * 3).fill(0.28), 3));
     parts.push({ geo: stem, matrix: new THREE.Matrix4().makeTranslation(0, 0.3, 0), uvWorld: true });
     for (let i = 0; i < N; i++) {
-      const f = new THREE.PlaneGeometry(0.36, 1.35, 2, 4); f.translate(0, 0.675, 0); const p = f.attributes.position, cc = new Float32Array(p.count * 3);
+      const f = new THREE.PlaneGeometry(0.36, 1.35, 2, 3); f.translate(0, 0.675, 0); const p = f.attributes.position, cc = new Float32Array(p.count * 3);
       for (let k = 0; k < p.count; k++) { const y = p.getY(k), x = p.getX(k); p.setZ(k, 0.42 * y * y + Math.abs(x) * 0.5); cc.fill(0.55 + 0.4 * (y / 1.35), k * 3, k * 3 + 3); }
       f.setAttribute('color', new THREE.BufferAttribute(cc, 3)); f.computeVertexNormals();
       parts.push({ geo: f, matrix: new THREE.Matrix4().makeRotationY(i * 2.4).multiply(new THREE.Matrix4().makeRotationX(0.25 + (i / N) * 0.95)).setPosition(0, 0.58, 0), up: 1.1, two: true });
     }
     const list = [[23.3, -57.6, 1.35], [24.8, -56.4, 1.2], [22.2, -54.4, 1.15], [36.6, -114, 1.1], [34.6, -115, 1.0], [3.4, -27.6, 1.25, 0.03], [8.9, -32, 1.3, 0.03], [10.2, -33.8, 1.0, 0.03], [RING.x, RING.z, 1.0, ringBase() + RING.steps.length * RING.rise], [-46, -50, 0.9]];
     for (const [al, dd, s] of [[0.5, 11, 1.5], [0.46, 12.5, 1.5], [0.56, 12, 1.3], [0.36, 13.5, 1.0], [0.2, 10.5, 1.0], [0.3, 8, 0.9]]) { const [x, z] = onMound(dd, al); list.push([x, z, s, height(x, z) + 0.2]); }
-    for (let i = 0; i < 9; i++) list.push([0.4 + r() * 4.2 - 2, -106.5 - r() * 3.6, 0.55 + r() * 0.35, undefined, r() < 0.5 ? '#c9cc5a' : '#93ad5c']);
-    instances(merge(parts), mats.frond, list, (s) => { d.position.set(s[0], s[3] ?? height(s[0], s[1]), s[1]); d.rotation.y = r() * 6; d.scale.setScalar(s[2]); }, (s) => new THREE.Color(s[4] || '#6f8a4a'), { receive: false });
+    for (let i = 0; i < 9; i++) list.push([0.4 + r() * 4.2 - 2, -106.5 - r() * 3.6, 0.4 + r() * 0.28, undefined, r() < 0.6 ? '#d0d268' : '#93ad5c']);
+    instances(merge(parts), mats.frond, list, (s) => { d.position.set(s[0], s[3] ?? height(s[0], s[1]), s[1]); d.rotation.y = r() * 6; d.scale.setScalar(s[2]); }, (s) => new THREE.Color(s[4] || '#86a35c'), { receive: false });
   }
   // loose leaf tufts break up every clipped surface and silhouette
   {
     const q = new THREE.PlaneGeometry(1, 1); q.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(12).fill(1), 3));
     for (let i = 0; i < 4; i++) q.attributes.uv.setXY(i, q.attributes.uv.getX(i) * 0.3, q.attributes.uv.getY(i) * 0.3);
     const n = new THREE.Vector3(), c = new THREE.Color(), mat = mats.shell.clone(); mat.side = THREE.DoubleSide; mat.onBeforeCompile = mats.shell.onBeforeCompile;
-    instances(q, mat, tufts, (t) => { n.set(t.n[0] + (r() - 0.5) * 0.9, t.n[1] + (r() - 0.5) * 0.7, t.n[2] + (r() - 0.5) * 0.9).normalize(); d.position.set(...t.p); d.lookAt(t.p[0] + n.x, t.p[1] + n.y, t.p[2] + n.z); d.rotateZ(r() * 6.28); d.scale.setScalar(0.26 + r() * 0.2); }, (t) => c.setRGB(...t.c).multiplyScalar(0.95 + r() * 0.35), { cast: false });
+    instances(q, mat, tufts, (t) => { n.set(t.n[0] + (r() - 0.5) * 0.9, t.n[1] + (r() - 0.5) * 0.7, t.n[2] + (r() - 0.5) * 0.9).normalize(); d.position.set(...t.p); d.lookAt(t.p[0] + n.x, t.p[1] + n.y, t.p[2] + n.z); d.rotateZ(r() * 6.28); d.scale.setScalar(0.28 + r() * 0.24); }, (t) => c.setRGB(...t.c).multiplyScalar(0.95 + r() * 0.35), { cast: false });
   }
 
   // ---- lamp posts with a tilted solar panel, spike lights around the pond and the mound
