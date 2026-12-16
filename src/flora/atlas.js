@@ -70,7 +70,7 @@ function feather(g, r, { fronds, hue, sat, lum, dry = 0.08 }) {
   for (const f of list) {
     g.save(); g.translate(f.x, f.y); g.rotate(f.a);
     const brown = r() < dry, l = lum * (0.72 + f.d * 0.46);
-    const h = brown ? 44 : hue + (r() - 0.5) * 12, s = brown ? 34 : sat;
+    const h = brown ? 58 : hue + (r() - 0.5) * 12, s = brown ? 34 : sat;
     g.strokeStyle = hsl(h, s * 0.8, l * 0.75); g.lineWidth = 1.6; g.beginPath(); g.moveTo(0, 0); g.lineTo(f.L, 0); g.stroke();
     const pairs = 9;
     for (let i = 1; i <= pairs; i++) for (const side of [-1, 1]) {
@@ -78,7 +78,7 @@ function feather(g, r, { fronds, hue, sat, lum, dry = 0.08 }) {
       g.save(); g.translate(f.L * t * 0.96, 0); g.rotate(side * 1.05);
       for (let q = 0; q < 8; q++) {
         g.fillStyle = hsl(h, s, l * (0.82 + r() * 0.36));
-        for (const e of [-1, 1]) { g.save(); g.translate(((q + 0.6) / 8) * pl, 0); g.rotate(e * 1.1); g.beginPath(); g.ellipse(4, 0, 5.2, 2.3, 0, 0, 7); g.fill(); g.restore(); }
+        for (const e of [-1, 1]) { g.save(); g.translate(((q + 0.6) / 8) * pl, 0); g.rotate(e * 1.1); g.beginPath(); g.ellipse(2.4, 0, 3.4, 1.7, 0, 0, 7); g.fill(); g.restore(); }
       }
       g.restore();
     }
@@ -121,9 +121,9 @@ function barkTile(g, r, { base, dark, light, ridges, rings, patches }) {
 }
 
 const PAINT = {
-  broad: (g, r) => spray(g, r, { shoots: 9, leaves: 22, len: 74, wid: 0.27, hue: 86, sat: 24, lum: 41, reach: 400, old: 0.04 }),
+  broad: (g, r) => spray(g, r, { shoots: 9, leaves: 22, len: 74, wid: 0.27, hue: 93, sat: 22, lum: 39, reach: 400, old: 0.04 }),
   glossy: (g, r) => spray(g, r, { shoots: 9, leaves: 22, len: 66, wid: 0.33, hue: 82, sat: 33, lum: 44, reach: 405, old: 0.03 }),
-  feather: (g, r) => feather(g, r, { fronds: 49, hue: 80, sat: 24, lum: 46, dry: 0.03 }),
+  feather: (g, r) => feather(g, r, { fronds: 49, hue: 80, sat: 24, lum: 48, dry: 0.02 }),
   euca: (g, r) => spray(g, r, { shoots: 7, leaves: 22, len: 104, wid: 0.085, hue: 82, sat: 21, lum: 50, reach: 330, droop: 1, hang: true, spread: 1.15, hueVar: 8, old: 0.07 }),
   ashoka: (g, r) => spray(g, r, { shoots: 8, leaves: 22, len: 112, wid: 0.13, hue: 94, sat: 27, lum: 34, reach: 330, hang: true, hueVar: 8 }),
   small: (g, r) => spray(g, r, { shoots: 13, leaves: 24, len: 36, wid: 0.36, hue: 79, sat: 32, lum: 43, reach: 440, old: 0.05 }),

@@ -18,14 +18,14 @@ const MIX = {
   garden: [['round', 24], ['flame', 12], ['pongam', 26], ['rain', 14], ['pelto', 12], ['terminalia', 5], ['bare', 7]],
   hostel: [['pongam', 26], ['terminalia', 16], ['round', 26], ['pelto', 16], ['rain', 10], ['bare', 6]],
   wild: [['thorn', 34], ['pelto', 18], ['pongam', 14], ['round', 12], ['bare', 10], ['scrub', 12]],
-  wood: [['pelto', 26], ['thorn', 22], ['round', 14], ['pongam', 14], ['euca2', 8], ['bare', 8], ['rain', 8]],
+  wood: [['pelto', 34], ['rain', 14], ['euca2', 14], ['round', 14], ['pongam', 10], ['bare', 8], ['thorn', 6]],
   upright: [['ashoka', 46], ['euca', 18], ['euca2', 16], ['round', 20]],
   low: [['thorn', 40], ['scrub', 42], ['bare', 12], ['tecoma', 3], ['bougain', 3]],
   bed: [['scrub', 30], ['thorn', 22], ['bougain', 24], ['tecoma', 18], ['pongam', 6]],
   plantation: [['euca', 62], ['euca2', 36], ['thorn', 2]],
 };
 // relative size of the modelled species against the survey's crown scale
-const SIZE = { thorn: 1.15, scrub: 1.1, bougain: 1.1, tecoma: 1.15, cycad: 1, palm: 1, fan: 1, ashoka: 0.95, rain: 0.95, pelto: 1, euca: 1, euca2: 1 };
+const SIZE = { round: 1.12, flame: 1.12, pongam: 1.15, thorn: 1.15, scrub: 1.1, bougain: 1.1, tecoma: 1.15, cycad: 1, palm: 1, fan: 1, ashoka: 0.95, rain: 1.02, pelto: 1.08, euca: 1, euca2: 1 };
 const WOODY = new Set(['round', 'flame', 'pongam', 'rain', 'pelto', 'terminalia', 'bare']);
 const RADIUS = { round: 3.9, flame: 3.6, pongam: 3.4, rain: 5.4, pelto: 4.4, terminalia: 3.4, bare: 3.5 };
 
@@ -66,11 +66,12 @@ export function createPlanting(data, isForest) {
     // companions of scrub are small: low thicket rather than miniature shade trees
     if (added && s < 0.62 && WOODY.has(species)) { species = pick(MIX.low, h2); s *= 1.5; }
     s *= SIZE[species] ?? 1;
+    if (road < 9 && !outside && WOODY.has(species)) s *= 1.12;                 // the avenues are the oldest planting
     let w = s * wide;
     // keep crowns out of walls
     if (RADIUS[species] && wall < RADIUS[species] * w) w = Math.max(s * 0.5, (wall + 0.5) / RADIUS[species]);
     // dry-season colour: broad drifts of duller or yellower foliage, then tree-to-tree variation
-    const patch = noise(x / 60, z / 60 + 31), v = (0.8 + h3 * 0.34) * (0.92 + patch * 0.16), dry = Math.max(0, patch - 0.45) * 0.5 + (h2 > 0.93 ? 0.25 : 0);
+    const patch = noise(x / 60, z / 60 + 31), v = (0.8 + h3 * 0.34) * (0.92 + patch * 0.16), dry = Math.max(0, patch - 0.45) * 0.35 + (h2 > 0.93 ? 0.25 : 0);
     const color = tint ? new THREE.Color(tint) : new THREE.Color().setRGB(v * (1 + dry * 0.55), v * (1 + dry * 0.12), v * (1 - dry * 0.35));
     return { x, y, z, s, w, rot: t.rot ?? h * 6.283, species, color };
   };

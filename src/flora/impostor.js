@@ -121,7 +121,7 @@ const sample = (shadow) => `
   diffuseColor.a = min(1.0, fA.a * (1.0 + fLod * 0.12));
 `;
 // Light scattered between leaves keeps a shaded crown well above black.
-export const softShadow = (chunk, leaf) => chunk.replace(/\? (getShadow\( directionalShadowMap[^;]*?\)) : 1\.0;/, `? mix(0.16 + 0.14 * ${leaf}, 1.0, $1) : 1.0;`);
+export const softShadow = (chunk, leaf) => chunk.replace(/\? (getShadow\( directionalShadowMap[^;]*?\)) : 1\.0;/, `? mix(0.20 + 0.20 * ${leaf}, 1.0, $1) : 1.0;`);
 export const ditherGLSL = `
   float floraNoise() { return fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))); }
 `;
@@ -132,7 +132,7 @@ export const leafLight = (leaf) => `
   void RE_Direct_Flora(const in IncidentLight light, const in vec3 p, const in vec3 n, const in vec3 view, const in vec3 cn, const in LambertMaterial mat, inout ReflectedLight reflected) {
     float nl = dot(n, light.direction), leaf = ${leaf};
     float front = saturate((nl + 0.3 * leaf) / (1.0 + 0.3 * leaf));
-    float back = leaf * (1.0 - front) * (0.24 + 0.7 * pow(saturate(dot(view, -light.direction)), 4.0));
+    float back = leaf * (1.0 - front) * (0.36 + 0.8 * pow(saturate(dot(view, -light.direction)), 4.0));
     reflected.directDiffuse += light.color * BRDF_Lambert(mat.diffuseColor) * (front + back * vec3(1.35, 1.25, 0.45));
   }
   #undef RE_Direct
