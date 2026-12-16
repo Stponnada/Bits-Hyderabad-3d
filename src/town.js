@@ -25,7 +25,7 @@ F.e1 = compass(213, -87, 18); F.e2 = compass(134, 65, 230); F.e3 = compass(287, 
 
 const E1 = { poly: null };
 const MED_YARD = [[-11.5, -10], [14, -10], [19, -13], [19, -27], [0, -28.5], [-6.5, -24], [-10.5, -37.5], [-15, -35.5], [-11.5, -22]];
-const SAC_YARD = [[-16.6, -16.6], [-12.6, -20.6], [-11, -27], [-22, -29.5], [-40, -29], [-41, -19], [-31, -13], [-24.7, -8.7]];
+const SAC_YARD = [[-16.6, -16.6], [-9.8, -20.9], [-9.5, -27], [-22, -29.8], [-44, -29], [-44.5, -19], [-31, -13], [-24.7, -8.7]];
 const E2_PLOT = [[133, 29], [158, 41], [133, 97], [108, 84]].map(F.e2.from), E3_PLOT = [[278, 100], [243, 83.5], [237, 97], [273, 114]].map(F.e3.from);
 
 const buildings = { houses: [], towers: [], blocks: [], ports: [], villa: null };
@@ -49,6 +49,8 @@ export function prepareTown(data) {
   plot(F.cp, [[-12.4, -14.3], [5.3, -14.3], [13, -7.2], [13, 13.9], [-8, 13.9], [-12.4, 9.5]]); plot(F.cp, [[14, -26], [26, -17], [36, -22], [27, -34]]);
   plot(F.med, MED_YARD); plot(F.sac, SAC_YARD); plot(F.e2, E2_PLOT); plot(F.e3, E3_PLOT);
   for (const a of data.areas) if (a.kind === 'plaza' && !a.town) { const c = centroid(a.pts); if (Math.hypot(c[0] - 207, c[1] + 85) < 8) { a.custom = true; a.pts = a.pts.slice(); E1.poly = a.pts; } }
+  // the mapped service road runs up to the SAC door; on site that stretch is the kerbless concrete forecourt
+  for (const r of data.roads) { const n = r.pts.length - 1, e = r.pts[n]; if (r.kind === 'service' && Math.hypot(e[0] - 242.6, e[1] - 268) < 3) r.pts = [...r.pts.slice(0, n), [r.pts[n - 1][0] + (e[0] - r.pts[n - 1][0]) * 0.12, r.pts[n - 1][1] + (e[1] - r.pts[n - 1][1]) * 0.12]]; }
   const clear = (f, list) => { for (const [x, z, r] of list) noTreeZones.push([...f.to(x, z), r]); };
   clear(F.cp, [[0, -6, 11], [0, 6, 11], [8, 0, 8], [24, -24, 7], [-22, 22, 5]]);
   clear(F.med, [[-5, -17, 7], [5, -21, 7], [13, -19, 7], [-16, -14, 5], [4, 0, 14], [-6, -27, 4]]);
@@ -76,7 +78,7 @@ class Place {
     this.near.face(L, Rt, (len) => this.near.wall(len, y0, y1, s, ops));
     this.far.face(L, Rt, (len) => { this.far.wall(len, y0, y1, s, fine.filter((o) => !o.s).map((o) => ({ ...o }))); for (const o of fine) if (o.s) { this.far.fit(o.x, o.y, o.x + o.w, o.y + o.h, 0.05, o.s); if (o.lintel) this.far.box(o.x + o.w / 2, o.y + o.h + 0.12, 0.28, o.w + 0.4, 0.1, 0.56, o.lintel, 'kb'); } });
   }
-  frame(f, fn) { for (const k of [this.all, this.near, this.far]) k.push(new THREE.Matrix4().makeRotationY(-f.a).setPosition(f.x, 0, f.z)); fn(this.all, this.near, this.far, this.leaf); for (const k of [this.all, this.near, this.far]) k.pop(); }
+  frame(f, fn) { this.all.linked = [this.near, this.far]; this.all.push(new THREE.Matrix4().makeRotationY(-f.a).setPosition(f.x, 0, f.z)); fn(this.all, this.near, this.far, this.leaf); this.all.pop(); }
   finish(root) {
     const lod = new THREE.LOD(); lod.name = 'town ' + this.name; lod.position.set(this.x, 0, this.z);
     const wrap = (parts) => { const g = new THREE.Group(); g.position.set(-this.x, 0, -this.z); for (const m of parts) g.add(m); return g; };
@@ -209,8 +211,8 @@ function medical(sign, root) {
     // two white barrel-vaulted vehicle sheds: ambulances under one, staff cars under the other
     const vault = (u, v, span, len, a) => A.at(u, 0, v, a, () => {
       const n = 10, sh = st('sheet', '#cfcfca', 0.5, 0.15), q = (i) => { const t = i / n * 2 - 1; return [span / 2 * t, 2.6 + (1 - t * t) * 1.35]; };
-      for (let i = 0; i < n; i++) { const [z0, y0] = q(i), [z1, y1] = q(i + 1); A.quad([-len / 2, y1, z1], [-len / 2, y0, z0], [len / 2, y0, z0], [len / 2, y1, z1], sh); A.quad([-len / 2, y0 - 0.02, z0], [-len / 2, y1 - 0.02, z1], [len / 2, y1 - 0.02, z1], [len / 2, y0 - 0.02, z0], sh); for (const x of [-len / 2 + 0.1, 0, len / 2 - 0.1]) { N.at(u, 0, v, a, () => { N.rod([x, y0 - 0.06, z0], [x, y1 - 0.06, z1], 0.035, 0.035, STEEL, 4); N.rod([x, y0 - 0.06, z0], [x, 2.6, (z0 + z1) / 2], 0.015, 0.015, STEEL, 3); }); } }
-      for (const x of [-len / 2 + 0.1, 0, len / 2 - 0.1]) { N.at(u, 0, v, a, () => N.rod([x, 2.6, -span / 2], [x, 2.6, span / 2], 0.03, 0.03, STEEL, 4)); for (const z of [-span / 2 + 0.05, span / 2 - 0.05]) { A.box(x, 0, z, 0.13, 2.6, 0.13, st('plain', '#c9c4c0', 0.7)); A.box(x, 0, z, 0.4, 0.35, 0.4, CONC); } }
+      for (let i = 0; i < n; i++) { const [z0, y0] = q(i), [z1, y1] = q(i + 1); A.quad([-len / 2, y1, z1], [-len / 2, y0, z0], [len / 2, y0, z0], [len / 2, y1, z1], sh); A.quad([-len / 2, y0 - 0.02, z0], [-len / 2, y1 - 0.02, z1], [len / 2, y1 - 0.02, z1], [len / 2, y0 - 0.02, z0], sh); for (const x of [-len / 2 + 0.1, 0, len / 2 - 0.1]) { N.rod([x, y0 - 0.06, z0], [x, y1 - 0.06, z1], 0.035, 0.035, STEEL, 4); N.rod([x, y0 - 0.06, z0], [x, 2.6, (z0 + z1) / 2], 0.015, 0.015, STEEL, 3); } }
+      for (const x of [-len / 2 + 0.1, 0, len / 2 - 0.1]) { N.rod([x, 2.6, -span / 2], [x, 2.6, span / 2], 0.03, 0.03, STEEL, 4); for (const z of [-span / 2 + 0.05, span / 2 - 0.05]) { A.box(x, 0, z, 0.13, 2.6, 0.13, st('plain', '#c9c4c0', 0.7)); A.box(x, 0, z, 0.4, 0.35, 0.4, CONC); } }
     });
     vault(14, -18.6, 8.6, 7, 0.05); vault(4.6, -24.4, 7, 7, 0.22);
     P.car(N, 13.2, -20.6, 3.2, '#dcdad2', 'van'); P.car(N, 14.2, -17, 0.05, '#dcdad2', 'van'); P.car(N, 3.6, -26, 3.3, '#a3161a'); P.car(N, 4.2, -23.2, 3.25, '#8a1a1c'); P.cycle(N, 2.6, -21.4, 0.4, '#49707a');
@@ -429,7 +431,7 @@ function eatery3(sign, root) {
   const shop = frame(262, 102), amul = frame(249, 97.5);
   pl.frame(F.e3, (A, N, Fa, V) => {
     A.poly(E3_PLOT, 0.045, st('earth', '#b08f74', 1));
-    for (const [x, z, s] of [[9.2, -15, 1.0], [12.2, -11.5, 0.9], [21.5, -13.6, 1.0]]) V.shrub(N, x, z, 1.2 * s, 1.9 * s, '#6a2c44', 0, 60); V.shrub(N, 10.4, -19.5, 1.1, 1.3, '#5d8a35', 0, 46); V.hedge(N, [18.5, -10.4], [24.5, -7.2], 0.8, 0.7, '#6b913b');
+    for (const [x, z, s] of [[9.2, -15, 1.0], [12.2, -11.5, 0.9], [21.5, -13.6, 1.0]]) V.shrub(N, x, z, 1.0 * s, 1.5 * s, '#8f4256', 0, 60); V.shrub(N, 10.4, -19.5, 1.1, 1.3, '#5d8a35', 0, 46); V.hedge(N, [18.5, -10.4], [24.5, -7.2], 0.8, 0.7, '#6b913b');
     for (let i = 0; i < 5; i++) N.box(13 + i * 1.7, 0.02, -9.6 - i * 0.2, 1.4, 0.2, 0.9, CONC, ''); N.box(15.4, 0, -8.2, 1.8, 0.55, 1.5, CONC); N.box(15.4, 0.55, -8.2, 1.0, 0.14, 0.9, CONC);
     // road furniture: hostel arrow, speed roundel, menu easels
     A.at(8.2, 0, -5.8, 0.5, () => { A.box(0, 0, 0, 0.05, 1.0, 0.05, BLACK); A.box(0, 0.8, 0.0, 1.3, 0.62, 0.05, st('plain', '#1d3f9c', 0.5), ''); sign.add(A, 0, 1.11, 0.03, 1.26, 0.58, (g, w, h) => { g.fillStyle = '#1b3fa6'; g.fillRect(0, 0, w, h); g.fillStyle = '#eef2ff'; g.font = `800 ${h * 0.5}px Helvetica`; g.textAlign = 'center'; g.fillText('← C-9', w * 0.5, h * 0.68); }); });

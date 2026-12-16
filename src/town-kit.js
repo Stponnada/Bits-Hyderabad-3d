@@ -207,8 +207,9 @@ const _v = new THREE.Vector3(), _n = new THREE.Vector3(), _m = new THREE.Matrix4
 export class Kit {
   constructor() { this.p = []; this.n = []; this.uv = []; this.col = []; this.surf = []; this.i = []; this.M = new THREE.Matrix4(); this.stack = []; }
   get tris() { return this.i.length / 3; }
-  push(m) { this.stack.push(this.M.clone()); this.M.multiply(m); return this; }
-  pop() { this.M.copy(this.stack.pop()); return this; }
+  // `linked` kits follow this one's frames, so `all` and `near` parts of an object are placed together
+  push(m) { const k = m.clone(); for (const q of [this, ...(this.linked || [])]) { q.stack.push(q.M.clone()); q.M.multiply(k); } return this; }
+  pop() { for (const q of [this, ...(this.linked || [])]) q.M.copy(q.stack.pop()); return this; }
   // run fn in a frame moved to (x,y,z) and turned by `a`: local x runs along (cos a, sin a) in plan
   at(x, y, z, a, fn) { this.push(_m.makeRotationY(-a).setPosition(x, y, z)); fn(); return this.pop(); }
   tilt(x, y, z, rx, ry, rz, fn) { this.push(new THREE.Matrix4().compose(_v.set(x, y, z).clone(), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), _one)); fn(); return this.pop(); }
