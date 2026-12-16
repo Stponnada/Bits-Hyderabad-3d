@@ -34,12 +34,13 @@ Click the minimap to teleport, or use the "Jump to" list. A view can be linked d
   arrays and tanks, the library's stepped roof and glass front, and hipped metal roofs.
 - `src/world.js` builds terrain, roads with kerbs, sports grounds, water, trees, boulders,
   street lamps, the main gate and the boundary wall.
-- `src/tree-population.js` preserves the original 25,558 trees and places one additional
-  tree near each, keeping new trunks off roads, buildings, water and sports grounds.
-  `src/detailed-trees.js` renders these additions with branching foliage, wind and three
-  levels of detail. The default total is 51,116 trees; `?trees=original` shows the original
-  population for comparison. Run `node --test tools/tree-population.test.mjs` to verify
-  the population and placement constraints.
+- `src/tree-population.js` places the surveyed trees and one companion near each, keeping trunks
+  off roads, buildings, water and sports grounds (`node --test tools/tree-population.test.mjs`).
+  `src/flora/` draws them all: `planting.js` picks a species by zone, `species.js` grows 17
+  kinds of tree, palm and shrub from seeds, `atlas.js` paints their leaves and bark, `impostor.js`
+  photographs each from 36 directions, and `canopy.js` draws real geometry close by and one
+  batch of impostors for everything else, with dithered cross-fades. `?trees=original` hides
+  the companions.
 - `src/main.js` handles sky, lighting, time of day, movement, the minimap and labels.
 
 ## Woodland and campus perimeter
@@ -51,13 +52,10 @@ outside the boundary. The forest follows existing tree positions and preserves t
 excluded from the new ground cover. Cleared stretches remain open.
 
 `src/forest-zone.js` derives coverage from the campus boundary and mapped trees.
-`src/forest.js` retains the original woodland trail; `src/perimeter-forest.js`
-renders the extended belt using shared tree geometry, spatial distance levels,
-and camera-local grass, ferns and shrubs. Inactive undergrowth sections are
-released from GPU memory. `src/forest-proxy.js` bakes side and top canopy views
-for distant trees, including aerial views. Mist and sky fill blend in locally
-at walking height, and vegetation hidden by the mist is culled. Canopy shadows
-refresh at 10 Hz inside woodland areas.
+`src/forest.js` builds the woodland trail and starts the canopy; `src/perimeter-forest.js` adds
+the litter floor and camera-local dry grass, ferns and shrubs. Inactive undergrowth sections are
+released from GPU memory. Beyond the wall, `createCountry` continues the eucalyptus plantation and
+scrub as impostors of whole woodland patches.
 
 The MIT-licensed EZ-Tree generator by Daniel Greenheck is vendored under
 `src/vendor/ez-tree/`. Asset sources and licenses are recorded in
