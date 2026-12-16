@@ -11,6 +11,8 @@ import { BAND } from './barrier.js';
 
 const CX = 60, CZ = -40, OUTER = 11000, MAP = 3600, SECTORS = 8;
 const DRONE = [87.5, -56.4];
+// Lambert materials get no light from the sky environment map; this makes up for it, slightly blue.
+const SKYLIT = new THREE.Color(1.5, 1.62, 1.66);
 const sst = THREE.MathUtils.smoothstep;
 
 // Young eucalyptus plantation, planted after the satellite image was taken.
@@ -42,7 +44,7 @@ function hill(x, z) {
 function landTexture() {
   const S = 2048, k = S / (2 * MAP), r = rng(9021), X = (x) => (x + MAP) * k, Y = (z) => (z + MAP) * k;
   return canvasTex(S, S, (g) => {
-    g.fillStyle = '#85825a'; g.fillRect(0, 0, S, S);
+    g.fillStyle = '#7d8058'; g.fillRect(0, 0, S, S);
     const blob = (x, z, rad, col, a) => { const q = g.createRadialGradient(X(x), Y(z), 0, X(x), Y(z), rad * k); q.addColorStop(0, col + a + ')'); q.addColorStop(1, col + '0)'); g.fillStyle = q; g.fillRect(X(x) - rad * k, Y(z) - rad * k, 2 * rad * k, 2 * rad * k); };
     for (let i = 0; i < 900; i++) blob((r() * 2 - 1) * MAP, (r() * 2 - 1) * MAP, 60 + r() * 260, ['rgba(70,82,46,', 'rgba(133,112,78,', 'rgba(88,92,54,', 'rgba(150,120,84,', 'rgba(60,74,44,'][(r() * 5) | 0], 0.5);
     // fields, mostly to the north-west and east: small angled plots
@@ -123,12 +125,12 @@ export function buildSurroundings(scene, data, env) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
   const map = landTexture(); map.wrapS = map.wrapT = THREE.MirroredRepeatWrapping; map.anisotropy = 8;
-  const landMesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }));
+  const landMesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map, color: SKYLIT, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }));
   landMesh.name = 'Land to the horizon'; group.add(landMesh);
 
   // --- crowns, as camera-facing quads: [x, z, width, height, atlas cell, colour]
   const crowns = [], col = new THREE.Color();
-  const tones = { plantation: ['#a3b25c', '#93a552', '#adb666', '#86994c', '#b9b670'], scrub: ['#8b955a', '#9a9c62', '#7c8752', '#aaa46e', '#6f7d4b', '#aa9c70'] };
+  const tones = { plantation: ['#8ba552', '#7c9a4a', '#97ac5a', '#6f8c44', '#a6b062'], scrub: ['#7c8f54', '#8a955c', '#6d8249', '#9a9a66', '#607844', '#a09468'] };
   const pick = (k) => tones[k][(r() * tones[k].length) | 0];
   const P0 = -1520, inTown = (x, z) => TOWNS.some((t) => Math.abs(x - t.x) < t.r[0] && Math.abs(z - t.z) < t.r[1]) || pip(x, z, SHEDS);
   for (let x = -620; x < 800; x += 9.5) for (let z = P0; z < -160; z += 9.5) {
@@ -137,20 +139,20 @@ export function buildSurroundings(scene, data, env) {
     const far = sst(Math.hypot(px - CX, pz - CZ), 500, 1100); if (r() < far * 0.45) continue;
     const s = 0.8 + r() * 0.45; crowns.push([px, pz, 7.2 * s * (1 + far * 0.5), 9.6 * s, 0, pick('plantation')]);
   }
-  for (let i = 0; i < 30000; i++) {                             // scrub, thinning with distance
-    const a = r() * Math.PI * 2, d = 300 + Math.pow(r(), 0.8) * 1500, x = CX + Math.cos(a) * d, z = CZ + Math.sin(a) * d;
+  for (let i = 0; i < 46000; i++) {                             // scrub, thinning with distance
+    const a = r() * Math.PI * 2, d = 300 + Math.pow(r(), 0.72) * 1500, x = CX + Math.cos(a) * d, z = CZ + Math.sin(a) * d;
     if (pip(x, z, PLANTATION) || !outside(x, z, BAND - 12) || inTown(x, z)) continue;
-    const dens = (z > 60 || x < -450 ? 0.92 : 0.3) * (1 - 0.5 * sst(d, 900, 1800)) * (HILLS.slice(0, 2).some((h) => Math.hypot(x - h[0], z - h[1]) < 110) ? 0.45 : 1);
+    const dens = (z > 60 || x < -450 ? 0.95 : 0.3) * (1 - 0.5 * sst(d, 900, 1800)) * (HILLS.slice(0, 2).some((h) => Math.hypot(x - h[0], z - h[1]) < 110) ? 0.45 : 1);
     if (r() > dens) continue;
-    const clump = d > 700 && r() < 0.7, s = 0.7 + r() * 0.7;
-    crowns.push(clump ? [x, z, 22 * s, 8 * s, 3, pick('scrub')] : r() < 0.2 ? [x, z, 8 * s, 8.5 * s, 2, pick('scrub')] : [x, z, 8 * s, 5 * s, 1, pick('scrub')]);
+    const clump = r() < sst(d, 350, 900) * 0.85, s = 0.7 + r() * 0.7;
+    crowns.push(clump ? [x, z, 24 * s, 7.5 * s, 3, pick('scrub')] : r() < 0.2 ? [x, z, 8 * s, 8.5 * s, 2, pick('scrub')] : [x, z, 8 * s, 5 * s, 1, pick('scrub')]);
   }
-  for (let i = 0; i < 2600; i++) {                              // tree lines and groves out to the haze
-    const a = r() * Math.PI * 2, d = 1500 + r() * 2900, x = CX + Math.cos(a) * d, z = CZ + Math.sin(a) * d, s = 0.8 + r();
+  for (let i = 0; i < 4200; i++) {                              // tree lines and groves out to the haze
+    const a = r() * Math.PI * 2, d = 1500 + r() * 3600, x = CX + Math.cos(a) * d, z = CZ + Math.sin(a) * d, s = 0.8 + r();
     crowns.push([x, z, 60 * s, 11 * s, 3, pick('scrub')]);
   }
   const sector = (x, z) => Math.min(SECTORS - 1, Math.floor(((Math.atan2(z - DRONE[1], x - DRONE[0]) / (2 * Math.PI)) + 0.5) * SECTORS));
-  const crownMat = new THREE.MeshLambertMaterial({ map: crownTexture(), alphaTest: 0.4 });
+  const crownMat = new THREE.MeshLambertMaterial({ map: crownTexture(), alphaTest: 0.4, color: SKYLIT });
   crownMat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aPlace; attribute vec2 aCell;')
       .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = vec2((uv.x + aCell.x) * 0.25, uv.y);')
@@ -191,7 +193,7 @@ export function buildSurroundings(scene, data, env) {
   }
   for (let i = 0; i < 13; i++) blocks.push([-330 + i * 38 + (i > 5 ? 26 : 0), 2790 + (i % 3) * 16, 27, 62 + (i * 37 % 5) * 3, 24, 0.1, '#8b8f96']);      // the row of high-rises to the south
   for (const [x, z, w, h, d, c] of [[60, -2650, 60, 46, 22, '#d8d6d0'], [940, -2300, 34, 40, 20, '#cfcdc6'], [1500, -930, 80, 12, 30, '#b5766a'], [1010, -640, 9, 22, 9, '#b8b2a4'], [1040, -655, 12, 18, 12, '#c4beb0'], [-760, -1130, 60, 9, 26, '#ded9ca']]) blocks.push([x, z, w, h, d, 0.3, c]);
-  const boxGeo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), boxMat = new THREE.MeshLambertMaterial({ color: '#ffffff' }), o = new THREE.Object3D();
+  const boxGeo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), boxMat = new THREE.MeshLambertMaterial({ color: new THREE.Color(1.9, 1.95, 2.0) }), o = new THREE.Object3D();
   for (let s = 0; s < SECTORS; s += 2) {
     const list = blocks.filter((b) => sector(b[0], b[1]) >> 1 === s >> 1); if (!list.length) continue;
     const m = new THREE.InstancedMesh(boxGeo, boxMat, list.length); m.name = 'Distant towns';
