@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Geo, pip } from './geo.js';
 import { rng, canvasTex, plainTex, signTex } from './textures.js';
 import { merge, extraPlants, noTreeZones } from './plants.js';
+import { prepareHostelGrounds, buildHostelGrounds } from './hostel-blocks.js';
 
 // The street between Shankar Bhavan and Vyas Bhavan: each hostel has a tall entrance portico
 // reached by a wide flight of steps, Dining Hall II lines the north side, and the kiosk plaza
@@ -18,6 +19,7 @@ function march(poly, start, dir, max = 60) {
 }
 
 export function prepareHostels(data) {
+  prepareHostelGrounds(data);
   const B = (n) => data.buildings.find((b) => b.name === n);
   const sh = B('Shankar Bhavan'), vy = B('Vyas Bhavan'), dh = B('Dining Hall 2');
   if (sh) { const f = march(sh.outer, [212, -129.5], [-E[0], -E[1]]); if (f) entrances.push({ x: f[0], z: f[1], dx: E[0], dz: E[1], W: 10, D: 3.4, lift: 1.65, tread: 0.32, H: 11.5, name: ['SHANKAR', 'BHAVAN'] }); }
@@ -67,7 +69,7 @@ function bar(a, b, r, mat) {
 export function buildHostels(scene, data, height, env) {
   const g = new THREE.Group();
   const r = rng(515);
-  const white = new THREE.MeshStandardMaterial({ map: plainTex('#f3f1ea', 601, 0.05), roughness: 0.9 });
+  const white = new THREE.MeshStandardMaterial({ map: plainTex('#ded3cc', 601, 0.05), roughness: 0.9 });
   const stone = new THREE.MeshStandardMaterial({ map: plainTex('#8d9094', 602, 0.1), roughness: 0.85 });
   const steel = new THREE.MeshStandardMaterial({ color: '#c9cdd0', roughness: 0.35, metalness: 0.8 });
   const wg = new Geo(), sg = new Geo(), sg2 = new Geo();
@@ -160,6 +162,7 @@ export function buildHostels(scene, data, height, env) {
     spots.forEach((s, i) => { d.position.set(s[0], 0.05, s[1]); d.rotation.set(0, -s[2], (r() - 0.5) * 0.25); d.updateMatrix(); im.setMatrixAt(i, d.matrix); im.setColorAt(i, col.set(cols[Math.floor(r() * cols.length)])); });
     im.castShadow = true; g.add(im);
   }
+  buildHostelGrounds(scene, height);
   scene.add(g);
   return g;
 }

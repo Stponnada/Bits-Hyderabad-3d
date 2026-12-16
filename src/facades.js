@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { STYLES as BASE, canvasTex, rng } from './textures.js';
+import { STYLES as BASE, plainTex, rng } from './textures.js';
 
 // Facades for every extruded building. Each wall material carries two painted textures with the same
 // layout: a colour map, and a data map (R = opening recessed into the wall, G = roughness, B = glass).
@@ -146,7 +146,11 @@ vec3 wN = normalize(cross(dFdx(vWallPos), dFdy(vWallPos))), wV = normalize(camer
 if (dot(wN, wV) < 0.) wN = -wN;
 vec3 wT = normalize(vec3(-wN.z, 0., wN.x) + vec3(1e-5, 0., 0.));
 if (dot(dFdx(vWallPos), wT) * fDx.x + dot(dFdy(vWallPos), wT) * fDy.x < 0.) wT = -wT;
+#ifdef FACADE_PLAIN
+vec4 fBase = texture2D(map, fUv), fData = vec4(0., .9, 0., 1.);
+#else
 vec4 fBase = texture2D(map, fUv), fData = texture2D(tData, fUv);
+#endif
 vec3 winGlow = vec3(0.); float fGlass = 0., fReveal = 0.; vec2 fTilt = vec2(0.);
 #ifdef FACADE_WINDOWS
 vec2 sl = -vec2(dot(wV, wT), wV.y) / max(dot(wV, wN), .12) / mUv;
@@ -192,14 +196,47 @@ fBase.rgb = mix(fBase.rgb, vec3(.30, .20, .13), plast * smoothstep(1.0, 0., vWal
 diffuseColor *= fBase;
 `;
 
+// flat roofs: cement screed gone grey, with ponding stains, darker repairs and algae along the edges
+const ROOF = /* glsl */`
+vec2 rq = vWallPos.xz; float rA = texture2D(tNoise, rq / 31.).a, rB = texture2D(tNoise, rq.yx / 9.).b, rC = texture2D(tNoise, rq / 2.3).b, rD = texture2D(tNoise, rq / 67.).a;
+vec4 fBase = texture2D(map, vMapUv); float nF = rC, plast = 1., fGlass = 0.;
+fBase.rgb *= .86 + rA * .3 + (rC - .5) * .16;
+fBase.rgb = mix(fBase.rgb, fBase.rgb * vec3(.50, .50, .49), smoothstep(.50, .70, rB * .5 + rA * .5) * .75);
+fBase.rgb = mix(fBase.rgb, fBase.rgb * vec3(1.13, 1.08, 1.), smoothstep(.55, .7, rD) * .6);
+diffuseColor *= fBase; vec4 fData = vec4(0., .92, 0., 1.);
+`;
+export function roofMaterial(map) {
+  const m = new THREE.MeshStandardMaterial({ map, roughness: 1 });
+  m.onBeforeCompile = (s) => {
+    s.uniforms.tNoise = { value: plasterNoise() };
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWallPos;').replace('#include <project_vertex>', '#include <project_vertex>\nvWallPos = (modelMatrix * vec4(transformed, 1.)).xyz;');
+    s.fragmentShader = s.fragmentShader.replace('void main() {', 'varying vec3 vWallPos; uniform sampler2D tNoise;\nvoid main() {').replace('#include <map_fragment>', ROOF);
+  };
+  m.customProgramCacheKey = () => 'roof-v1';
+  return m;
+}
+// plain plaster with the same weathering as the facades, for fins, slabs, porches
+export function weatheredMaterial(color, top) {
+  const m = new THREE.MeshStandardMaterial({ map: plainTex(color, 640, 0.05), roughness: 1 });
+  m.defines.FACADE_PLAIN = 1; patch(m, { data: null, st: { bayW: 4, floorH: 3, win: { w: 1, h: 1, sill: 1 }, wall: color }, top });
+  m.customProgramCacheKey = () => 'facade-v2-plain';
+  return m;
+}
+
 // wall material; `windows` selects the parallax path. Cached by the caller.
 export function facadeMaterial(key, levels, windows) {
-  const { map, data, st } = paint(key, levels, windows), w = st.win;
+  const { map, data, st } = paint(key, levels, windows);
   const m = new THREE.MeshStandardMaterial({ map, roughness: 1, metalness: 0, emissive: windows ? '#ffffff' : '#000000', emissiveIntensity: 0 });
   if (windows) m.defines.FACADE_WINDOWS = 1;
+  patch(m, { data, st, top: levels * st.floorH + st.parapet });
+  m.customProgramCacheKey = () => `facade-v2-${windows ? 1 : 0}`;
+  return m;
+}
+function patch(m, { data, st, top }) {
+  const w = st.win;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, {
-      tData: { value: data }, tNoise: { value: plasterNoise() }, uCell: { value: new THREE.Vector2(st.bayW, st.floorH) }, uTop: { value: levels * st.floorH + st.parapet },
+      tData: { value: data }, tNoise: { value: plasterNoise() }, uCell: { value: new THREE.Vector2(st.bayW, st.floorH) }, uTop: { value: top },
       uWin: { value: new THREE.Vector4((st.bayW - w.w) / 2, w.sill, w.w, w.h) }, uWall: { value: new THREE.Color(st.wall) }, uPair: { value: st.pair || 0 }, uGrille: { value: st.grille || 0 }, uDepth: { value: st.open ? 0.5 : 0.2 },
     });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWallPos;').replace('#include <project_vertex>', '#include <project_vertex>\nvWallPos = (modelMatrix * vec4(transformed, 1.)).xyz;');
@@ -211,6 +248,4 @@ export function facadeMaterial(key, levels, windows) {
         normal = normalize(normal + (viewMatrix * vec4(wT * tn.x + vec3(0., tn.y, 0.), 0.)).xyz);`)
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= winGlow;');
   };
-  m.customProgramCacheKey = () => `facade-v1-${windows ? 1 : 0}`;
-  return m;
 }

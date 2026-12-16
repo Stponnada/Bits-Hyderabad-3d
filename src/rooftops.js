@@ -57,7 +57,7 @@ export function layoutRoof(b, H, out) {
     placed.push([x, z, l]); out.tables.push({ x, z, y: H, l, dark: dark || r() < 0.12 }); return true;
   };
   for (const [d, n, name] of [[u, v, 'u'], [v, u, 'v']]) {
-    const eastWest = Math.abs(d[0]) > Math.abs(d[1]), step = eastWest ? 5.9 : 2.55;
+    const eastWest = Math.abs(d[0]) > Math.abs(d[1]), step = eastWest ? 5.9 : 3.0;
     for (let off = -R; off < R; off += 2) {
       for (let s = -R, run = 0, gap = r() < 0.5; s < R; s += step) {
         const o = [C[0] + d[0] * s + n[0] * off, C[1] + d[1] * s + n[1] * off];
@@ -78,21 +78,25 @@ export function layoutRoof(b, H, out) {
 export function buildRoofProps(group, { tables, tanks }) {
   const d = new THREE.Object3D(), col = new THREE.Color();
   if (tables.length) {
-    const tex = canvasTex(512, 192, (g, w, h) => {      // one table: two rows of five framed modules
+    const tex = (rgb) => canvasTex(512, 192, (g, w, h) => {      // one table: two rows of five framed modules
       const r = rng(31);
       g.fillStyle = '#b9c0c6'; g.fillRect(0, 0, w, h);
       for (let j = 0; j < 2; j++) for (let i = 0; i < 5; i++) {
-        const x = (i * w) / 5 + 2, y = (j * h) / 2 + 2, pw = w / 5 - 4, ph = h / 2 - 4, v = 200 + r() * 45;
-        g.fillStyle = `rgb(${v * 0.92},${v * 0.96},${v})`; g.fillRect(x, y, pw, ph);
-        g.strokeStyle = 'rgba(255,255,255,0.5)'; g.lineWidth = 1; for (let k = 1; k < 6; k++) { g.beginPath(); g.moveTo(x + (pw * k) / 6, y); g.lineTo(x + (pw * k) / 6, y + ph); g.stroke(); } for (let k = 1; k < 4; k++) { g.beginPath(); g.moveTo(x, y + (ph * k) / 4); g.lineTo(x + pw, y + (ph * k) / 4); g.stroke(); }
+        const x = (i * w) / 5 + 2, y = (j * h) / 2 + 2, pw = w / 5 - 4, ph = h / 2 - 4, v = 0.85 + r() * 0.3;
+        g.fillStyle = `rgb(${rgb[0] * v},${rgb[1] * v},${rgb[2] * v})`; g.fillRect(x, y, pw, ph);
+        g.strokeStyle = 'rgba(190,205,225,0.35)'; g.lineWidth = 1; for (let k = 1; k < 6; k++) { g.beginPath(); g.moveTo(x + (pw * k) / 6, y); g.lineTo(x + (pw * k) / 6, y + ph); g.stroke(); } for (let k = 1; k < 4; k++) { g.beginPath(); g.moveTo(x, y + (ph * k) / 4); g.lineTo(x + pw, y + (ph * k) / 4); g.stroke(); }
       }
     });
-    const m = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.06, 2.05), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.22, metalness: 0.35 }), tables.length);
-    tables.forEach((t, i) => {
-      d.position.set(t.x, t.y + 0.75, t.z); d.rotation.set(0.28, 0, 0); d.scale.set(t.l, 1, 1); d.updateMatrix(); m.setMatrixAt(i, d.matrix);
-      m.setColorAt(i, col.set(t.dark ? '#262b33' : '#27437c').multiplyScalar(0.85 + ((i * 37) % 11) / 36));
-    });
-    m.castShadow = m.receiveShadow = true; m.name = 'hostel solar'; group.add(m); d.scale.set(1, 1, 1); d.rotation.set(0, 0, 0);
+    for (const dark of [false, true]) {
+      const list = tables.filter((t) => t.dark === dark); if (!list.length) continue;
+      const m = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.06, 1.9), new THREE.MeshStandardMaterial({ map: tex(dark ? [34, 39, 48] : [44, 70, 118]), roughness: 0.2, metalness: 0 }), list.length);
+      list.forEach((t, i) => {
+        d.position.set(t.x, t.y + 0.75, t.z); d.rotation.set(0.28, 0, 0); d.scale.set(t.l, 1, 1); d.updateMatrix(); m.setMatrixAt(i, d.matrix);
+        m.setColorAt(i, col.setScalar(0.85 + ((i * 37) % 11) / 45));
+      });
+      m.castShadow = m.receiveShadow = true; m.name = 'hostel solar'; group.add(m);
+    }
+    d.scale.set(1, 1, 1); d.rotation.set(0, 0, 0);
   }
   if (tanks.length) {
     const prof = [[0, 0], [0.82, 0], [0.86, 0.06], [0.84, 0.42], [0.87, 0.48], [0.84, 0.54], [0.84, 0.92], [0.87, 0.98], [0.84, 1.04], [0.84, 1.38], [0.62, 1.62], [0.3, 1.7], [0.3, 1.82], [0, 1.82]].map((p) => new THREE.Vector2(...p));
