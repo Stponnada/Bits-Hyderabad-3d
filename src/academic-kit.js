@@ -218,19 +218,19 @@ export function academicMaterials(nightMats) {
     g.strokeStyle = 'rgba(80,70,58,.22)'; g.lineWidth = 2; for (let i = 0; i < 4; i++) { g.beginPath(); g.moveTo(i * 256, 0); g.lineTo(i * 256, h); g.moveTo(0, i * 256); g.lineTo(w, i * 256); g.stroke(); }
     for (let i = 0; i < 24000; i++) { g.fillStyle = `rgba(${r() < 0.5 ? '40,34,26' : '255,250,235'},${r() * 0.09})`; g.fillRect(r() * w, r() * h, 2, 2); }
   });
-  const pave = metres(slabTex(['#8d8a82', '#95918a', '#86827a', '#9a948a'], 6, 6, 1330, { spread: 8 }), 3.6);
+  const pave = metres(slabTex(['#a0978a', '#a89f91', '#988f82', '#ada495'], 6, 6, 1330, { spread: 8 }), 3.6);
   const win = S({ map: windowTex(false), emissiveMap: windowTex(true), emissive: '#ffffff', emissiveIntensity: 0, roughness: 0.22, envMapIntensity: 0.9 });
   const green = S({ map: metres(glazingTex('#2f5f55', '#26302d', 921), 3.3, 5), emissiveMap: metres(glazingTex('#2f5f55', '#000000', 922, true), 3.3, 5), emissive: '#ffe0ae', emissiveIntensity: 0, roughness: 0.14, metalness: 0.25, envMapIntensity: 1.1 });
   const clear = S({ map: metres(glazingTex('#3b4645', '#1f2223', 923), 4.2, 5.2), emissiveMap: metres(glazingTex('#3b4645', '#000000', 924, true), 4.2, 5.2), emissive: '#ffe0ae', emissiveIntensity: 0, roughness: 0.1, metalness: 0.3, envMapIntensity: 1.2 });
   const teal = S({ map: metres(glazingTex('#4d8482', '#d4d8d6', 925), 1.9, 2.6), emissiveMap: metres(glazingTex('#4d8482', '#000000', 926, true), 1.9, 2.6), emissive: '#ffe0ae', emissiveIntensity: 0, roughness: 0.12, metalness: 0.2, envMapIntensity: 1.1 });
   const mats = {
-    stone: weather(S({ map: stone, bumpMap: stone, bumpScale: 0.5 }), { streak: 0.62, grime: 0.35 }),
+    stone: weather(S({ color: '#f6ead9', map: stone, bumpMap: stone, bumpScale: 0.5 }), { streak: 0.62, grime: 0.35 }),
     red: weather(S({ map: red, bumpMap: red, bumpScale: 0.5 }), { streak: 0.5, grime: 0.25, macro: 0.13 }),
     redline: S({ color: '#93453c' }),
     pinkframe: S({ color: '#a8625c' }),
     plaster: weather(S({ map: metres(paintTex('#cdbfa6', 741), 5) }), { streak: 0.45, grime: 0.35, macro: 0.1 }),
-    cream: weather(S({ map: metres(paintTex('#d3c7ae', 742, 0.03), 5), roughness: 0.85 }), { streak: 0.15, grime: 0.2, macro: 0.07 }),
-    stucco: weather(S({ map: metres(paintTex('#bda795', 743, 0.07), 4) }), { streak: 0.55, grime: 0.35, macro: 0.14 }),
+    cream: weather(S({ map: metres(paintTex('#d6c6a4', 742, 0.03), 5), roughness: 0.85 }), { streak: 0.15, grime: 0.2, macro: 0.07 }),
+    stucco: weather(S({ map: metres(paintTex('#c2ab96', 743, 0.03), 4) }), { streak: 0.5, grime: 0.35, macro: 0.07 }),
     white: weather(S({ map: metres(paintTex('#c9d0d6', 744, 0.04), 6), roughness: 0.82 }), { streak: 0.5, grime: 0.3, macro: 0.08 }),
     bright: weather(S({ map: metres(paintTex('#dfe1e1', 745, 0.025), 6), roughness: 0.78 }), { streak: 0.28, grime: 0.22, macro: 0.05 }),
     rubble: (() => { const t = metres(rubbleTex(), 2.6); return weather(S({ map: t, bumpMap: t, bumpScale: 1.2, roughness: 0.96 }), { streak: 0.3, grime: 0.2, macro: 0.12 }); })(),
@@ -246,7 +246,7 @@ export function academicMaterials(nightMats) {
     solar: S({ map: solar, roughness: 0.2, metalness: 0.25, envMapIntensity: 1.0 }),
     rail: S({ map: rail, alphaTest: 0.5, side: THREE.DoubleSide, metalness: 0.5, roughness: 0.45 }),
     metalroof: S({ map: metres(canvasTex(512, 512, (g, w, h) => { g.fillStyle = '#8d8b80'; g.fillRect(0, 0, w, h); const r = rng(751); for (let i = 0; i < 16; i++) { g.fillStyle = `rgba(${r() < 0.5 ? '60,58,50' : '210,206,192'},.10)`; g.fillRect(i * 32, 0, 32, h); g.fillStyle = 'rgba(50,48,42,.5)'; g.fillRect(i * 32, 0, 2, h); g.fillStyle = 'rgba(230,228,215,.3)'; g.fillRect(i * 32 + 2, 0, 2, h); } }), 8), roughness: 0.5, metalness: 0.35 }),
-    copper: S({ color: '#6d7a63', roughness: 0.6, metalness: 0.2 }),
+    copper: S({ color: '#8b886d', roughness: 0.6, metalness: 0.2 }),
   };
   mats.pave = S({ map: pave, roughness: 0.85 });
   mats.rail.userData.cast = false;

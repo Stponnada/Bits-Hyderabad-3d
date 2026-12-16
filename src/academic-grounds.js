@@ -21,6 +21,8 @@ export function prepareAcademicComplex(data) {
   data.areas = data.areas.filter((a) => a.kind !== 'amphi' && !(a.kind === 'stage' && a.pts[0][0] < -100)
     && !(a.kind === 'grass' && inQuad(a.pts.reduce((s, p) => s + p[0], 0) / a.pts.length, a.pts.reduce((s, p) => s + p[1], 0) / a.pts.length)));
   for (const r of data.roads) if ((r.kind === 'foot' || r.kind === 'path') && r.pts.every((p) => inQuad(p[0], p[1]))) r.garden = true;
+  // mapped desire lines that would cross the theatre stop short of it
+  for (const r of data.roads) if (r.kind === 'foot') { const keep = r.pts.filter((p) => { const [u, v] = acadLocal(...p); return !(u > -272 && u < -224 && v > -30 && v < 13.5); }); if (keep.length < r.pts.length) { if (keep.length < 2) r.garden = true; else r.pts = keep; } }
   groundRects.push({ o: acadWorld(OAT[0], OAT[2]), e: acadWorld(1, 0), len: OAT[1] - OAT[0], wid: OAT[3] - OAT[2] });
   heightMods.push((x, z) => (inOat(x, z) ? -1.7 : 0));
   noTreeZones.push([...acadWorld(-248, 3), 15], [...acadWorld(-161, -81), 13]);
@@ -50,7 +52,16 @@ export function buildAcademicGrounds(scene, height) {
 
   // ---- turf: worn and straw-coloured in broad patches, kept greener by the hedges
   const turf = grassTex(); turf.repeat.set(1 / 5, 1 / 5);
-  const lawn = groundMaterial(new THREE.MeshStandardMaterial({ map: turf, roughness: 1, color: '#c9c98c' }));
+  const worn = new THREE.MeshStandardMaterial({ map: turf, roughness: 1, color: '#dccb95' });
+  worn.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+float lwH(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
+float lwN(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(lwH(i),lwH(i+vec2(1,0)),f.x),mix(lwH(i+vec2(0,1)),lwH(i+vec2(1,1)),f.x),f.y); }`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+{ float p=lwN(vMapUv*.55)*.55+lwN(vMapUv*1.7+9.)*.3+lwN(vMapUv*7.)*.15; float g=dot(diffuseColor.rgb,vec3(.35,.5,.15));
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.28,1.06,.52)*g*1.25,smoothstep(.36,.72,p)*.72); }`);
+  };
+  const lawn = groundMaterial(worn); lawn.customProgramCacheKey = () => 'academic-turf-v1';
   // slatted stone paths: pale slabs with grass-filled joints
   const slat = canvasTex(256, 256, (c, w, h) => {
     c.fillStyle = '#5d6a35'; c.fillRect(0, 0, w, h); const q = rng(19);
@@ -81,11 +92,11 @@ export function buildAcademicGrounds(scene, height) {
   const cy = [];
   for (let v = -116; v < -48; v += 2.5) if (Math.abs(v - CV) > 4) cy.push([CU, v]); for (let u = -278; u < -214; u += 2.5) if (Math.abs(u - CU) > 4) cy.push([u, CV]);
   for (const [u, v] of [[-278, -88], [-278, -75], [-275, -90], [-275, -73]]) cy.push([u, v, 0.45]);
-  const { solid, frond } = plantMaterials(), cyMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: frond.map, alphaTest: 0.35, side: THREE.DoubleSide });
-  inst(cycad(), cyMat, cy, ([u, v, y = 0.05], d) => { d.position.set(...k.P(u, v, y)); d.rotation.y = r() * 6.3; d.scale.setScalar(0.85 + r() * 0.4); });
+  const { solid } = plantMaterials(), cyMat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.75 });
+  const shade = (m) => { m.receiveShadow = false; return m; };
+  shade(inst(cycad(), cyMat, cy, ([u, v, y = 0.05], d) => { d.position.set(...k.P(u, v, y)); d.rotation.y = r() * 6.3; d.scale.setScalar(0.85 + r() * 0.4); }));
   // low clipped hedge, potted shrubs and bougainvillea in front of the colonnades; fence posts between
   const hg = new Geo(), W = (p) => acadWorld(...p), H = (a, b, w = 0.9, h = 0.85, c = '#5d8438', c2 = '#33502a') => hedgeLine(hg, [W(a), W(b)], w, h, c, c2, height, null, 0.06);
-  const oatH = (x, z) => height(x, z);
   for (const [a, b] of [[[-274.5, -117.3], [-250.5, -117.3]], [[-238.3, -117.3], [-217.5, -117.3]], [[-274.5, -47.4], [-250.5, -47.4]], [[-238.3, -47.4], [-217.5, -47.4]], [[-281.8, -110], [-281.8, -99]], [[-281.8, -61], [-281.8, -54.5]]]) H(a, b);
   const pots = [], tubs = ['#a98a74', '#b59a84', '#9d7f6b'];
   const line = (a, b, n) => { for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; pots.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); } };
@@ -94,15 +105,15 @@ export function buildAcademicGrounds(scene, height) {
   for (const s of [-1, 1]) for (let i = 0; i < 4; i++) pots.push([-159.1, -81.1 + s * (3.4 + i * 1.1), 0], [-166.9, -81.1 + s * (5.4 + i * 1.4), 0.95]);
   const tub = new THREE.CylinderGeometry(0.36, 0.25, 0.42, 4, 1); tub.rotateY(Math.PI / 4);
   inst(tub, new THREE.MeshStandardMaterial({ roughness: 0.9 }), pots, ([u, v, y = 0.04], d) => { d.position.set(...k.P(u, v, y + 0.21)); d.rotation.y = -0.45; return tubs[(r() * 3) | 0]; });
-  const shrub = blob(0.46, 2, 0.85, 31, '#8fae58', '#46672f', 0.5); shrub.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(shrub.attributes.position.count * 2).map((_, i) => shrub.attributes.position.array[((i / 2) | 0) * 3 + (i % 2)] * 1.1), 2));
-  inst(shrub, solid, pots, ([u, v, y = 0.04], d) => { d.position.set(...k.P(u, v, y + 0.72)); d.rotation.y = r() * 6; d.scale.set(0.8 + r() * 0.4, 0.8 + r() * 0.6, 0.8 + r() * 0.4); const t = r(); return t < 0.3 ? '#d46aa6' : t < 0.4 ? '#e7dfce' : t < 0.6 ? '#c9d06a' : '#a9c07a'; });
+  const shrub = blob(0.46, 2, 0.85, 31, '#dfe6c4', '#8d9a78', 0.5); for (let i = 0, n = shrub.attributes.normal; i < n.count; i++) { const y = Math.abs(n.getY(i)) + 0.7, l = Math.hypot(n.getX(i), y, n.getZ(i)); n.setXYZ(i, n.getX(i) / l, y / l, n.getZ(i) / l); } shrub.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(shrub.attributes.position.count * 2).map((_, i) => shrub.attributes.position.array[((i / 2) | 0) * 3 + (i % 2)] * 1.1), 2));
+  shade(inst(shrub, solid, pots, ([u, v, y = 0.04], d) => { d.position.set(...k.P(u, v, y + 0.72)); d.rotation.y = r() * 6; d.scale.set(0.8 + r() * 0.4, 0.8 + r() * 0.6, 0.8 + r() * 0.4); const t = r(); return t < 0.3 ? '#d46aa6' : t < 0.4 ? '#e7dfce' : t < 0.6 ? '#c9d06a' : '#a9c07a'; }));
   // clipped golden shrubs along the stage front, boulders on the north-west lawn
-  const low = []; for (let v = -96; v < -69; v += 1.45) low.push([-210.5, v]); inst(shrub, solid, low, ([u, v], d) => { d.position.set(...k.P(u, v, 0.4)); d.rotation.y = r() * 6; d.scale.set(1.3, 1, 1.3); return r() < 0.75 ? '#d2cf5a' : '#8fae58'; });
+  const low = []; for (let v = -96; v < -69; v += 1.45) low.push([-210.5, v]); shade(inst(shrub, solid, low, ([u, v], d) => { d.position.set(...k.P(u, v, 0.4)); d.rotation.y = r() * 6; d.scale.set(1.3, 1, 1.3); return r() < 0.75 ? '#d2cf5a' : '#8fae58'; }));
   const rock = blob(1, 2, 0.62, 77, '#a39a8c', '#7a7266', 0.35); rock.deleteAttribute('color');
   inst(rock, flatMat({ color: '#a2988a' }), [[-251.5, -113.5, 2.1], [-258, -107, 1], [-256, -108.3, 0.8], [-254.8, -106.6, 0.9], [-216, -60, 0.9], [-214, -102, 0.8]], ([u, v, s], d) => { d.position.set(...k.P(u, v, s * 0.15)); d.rotation.y = r() * 6; d.scale.set(s * 1.2, s, s); });
   const posts = []; for (const [a, b] of [[[-274, -114], [-250, -114]], [[-238, -114], [-217, -114]], [[-274, -50.8], [-250, -50.8]], [[-238, -50.8], [-217, -50.8]]]) for (let i = 0; i <= 8; i++) posts.push([a[0] + (b[0] - a[0]) * i / 8, a[1]]);
   inst(new THREE.CylinderGeometry(0.03, 0.03, 1.1, 5), mats.metal, posts, ([u, v], d) => { d.position.set(...k.P(u, v, 0.55)); }, false);
   // admin forecourt: lawn apron edged with hedges and bougainvillea between the two drives
-  H([-150.5, -90], [-136, -93], 0.8, 0.6, '#9aa844', '#4b6630'); H([-150.5, -72], [-136, -69], 0.8, 0.6, '#9aa844', '#4b6630'); void oatH;
-  g.add(hedgeMesh(hg)); scene.add(g); return g;
+  H([-150.5, -90], [-136, -93], 0.8, 0.6, '#9aa844', '#4b6630'); H([-150.5, -72], [-136, -69], 0.8, 0.6, '#9aa844', '#4b6630');
+  const hm = hedgeMesh(hg); hm.receiveShadow = false; g.add(hm); scene.add(g); return g;
 }

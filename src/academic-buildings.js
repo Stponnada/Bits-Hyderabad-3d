@@ -73,7 +73,7 @@ export function createAcademicDetails({ mats: buildingMats, nightMats }) {
   }
   // two-storey veranda of red stone piers round the Central Lawns. `solid` = blank stone stretches, `open` = archway
   const DEEP = 2.7;
-  function colonnade(F, H, { solid = [], open = null, pier = 1.2, bay = 3.45, end0 = 0, end1 = 0 } = {}) {
+  function colonnade(F, H, { solid = [], open = null, pier = 1.2, bay = 3.45, end0 = 0, end1 = 0, through = 0, glass = false } = {}) {
     const top = H - 1.35, mid = 3.75, L = F.len;
     F.q('stone', 0, L, top, H); F.under('cream', 0, L, top, -DEEP, 0); F.box('coping', 0, L, H - 0.06, H + 0.06, -0.35, 0.07);
     const solids = [...solid, ...(open ? [[...open, 1]] : [])].sort((a, b) => a[0] - b[0]);
@@ -102,6 +102,11 @@ export function createAcademicDetails({ mats: buildingMats, nightMats }) {
       for (const x of [a, b - pier]) F.box('red', x, x + pier, 0, top, -1.6, 0.1, { top: false, under: false });
       F.box('cream', a + pier, b - pier, mid - 0.5, mid + 0.02, -DEEP, -0.5, { ends: false }); F.q('rail', a + pier, b - pier, mid, mid + 0.95, -0.55, [0, 0, (b - a) / 2.2, 1]);
       F.box('cream', a + pier, b - pier, top - 0.5, top, -0.8, -0.3, { ends: false });
+      if (through) {                                                                                 // paved passage behind the arch
+        const h = glass ? top : 5; F.right('cream', a, 0, top, -through, -DEEP); F.left('cream', b, 0, top, -through, -DEEP); F.top('slate', a, b, 0.09, -through, 0.3); F.under('cream', a, b, h, -through, -DEEP);
+        if (!glass) F.q('cream', a, b, h, top, -DEEP - 0.1);
+        if (glass) { F.q('clear', a, b, 0, 3.6, -through); F.q('cream', a, b, 3.6, top, -through); for (const x of [a, a + 2.3, b - 2.45, b - 0.15]) F.box('brown', x, x + 0.15, 0, 3.6, -through, -through + 0.12); F.box('brown', a, b, 2.5, 2.62, -through, -through + 0.12, { ends: false }); F.win('win', a + 1.2, b - 1.2, 4.6, 6.2, -through + 0.04); }
+      }
     }
   }
   // square corner pavilion with a framed glass wall on the lawn sides
@@ -223,9 +228,9 @@ export function createAcademicDetails({ mats: buildingMats, nightMats }) {
     const H = QUAD, D = H - 0.85;
     // north range (library side), south range (lecture-theatre side): archways on the long axis of the lawns
     const ringN = [-276, -216, -138, -119], ringS = [-277.8, -216.2, -45.6, -29.8];
-    block(ringN, H, { S: [colonnade, { solid: [[25.6, 28.2], [35.2, 37.8]], open: [28.2, 35.2] }], N: plain('stone'), W: plain('stone'), E: plain('stone') });
-    block(ringS, H, { N: [colonnade, { solid: [[25.4, 27.8], [34.6, 37]], open: [27.8, 34.6] }], S: plain('stucco'), E: plain('stone'), W: plain('stone') }, { open: 'S' });
-    sign(k.side(ringS, 'N', H), 29.4, 33, H - 1.15, H - 0.2, 0.06, 'BLOCK - F'); sign(k.side(ringN, 'S', H), 29.9, 33.5, H - 1.15, H - 0.2, 0.06, 'BLOCK - B');
+    block(ringN, H, { S: [colonnade, { solid: [[25.6, 28.2], [35.2, 37.8]], open: [28.2, 35.2], through: 11, glass: true }], N: plain('stone'), W: plain('stone'), E: plain('stone') });
+    block(ringS, H, { N: [colonnade, { solid: [[22.4, 24.8], [31.6, 34]], open: [24.8, 31.6], through: 15.8 }], S: [(F, H) => F.row('stucco', 0, 5, [[29.9, 36.7]], 0, null) || F.q('stucco', 0, F.len, 5, H)], E: plain('stone'), W: plain('stone') }, { open: 'S' });
+    sign(k.side(ringS, 'N', H), 26.4, 30, H - 1.15, H - 0.2, 0.06, 'BLOCK - F'); sign(k.side(ringN, 'S', H), 29.9, 33.5, H - 1.15, H - 0.2, 0.06, 'BLOCK - B');
     // east arms beside the stage
     block([-208.4, -184, -119.6, -99.7], H, { S: [colonnade, { end1: 1.6 }], E: plain('stone'), N: plain('stone'), W: plain('stone') });
     block([-209.4, -183.2, -65.4, -46], H, { N: [colonnade, { end0: 1.6 }], W: [colonnade, {}], E: plain('stone'), S: plain('stone') });
@@ -276,7 +281,7 @@ export function createAcademicDetails({ mats: buildingMats, nightMats }) {
       k.poly('roofdark', P, (p) => ROOF_LT(p));
     }
     // lobby roof on round columns, open to the theatre
-    const hr = [-264, -226.5, -30, -8.6], LH = 6.2;
+    const hr = [-269, -222, -30, -8.6], LH = 6.2;
     k.flat('roofdark', ...hr, LH - 0.3); k.flat('cream', ...hr, 3.9, true); k.flat('slate', ...hr, 0.06);
     for (const s of ['S', 'E', 'W']) { const F = k.side(hr, s, LH); F.q('stucco', 0, F.len, s === 'S' ? 3.9 : 0, LH); F.back('stucco', 0, F.len, LH - 0.3, LH, -0.25); F.top('coping', 0, F.len, LH, -0.25, 0.04); }
     cols.push(...[-256, -250.5, -244.5, -239.5].map((u) => [u, -9.2, 0, 3.9, 0.3]), ...[-256, -248, -241, -233].flatMap((u) => [[u, -16, 0, 3.9, 0.28], [u, -23, 0, 3.9, 0.28]]));
