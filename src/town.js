@@ -64,7 +64,7 @@ export function prepareTown(data) {
   for (const [x, z, s] of [[4.2, 3.1, 1.5], [0.6, 9.4, 1.2], [-9.5, -5, 1.45], [-7, -15, 1.3], [8.8, -11, 1.3], [-14.5, -2, 1.3], [-3, 17, 1.2], [3, -22, 1.3]]) tree(F.e1, x, z, s);
   for (const [x, z, s] of [[15, -8, 1.35], [17, 2, 1.4], [13.5, -18, 1.2], [-16, -3, 1.3], [-17, 8, 1.35], [-13, 17, 1.2], [16, 10, 1.2], [-15, -14, 1.25]]) tree(F.e2, x, z, s);
   for (const [x, z, s] of [[7.6, -17.5, 1.05], [17.5, -9.6, 0.9], [26, -7, 1.2], [19, -25, 1.2], [30, -19, 1.2]]) tree(F.e3, x, z, s);
-  tree(F.med, -13.5, -13.5, 1.1); tree(F.med, 5.5, -13.2, 0.8); tree(F.med, 2, -27.5, 1.1); tree(F.sac, -33.5, -5, 0.95); tree(F.sac, -11, -21.5, 1.2);
+  tree(F.med, -13.5, -13.5, 1.1); tree(F.med, 5.5, -13.2, 0.8); tree(F.med, 2, -27.5, 1.1); tree(F.sac, -12.6, -21.4, 0.75); tree(F.sac, -31, -5, 0.9);
 }
 
 // ---------------------------------------------------------------- plumbing
@@ -104,7 +104,7 @@ function connaught(sign, root) {
   pl.frame(F.cp, (A, N, Fa, V) => {
     const inner = hole.slice().reverse();
     A.poly(outer, H - 0.35, roof, [hole]); A.band(outer, TOP, H, 0.35, 0.2, fascia, 0.3, cream); A.band(inner, TOP, H, 0.5, 0.28, fascia, 0.3, cream); A.poly(outer, TOP + 0.02, inside, [hole], true);
-    A.poly(hole, 0.05, st('earth', '#a97d62', 1)); A.band(inner, 0, 0.13, 0.95, 0.95, CONC, 0.95);
+    A.poly(hole, 0.05, st('earth', '#b8937a', 1)); A.band(inner, 0, 0.13, 0.95, 0.95, CONC, 0.95);
     // --- courtyard sides. Arcades: half wall with a railed slot, wide opening above, corridor and shops behind
     const D = 2.7, arcade = (L, Rt, bays, doors = []) => {
       const len = Math.hypot(Rt[0] - L[0], Rt[1] - L[1]), pitch = len / bays, ops = [];
@@ -112,7 +112,7 @@ function connaught(sign, root) {
       pl.wall(L, Rt, 0, TOP, pink, ops);
       N.face(L, Rt, () => { for (let i = 0; i < bays; i++) if (!doors.includes(i)) { const x = i * pitch + 0.28, w = pitch - 0.56; N.rod([x, OP + 0.16, -0.06], [x + w, OP + 0.16, -0.06], 0.032, 0.032, RUST, 6); for (let j = 0; j < 4; j++) N.rod([x + w / 2 - 0.95, 0.68 + j * 0.1, -0.06], [x + w / 2 + 0.95, 0.68 + j * 0.1, -0.06], 0.011, 0.011, BLACK, 3); for (const q of [0.02, 0.35, 0.65, 0.98]) N.rod([x + w * q, OP, -0.06], [x + w * q, OP + 0.16, -0.06], 0.013, 0.013, RUST, 4); if (i % 3 === 2) N.box(x + 0.05, OP, 0.015, 0.14, TOP - OP, 0.05, strip, 'k'); } else P.steps(N, i * pitch + pitch / 2, 0, pitch - 0.2, 3, 0.2, 0.32, CONC);
         for (let i = 2; i < bays; i += 2) N.rod([i * pitch, 0.1, 0.07], [i * pitch, TOP, 0.07], 0.05, 0.05, cream, 7); });
-      A.face(L, Rt, () => { A.quad([0, Y, 0], [len, Y, 0], [len, Y, -D], [0, Y, -D], st('tile', '#8d918e', 0.35)); });
+      A.face(L, Rt, () => { const x1 = doors.length ? len + D : len; A.quad([0, Y, 0], [x1, Y, 0], [x1, Y, -D], [0, Y, -D], st('tile', '#8d918e', 0.35)); if (doors.length) A.rect(len, Y, x1, TOP, -D, inside); else A.quad([0, Y, 0], [0, Y, -D], [0, TOP, -D], [0, TOP, 0], inside); });
       return { len, pitch };
     };
     const back = (L, Rt, fn) => {
@@ -131,8 +131,8 @@ function connaught(sign, root) {
     });
     N.face(hole[2], hole[3], (len) => { const p = len / 6, x = 4.5 * p; sign.add(N, x, 3.82, 0.56, 3.2, 0.78, board('#eef1f4', [{ t: 'COURIER', size: 0.66, y: 0.5, c: '#1f67ae', f: 'italic Helvetica, Arial' }], '#1f67ae')); sign.add(N, x + 0.1, 2.75, -0.1, 2.9, 0.55, board('#d9b23c', [{ t: 'XEROX · PRINT · SCAN', size: 0.5, y: 0.54, c: '#a3262a' }])); for (const [q, c] of [[-1.35, '#2c79b8'], [1.35, '#c8702a']]) sign.add(N, x + q, 1.75, 0.03, 0.5, 1.1, board(c, [{ t: 'OPEN', size: 0.16, y: 0.3 }, { t: '9 - 9', size: 0.16, y: 0.6 }])); });
     // south-west wing: one open corner bay, a shuttered shop door, then plain wall with dark windows
-    const sw = [{ x: 0.5, y: OP, w: 3.3, h: TOP - OP, d: 0.25 }, { x: 5.3, y: 0.62, w: 2.9, h: 2.1, d: 0.2, s: GLASS }, { x: 10.1, y: 1.65, w: 1.5, h: 1.1, s: CAS }, { x: 14.2, y: 1.65, w: 1.6, h: 1.1, s: CAS }, { x: 18.6, y: 1.65, w: 1.3, h: 1.1, s: CAS }];
-    pl.wall(hole[3], hole[4], 0, TOP, cream, sw); A.face(hole[3], hole[4], () => { A.quad([0, Y, 0], [4.2, Y, 0], [4.2, Y, -D], [0, Y, -D], st('tile', '#8d918e', 0.35)); A.rect(0, Y, 4.2, TOP, -D, inside); A.quad([4.2, Y, -D], [4.2, Y, 0], [4.2, TOP, 0], [4.2, TOP, -D], inside); });
+    const sw = [{ x: 0.5, y: OP, w: 3.3, h: TOP - OP, d: 0.25 }, { x: 5.3, y: 0.62, w: 2.9, h: 2.1, d: 0.2, s: CAS }, { x: 10.1, y: 1.65, w: 1.5, h: 1.1, s: CAS }, { x: 14.2, y: 1.65, w: 1.6, h: 1.1, s: CAS }, { x: 18.6, y: 1.65, w: 1.3, h: 1.1, s: CAS }];
+    pl.wall(hole[3], hole[4], 0, TOP, cream, sw); A.face(hole[3], hole[4], () => { A.quad([0, Y, 0], [4.2, Y, 0], [4.2, Y, -D], [0, Y, -D], st('tile', '#8d918e', 0.35)); A.rect(-D, Y, 4.2, TOP, -D, inside); A.quad([4.2, Y, -D], [4.2, Y, 0], [4.2, TOP, 0], [4.2, TOP, -D], inside); });
     N.face(hole[3], hole[4], () => { N.rod([0.5, OP + 0.16, -0.06], [3.8, OP + 0.16, -0.06], 0.032, 0.032, RUST, 6); N.rod([5.2, 2.95, 0.14], [8.3, 2.95, 0.14], 0.17, 0.17, SHUT('#b9ab98'), 10, true); P.steps(N, 6.75, 0, 3.3, 3, 0.2, 0.33, st('concrete', '#8f9299')); for (const x of [9.2, 17.6]) N.rod([x, 0.1, 0.07], [x, TOP, 0.07], 0.05, 0.05, cream, 7); N.box(2.1, 1.5, -D + 0.05, 1.5, 0.9, 0.06, st('shelves', '#c0505a', 0.8, 0, 0.5), 'k'); });
     // north-west wing: kitchens, seven grilled windows
     const nw = [{ x: 1.4, w: 1.5, s: { ...GRI, c: '#ffb070', g: 0.9 } }, { x: 5, w: 1.6 }, { x: 9, w: 1.5 }, { x: 12.6, w: 1.5 }, { x: 16, w: 1.4 }, { x: 19, w: 1.3 }, { x: 21.6, w: 1.2 }].map((o) => ({ y: 1.6, h: 1.15, s: GRI, ...o }));
@@ -141,7 +141,8 @@ function connaught(sign, root) {
     for (const [c, r, a, b, l0, l1, r0, r1] of [[[13.2, -14.6], 5.7, hole[1], hole[2], [8, -17.2], [14.2, -22.2], [15.8, -9.8], [20.8, -14.4]], [[-13.2, 13.6], 5.2, hole[4], hole[5], [-9.6, 16.7], [-14.6, 21], [-15.3, 11.6], [-20, 14.6]]]) {
       const n = 40; for (let i = 0; i < n; i++) { const q = [i, i + 1].map((k) => [c[0] + Math.cos(k / n * 6.2832), c[1] + Math.sin(k / n * 6.2832)]), at = (p, rad) => [c[0] + (p[0] - c[0]) * rad, c[1] + (p[1] - c[1]) * rad], [p0, p1] = q;
         const Q = (ra, ya, rb, yb, s) => { const a0 = at(p1, ra), a1 = at(p0, ra), b1 = at(p0, rb), b0 = at(p1, rb); A.quad([a0[0], ya, a0[1]], [a1[0], ya, a1[1]], [b1[0], yb, b1[1]], [b0[0], yb, b0[1]], s); };
-        Q(r - 0.5, H - 0.3, r - 0.5, 5.1, i % 4 ? st('plain', '#3a3034') : cream); Q(r - 0.5, 5.1, r + 0.1, 5.1, red); Q(r + 0.1, 5.1, r, 6.2, red); Q(r, 6.2, r - 0.35, 6.2, red); Q(r - 0.35, 6.2, r - 0.35, 5.8, red); }
+        Q(r - 0.5, H - 0.3, r - 0.5, 5.1, i % 4 ? st('plain', '#3a3034') : cream); Q(r - 0.5, 5.1, r + 0.1, 5.1, red); Q(r, 6.2, r - 0.35, 6.2, red); Q(r - 0.35, 6.2, r - 0.35, 5.8, red); }
+      A.rod([c[0], 5.1, c[1]], [c[0], 6.2, c[1]], r + 0.1, r, red, 56);
       const disc = Array.from({ length: n }, (_, i) => [c[0] + Math.cos(i / n * 6.2832) * (r - 0.3), c[1] + Math.sin(i / n * 6.2832) * (r - 0.3)]); A.poly(disc, 5.8, roof);
       const side = c[0] > 0; A.poly(side ? [a, l0, l1, [15.4, -20.6], [20.4, -16.7], r1, r0, b] : [a, b, r0, r1, [-18.6, 15.5], [-13.5, 20.4], l1, l0], Y, st('tile', '#7f8583', 0.3));
       // passage walls with shop windows
@@ -152,7 +153,7 @@ function connaught(sign, root) {
       for (const t of [0.2, 0.8]) for (const [p, q] of [[l0, r0], [l1, r1]]) A.rod([p[0] + (q[0] - p[0]) * t, Y, p[1] + (q[1] - p[1]) * t], [p[0] + (q[0] - p[0]) * t, TOP, p[1] + (q[1] - p[1]) * t], 0.22, 0.22, cream, 10);
     }
     // curved planters with clipped shrubs either side of the courtyard entrance
-    N.face(hole[1], hole[2], (len) => { for (const x of [1.1, len - 1.1]) { const n = 14, pw = []; for (let i = 0; i <= n; i++) { const t = i / n * Math.PI; pw.push([x - Math.cos(t) * 1.35, Math.sin(t) * 1.5]); } for (let i = 0; i < n; i++) { const p = pw[i], q = pw[i + 1]; N.quad([p[0], 0, p[1]], [q[0], 0, q[1]], [q[0], 0.95, q[1]], [p[0], 0.95, p[1]], pink); } N.poly(pw, 0.85, st('earth', '#5a4432')); V.shrub(N, x, 0.6, 1.2, 1.25, '#5e8a3a', 0.75, 70); V.shrub(N, x + 0.5, 0.75, 0.9, 1.1, '#6b973f', 0.8, 40); } V.shrub(N, 0.6, 0.3, 1.1, 2.6, '#7c7a4a', 1.0, 46); });
+    N.face(hole[1], hole[2], (len) => { for (const x of [1.1, len - 1.1]) { const n = 14, pw = []; for (let i = 0; i <= n; i++) { const t = i / n * Math.PI; pw.push([x - Math.cos(t) * 1.35, Math.sin(t) * 1.5]); } for (let i = 0; i < n; i++) { const p = pw[i], q = pw[i + 1]; N.quad([p[0], 0, p[1]], [q[0], 0, q[1]], [q[0], 0.95, q[1]], [p[0], 0.95, p[1]], pink); } N.poly(pw, 0.85, st('earth', '#5a4432')); V.shrub(N, x, 0.6, 1.2, 1.25, '#7fa548', 0.75, 70); V.shrub(N, x + 0.5, 0.75, 0.9, 1.1, '#8cb052', 0.8, 40); } V.shrub(N, 0.6, 0.3, 1.1, 2.6, '#7c7a4a', 1.0, 46); });
     // --- outside walls
     const O = outer; edges(O, (L, Rt, len, i) => { if (i === 2 || i === 8) return; const back2 = i === 1 || i === 3; pl.wall(L, Rt, 0, TOP, back2 ? red : pink, back2 ? [] : rep(len, 4.1, 1.5).map((x, j) => (j % 4 === 2 && len > 20 ? { x, y: 0.5, w: 1.5, h: 2.2, s: SHUT('#8c8f90') } : { x, y: 1.5, w: 1.5, h: 1.15, s: j % 3 ? GRI : CAS }))); });
     N.face(O[6], O[5], () => { for (const x of [0.8, 2.2]) P.ac(N, x, 2.4); }); N.face(O[5], O[4], (len) => { for (let i = 0; i < 3; i++) { const x = 7 + i * 8; N.tilt(x, 2.75, 0.75, 0.22, 0, 0, () => N.box(0, 0, 0, 4.4, 0.05, 1.7, st('sheet', '#8c8f8c', 0.6, 0.4), '')); for (const s of [-2, 2]) N.rod([x + s, 0, 1.45], [x + s, 2.6, 1.45], 0.03, 0.03, BLACK, 5); } for (const x of [4, 13, 21]) P.ac(N, x, 1.9); });
@@ -191,7 +192,7 @@ function medical(sign, root) {
       sign.add(A, 3.9, 5.15, 0.05, 2.7, 1.1, board('#dcdad2', [{ t: 'MEDICAL', size: 0.36, y: 0.29, c: '#1d3f7d' }, { t: 'CENTRE', size: 0.36, y: 0.72, c: '#1d3f7d' }], '#b5b2a8')); A.box(3.9, 4.55, -0.06, 2.8, 1.2, 0.12, st('plain', '#b5b2a8'), ''); sign.add(A, 5.95, 5.35, -0.9, 1.5, 0.6, board('#e9e7e2', [{ t: 'MEDICAL CENTRE +', size: 0.3, y: 0.5, c: '#8c3a34' }]));
     });
     N.face([-0.5, -10], [-10.8, -10], (len) => {
-      N.fit(0.7, 0.12, 2.1, 2.5, -3.86, { l: 'shopglass', r: 0.3, g: 0.6 }); N.box(1.4, 2.5, -3.8, 1.6, 0.08, 0.12, navy, ''); N.fit(0.75, 2.62, 2.05, 3.1, -3.86, GRI);
+      N.fit(0.7, 0.12, 2.1, 2.5, -3.86, CAS); N.box(1.4, 2.5, -3.8, 1.6, 0.08, 0.12, navy, ''); N.fit(0.75, 2.62, 2.05, 3.1, -3.86, GRI);
       P.rail(N, 0.1, len - 0.1, 4.55, -0.12, 0.85, STEEL, 4, 1.5);
       for (const [x, s, kind] of [[4.35, 1.15, 'palm'], [5.1, 0.8, 'broad'], [5.9, 1.05, 'broad'], [6.8, 1.1, 'palm'], [7.6, 0.8, 'shrub'], [8.4, 0.9, 'shrub'], [9.3, 0.8, 'broad'], [9.9, 1.25, 'palm']]) N.push(new THREE.Matrix4().makeTranslation(0, 0.42, 0)) && P.pot(N, V, x, 0.42, s, kind, pick(['#5f8d42', '#4f7d3c', '#74964a'])) === undefined && N.pop();
       P.pot(N, V, 3.75, 0.45, 1, 'broad'); P.pot(N, V, -0.6, 0.6, 1.05, 'shrub', '#4c7c3c');
@@ -302,10 +303,10 @@ function faculty(sign, root) {
 function sac(b, sign, root) {
   const pl = new Place('Student Activity Centre', 245, 295, 140);
   const wall = st('plaster', '#d2c8bc'), white = st('plaster', '#dedad2'), roof = st('roof', '#b7b2a6'), mar = st('tile', '#6b3236', 0.3), sand = st('tile', '#cdb99c', 0.35), wood = st('plain', '#6a3a24', 0.5), stone = st('stone', '#a7a298', 0.95), H = 9, HP = 9.7;
-  const pts = [[-28.5, 34.9], [-28.5, -5.3], [-24.7, -5.3], [-24.7, -8.7], [-16.6, -16.6], [-12.7, -16.6], [-12.7, -20.5], [19, -20.5], [19, -5.3], [23.5, -5.3], [23.5, 34.9]], hole = pos(b.holes[0].map(F.sac.from)), gym = [[8.5, -5.3], [32.7, -5.3], [32.7, 18.3], [8.5, 18.3]];
+  const pts = [[-28.5, 34.9], [-28.5, -5.3], [-24.7, -5.3], [-24.7, -8.7], [-16.6, -16.6], [-9.5, -21], [19, -20.5], [19, -5.3], [23.5, -5.3], [23.5, 34.9]], hole = pos(b.holes[0].map(F.sac.from)), gym = [[8.5, -5.3], [32.7, -5.3], [32.7, 18.3], [8.5, 18.3]];
   pl.frame(F.sac, (A, N, Fa, V) => {
     A.poly(pts, H, roof, [hole, [[8.6, -5.2], [23.4, -5.2], [23.4, 18.2], [8.6, 18.2]]]);
-    edges(pts, (L, Rt, len, i) => { if (i === 3) return; pl.wall(L, Rt, 0, HP, i === 4 || i === 5 ? white : wall, i === 5 ? [] : rep(len, 5, 1.9, 1).flatMap((x) => [{ x, y: 1.5, w: 1.9, h: 1.4, s: GRI }, { x, y: 5.3, w: 1.9, h: 1.5, s: CAS }])); A.face(L, Rt, () => A.box(len / 2, HP, -0.15, len, 0.1, 0.4, white, '')); });
+    edges(pts, (L, Rt, len, i) => { if (i === 3) return; pl.wall(L, Rt, 0, HP, i === 4 ? white : wall, rep(len, i === 4 ? 3.6 : 5, 1.9, 1).flatMap((x) => [{ x, y: 1.5, w: 1.9, h: 1.4, s: GRI }, { x, y: 5.3, w: 1.9, h: 1.5, s: CAS }])); A.face(L, Rt, () => A.box(len / 2, HP, -0.15, len, 0.1, 0.4, white, '')); });
     edges(hole.slice().reverse(), (L, Rt, len) => pl.wall(Rt, L, 0, HP, st('plaster', '#c98f88'), rep(len, 3.6, 1.8, 0.6).flatMap((x) => [{ x, y: 0.6, w: 1.8, h: 2.4, s: GLASS }, { x, y: 5, w: 1.8, h: 1.5, s: CAS }])));
     // sports hall with its shallow pink hipped roof
     edges(gym, (L, Rt, len, i) => pl.wall(L, Rt, i === 3 ? H : 0, HP + 0.4, wall, i === 3 ? [] : rep(len, 4.6, 2).map((x) => ({ x, y: 6.4, w: 2, h: 1.6, s: CAS })))); const p0 = [7.6, -6.2], p1 = [33.6, 19.2], yE = HP + 0.2, yR = 13.2, xm = 20.6, r0 = [xm, yR, 4], r1 = [xm, yR, 9], pk = st('sheet', '#c99c97', 0.6, 0.1);
@@ -326,12 +327,12 @@ function sac(b, sign, root) {
       for (const [z0, z1, y, e] of [[-1.6, 1.3, 0.48, 0], [1.3, 3.3, 0.32, 0.5], [3.3, 5.4, 0.16, 1]]) { A.box(6.6 + e * 0.2, 0, (z0 + z1) / 2, 8.6 + e, y, z1 - z0, mar); for (const x of [4.3, 7.6]) N.box(x + (e ? 0.9 : 0), y - 0.02, (z0 + z1) / 2, 1.5, 0.035, (z1 - z0) * 0.8, sand); }
       N.quad([-1.6, 0.06, 6.4], [1.0, 0.06, 6.4], [2.6, 0.49, 0.6], [0.6, 0.49, 0.6], sand); N.quad([1.0, 0.0, 6.4], [1.35, 0.06, 6.4], [2.9, 0.5, 0.6], [2.6, 0.49, 0.6], mar);
       const planter = (path) => { for (let i = 0; i < path.length - 1; i++) { const [p, q] = [path[i], path[i + 1]], l = Math.hypot(q[0] - p[0], q[1] - p[1]); A.at((p[0] + q[0]) / 2, 0, (p[1] + q[1]) / 2, Math.atan2(q[1] - p[1], q[0] - p[0]), () => { A.box(0, 0, 0, l + 0.25, 0.72, 0.42, stone); A.box(0, 0.72, 0, l + 0.3, 0.06, 0.46, st('concrete', '#9c968b')); }); } };
-      planter([[-0.4, 0.8], [-2.3, 5.6], [-3.4, 6.2], [-7.2, 2.6]]); planter([[11.1, 1.0], [12.2, 5.4], [16, 8], [22, 10.4], [26, 10.6]]);
-      for (const [x0, z0, x1, z1] of [[-1.2, 1.2, -2.9, 5.2], [-2.6, 1.0, -5.6, 3], [12, 1.4, 13, 4.6], [13.4, 2.6, 17, 7], [17.5, 7, 22, 9.4]]) V.hedge(N, [x0, z0], [x1, z1], 1.3, 0.95, '#5d8a35', 0.8);
+      planter([[-0.5, 0.6], [-1.9, 4.8], [-3.2, 5.6], [-8.8, 1.8]]); planter([[11.1, 1.0], [12.2, 5.4], [16, 8], [22, 10.4], [26, 10.6]]);
+      for (const [x0, z0, x1, z1] of [[-1.4, 1.0, -2.8, 4.6], [-3.2, 0.9, -7.4, 1.0], [12, 1.4, 13, 4.6], [13.4, 2.6, 17, 7], [17.5, 7, 22, 9.4]]) V.hedge(N, [x0, z0], [x1, z1], 1.3, 0.95, '#5d8a35', 0.8);
       N.rod([0.1, 0.4, 0.12], [0.1, 4.1, 0.12], 0.06, 0.06, STEEL, 6);
     });
     // rounded tower pier at the end of the left wing
-    A.rod([-12.9, 0, -20.4], [-12.9, 10.8, -20.4], 0.95, 0.95, white, 16, true); A.box(-11.4, 0, -20.75, 3, 10.8, 0.5, white);
+    A.rod([-9.6, 0, -20.6], [-9.6, 10.8, -20.6], 0.75, 0.75, white, 16, true); A.box(-8.1, 0, -20.95, 3, 10.8, 0.8, white);
     // forecourt: cast concrete bays, the low stone wall along the courts, parked cycles
     A.poly(SAC_YARD, 0.075, { ...st('concrete', '#96938c', 0.9), t: 4 }); const w2 = [[-11.2, -27.4], [-18, -29.6], [-26, -30.4], [-33, -29.9]]; for (let i = 0; i < 3; i++) { const [p, q] = [w2[i], w2[i + 1]], l = Math.hypot(q[0] - p[0], q[1] - p[1]); A.at((p[0] + q[0]) / 2, 0, (p[1] + q[1]) / 2, Math.atan2(q[1] - p[1], q[0] - p[0]), () => { A.box(0, 0, 0, l + 0.2, 0.8, 0.45, stone); A.box(0, 0.8, 0, l + 0.25, 0.06, 0.5, st('concrete', '#9c968b')); }); }
     for (let i = 0; i < 7; i++) P.cycle(N, -36 - i * 0.2, -14 - i * 0.62, 0.35 + R() * 0.15, pick(['#23262b', '#3f7d3a', '#23262b', '#8c2320', '#31557d'])); N.rod([-27.5, 0, -28.9], [-27.5, 0.85, -28.9], 0.26, 0.32, st('plain', '#2f7048', 0.5), 10); for (const x of [-30.5]) N.rod([x, 0, -12.6], [x, 0.95, -12.6], 0.26, 0.3, st('plain', '#2c4f80', 0.5), 10);
@@ -379,7 +380,7 @@ function eatery1(sign, root) {
     // yellow waffle kiosk with strings of lamps
     A.at(6.7, 0, -15, 0.35, () => { const yel = st('plain', '#c99a1e', 0.55), tim = st('plank', '#5a3b28', 0.75); A.box(0, 0, -1.3, 4.4, 2.9, 2.4, tim); A.box(0, 0, 0, 4.4, 1.05, 0.35, yel); A.fit(-2.0, 1.2, 2.0, 2.35, -0.07, { l: 'shelves', c: '#ffd890', r: 0.6, g: 1 }); A.box(0, 2.85, -0.9, 5, 0.12, 3.6, st('sheet', '#7a4a3a', 0.7, 0.2), ''); sign.add(A, 0, 2.62, 0.02, 4.4, 0.42, board('#7c4420', [{ t: 'WAFFLES & SANDWICHES', size: 0.6, y: 0.54, c: '#f0c55a' }])); sign.add(A, -0.2, 0.55, 0.19, 1.2, 0.75, board('#2a2a24', [{ t: 'WICH', size: 0.3, y: 0.32, c: '#d6dc5a' }, { t: 'PLEASE', size: 0.26, y: 0.7, c: '#d6dc5a' }])); for (const x of [-2.15, 2.15]) A.box(x, 0, 0.6, 0.1, 2.9, 0.1, tim); for (let i = 0; i < 26; i++) { const t = i / 25; N.box(-2.4 + 4.8 * t, 2.72 - Math.abs(Math.sin(t * 12.6)) * 0.12, 0.92, 0.05, 0.06, 0.05, GLOW(i % 4 ? '#ffd070' : '#b070e0'), ''); } sign.add(N, 2.9, 0.75, 0.5, 0.65, 1.0, menu('#23262a', 'TODAY', '#f0d060')); }); solidRect(6.2, -16, 4.6, 2.6);
     // Cold Labs: dark timber cabin with a hipped shingle roof and a lit counter
-    A.at(-1.4, 0, 11.6, 0.12, () => { const w = st('plank', '#3a241b', 0.75), q = [[-1.6, -1.6], [1.6, -1.6], [1.6, 1.6], [-1.6, 1.6]]; A.box(0, 0, 0, 5, 0.22, 4.4, CONC); pl.near.push(A.M); pl.near.pop(); A.box(0, 0.2, 0, 3.2, 2.6, 3.2, w); A.box(0, 2.78, 0, 3.7, 0.12, 3.7, st('plain', '#1f2a24', 0.8), ''); A.rod([0, 2.9, 0], [0, 3.9, 0], 2.75, 0.5, st('sheet', '#2c3f36', 0.75, 0.1), 4); A.rod([0, 3.85, 0], [0, 4.3, 0], 0.6, 0.06, st('sheet', '#2c3f36', 0.75, 0.1), 4);
+    A.at(-1.4, 0, 11.6, 0.12, () => { const w = st('plank', '#3a241b', 0.75), q = [[-1.6, -1.6], [1.6, -1.6], [1.6, 1.6], [-1.6, 1.6]]; A.box(0, 0, 0, 5, 0.22, 4.4, CONC); A.box(0, 0.2, 0, 3.2, 2.6, 3.2, w); A.box(0, 2.78, 0, 3.7, 0.12, 3.7, st('plain', '#1f2a24', 0.8), ''); A.rod([0, 2.9, 0], [0, 3.9, 0], 2.75, 0.5, st('sheet', '#2c3f36', 0.75, 0.1), 4); A.rod([0, 3.85, 0], [0, 4.3, 0], 0.6, 0.06, st('sheet', '#2c3f36', 0.75, 0.1), 4);
       A.face([1.1, -1.62], [-1.1, -1.62], () => { A.fit(0.1, 0.22, 1.0, 2.2, 0.01, st('plank', '#2b1913', 0.7)); A.fit(1.3, 1.45, 1.95, 1.95, 0.02, { ...GRI, c: '#ff9080', g: 0.8 }); }); A.face([-1.62, -1.5], [-1.62, 1.5], () => { A.fit(0.25, 1.3, 2.75, 2.2, 0.02, { l: 'shelves', c: '#ffdca0', r: 0.6, g: 1 }); A.box(1.5, 0.22, 0.3, 2.7, 1.0, 0.55, st('plank', '#4a2f22', 0.7), 'k'); A.fit(0.25, 0.35, 2.75, 1.15, 0.58, st('shelves', '#e6b860', 0.6, 0, 1)); sign.add(A, 1.5, 2.5, 0.06, 2.9, 0.45, board('#173226', [{ t: 'COLD LABS', size: 0.66, y: 0.54, c: '#bfe6b4' }])); }); }); solidRect(-1.4, 11.6, 3.6, 3.6);
     A.rod([-5.6, 0, 12.6], [-5.6, 3.1, 12.6], 0.05, 0.05, BLACK, 6); A.box(-5.6, 2.1, 12.6, 1.1, 0.5, 0.16, st('plain', '#2d2410', 0.6, 0, 0.4), ''); sign.add(A, -5.6, 2.35, 12.5, 0.01, 0.01, board('#222', [])); A.face([-5.05, 12.51], [-6.15, 12.51], () => { sign.add(A, 0.55, 2.35, 0.01, 1.05, 0.45, board('#2d2410', [{ t: 'Cold Lab', size: 0.6, y: 0.54, c: '#f4d95a', f: 'italic Georgia' }])); }); A.rod([-5.6, 2.75, 12.6], [-5.6, 3.15, 12.6], 0.45, 0.3, GLOW('#e6e2f0'), 10, true);
     for (const [x, z, a] of [[-3.5, -9, 0.15], [-8, -15.5, 0.35], [2.6, -18.5, 0.3]]) { P.gazebo(A, x, z, a); P.table(N, x + 0.4, z + 0.6, a, '#4a4038', 0.7); for (let i = 0; i < 4; i++) P.chair(N, x + 0.4 + Math.cos(i * 1.57 + a) * 0.75, z + 0.6 + Math.sin(i * 1.57 + a) * 0.75, i * 1.57 + a + 1.57, pick(['#3a342e', '#6a5238', '#b08c2c'])); }
