@@ -207,7 +207,7 @@ export function createAtmosphere(renderer, scene) {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const probe = new THREE.LightProbe(); probe.name = 'Sky light';
   scene.add(probe);
-  const V = new THREE.Vector3(), C = new THREE.Vector3(), basis = new Array(9);
+  const V = new THREE.Vector3(), C = new THREE.Vector3(), GREY = new THREE.Vector3(), basis = new Array(9);
   const lin = (hex, k = 1) => { const c = new THREE.Color(hex); return new THREE.Vector3(c.r, c.g, c.b).multiplyScalar(k); };
 
   // the same formula as the shader, for integrating the sky light (clouds and the sun's disc left out)
@@ -242,6 +242,8 @@ export function createAtmosphere(renderer, scene) {
       for (let i = 0; i < n; i++) {
         const y = 1 - (2 * i + 1) / n, r = Math.sqrt(1 - y * y), p = i * 2.399963;
         V.set(Math.cos(p) * r, y, Math.sin(p) * r); radiance(V, u, C);
+        // the photographs these colours come from are vivid: daylight itself is paler than its picture
+        const grey = C.x * 0.2126 + C.y * 0.7152 + C.z * 0.0722; C.lerp(GREY.set(grey, grey, grey), 0.5);
         THREE.SphericalHarmonics3.getBasisAt(V, basis);
         for (let j = 0; j < 9; j++) sh.coefficients[j].addScaledVector(C, basis[j] * 4 * Math.PI / n);
       }

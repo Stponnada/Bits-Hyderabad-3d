@@ -83,11 +83,11 @@ const sunDir = new THREE.Vector3();
 // sky: zenith / mid / horizon (the horizon is `fog`), tint = how much the haze brightens toward the sun,
 // glow = halo round the sun, cloud = [colour, brightness, amount]. air = [extinction per metre rgb, scale height].
 const TIMES = {
-  day: { label: 'Midday', el: 54, az: 145, col: '#fff1dd', int: 3.7, skyLight: 0.8, envI: 0.9, exp: 1, fog: '#bccfde', dens: 0.00013,
-    sky: { zenith: '#1c70cf', mid: '#86c0ee', gain: 1, tint: [0.35, 0.28, 0.2], glow: ['#fff3dd', 0.5], disc: ['#fff6e6', 40], cloud: ['#f4f8ff', 0.95, 0.8] },
-    air: [[0.00010, 0.00014, 0.00021], 600], win: 0, lamps: false, glow: 0.10, grade: [1.06, 1.06, 0.015, 0] },
-  evening: { label: 'Golden hour', el: 11, az: 258, col: '#ffa45c', int: 3.6, skyLight: 1, envI: 0.9, exp: 1, fog: '#c9a79c', dens: 0.00018,
-    sky: { zenith: '#3f6396', mid: '#a9a9b8', gain: 1, tint: [1.1, 0.5, 0.0], glow: ['#ffb066', 1.6], disc: ['#ffd9a0', 30], cloud: ['#ffc7a4', 0.9, 0.85] },
+  day: { label: 'Midday', el: 54, az: 145, col: '#fff1dd', int: 3.3, skyLight: 1.5, envI: 0.9, exp: 1, fog: '#c9d8e2', dens: 0.00013,
+    sky: { zenith: '#1f74cf', mid: '#93cdf2', gain: 1, tint: [0.35, 0.28, 0.2], glow: ['#fff3dd', 0.5], disc: ['#fff6e6', 40], cloud: ['#f6f9ff', 1, 1] },
+    air: [[0.00010, 0.00014, 0.00021], 600], win: 0, lamps: false, glow: 0.10, grade: [1.03, 0.97, 0.01, 0] },
+  evening: { label: 'Golden hour', el: 11, az: 258, col: '#ffa45c', int: 3.8, skyLight: 1.5, envI: 0.9, exp: 1, fog: '#d9b9a6', dens: 0.00018,
+    sky: { zenith: '#4a78b0', mid: '#bcc0c8', gain: 1, tint: [0.7, 0.35, 0.0], glow: ['#ffb066', 0.9], disc: ['#ffd9a0', 30], cloud: ['#ffc7a4', 0.9, 0.85] },
     air: [[0.00016, 0.00021, 0.00029], 450], win: 0.55, lamps: true, lampE: 0.25, glow: 0.10, grade: [1.05, 1.08, 0.03, 0] },
   night: { label: 'Night', el: 46, az: 205, col: '#a9bfee', int: 0.07, skyLight: 1, envI: 1, exp: 1, fog: '#1b1c20', dens: 0.00016,
     sky: { zenith: '#03050d', mid: '#0b1018', gain: 1, tint: [0, 0, 0], glow: ['#6b7690', 0.1], disc: ['#fff3d0', 5], cloud: ['#1d222c', 1, 0.35] },

@@ -23,7 +23,7 @@ for (const view of views) {
     window.__time(t);
     window.__go(+a[0], +a[1], +a[2], +a[3], +a[4]);
   }, a);
-  if (js) await page.evaluate(js);
+  if (js) await page.evaluate(`(() => { ${js} })()`);
   await new Promise((r) => setTimeout(r, 1500));
   await page.screenshot({ path: `${prefix}${i++}.jpg`, type: 'jpeg', quality: 80 });
 }
