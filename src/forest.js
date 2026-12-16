@@ -2,27 +2,19 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Tree } from './vendor/ez-tree/tree.js';
-import ashPreset from './vendor/ez-tree/presets/ash_large.json';
-import aspenPreset from './vendor/ez-tree/presets/aspen_large.json';
 import bushPreset from './vendor/ez-tree/presets/bush_1.json';
 import { animateMaterial } from './detailed-trees.js';
 import { rng } from './textures.js';
 import { FOREST, pilotForestDistance, forestAtmosphereDistance } from './forest-zone.js';
 import { buildPerimeterForest, updatePerimeterForest, perimeterForestInfo, setPerimeterDetail } from './perimeter-forest.js';
-import { bakeForestProxy } from './forest-proxy.js';
+import { plantedTrees } from './plants.js';
+import { buildCanopy, updateCanopy } from './flora/canopy.js';
+import { createCountry } from './flora/planting.js';
+import { BAND } from './barrier.js';
 
 let root = null;
-// Quality control. The whole stand shares one level of detail, so near the gate every tree
-// in it is drawn at full branch-and-leaf resolution; lower presets start from a coarser level
-// and can drop the stand's shadow casting, which is the single largest cost on Marine Drive.
-const forestLods = [], forestCasters = [];
-let forestMinLevel = 0, forestShadows = true;
-export function setForestDetail(minLevel, shadows) {
-  forestMinLevel = minLevel; forestShadows = shadows;
-  setPerimeterDetail([1, 0.75, 0.5, 0.3][minLevel] ?? 0.3);
-  for (const lod of forestLods) lod.levels.forEach((l, i) => { l.userData ||= {}; if (l.base === undefined) l.base = l.distance; l.distance = i <= minLevel ? 0 : l.base; });
-  for (const m of forestCasters) m.castShadow = shadows;
-}
+// Quality control for the undergrowth; the trees have their own (flora/canopy.js).
+export function setForestDetail(minLevel) { setPerimeterDetail([1, 0.75, 0.6, 0.45][minLevel] ?? 0.45); }
 let pilotCover = null;
 const pathPoints = [];
 const windTime = { value: 0 };
@@ -115,7 +107,25 @@ function fernGeometry() {
   return g;
 }
 
+// How wooded the country beyond the wall is, read from the painted ground map (dark green is canopy).
+async function groundCanopy(data) {
+  const image = new Image(); image.src = 'ground.jpg';
+  await image.decode();
+  const w = 512, h = 440, c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(image, 0, 0, w, h);
+  const p = g.getImageData(0, 0, w, h).data, [x0, z0, x1, z1] = data.extent;
+  return (x, z) => {
+    const u = (x - x0) / (x1 - x0), v = (z - z0) / (z1 - z0);
+    if (u < 0 || v < 0 || u >= 1 || v >= 1) { const d = Math.max(x0 - x, x - x1, z0 - z, z - z1); return (0.5 + 0.5 * Math.sin(x * 0.011 + Math.sin(z * 0.007) * 2) * Math.cos(z * 0.013)) * 0.75 * Math.max(0.15, 1 - d / 900); }
+    const i = (Math.floor(v * h) * w + Math.floor(u * w)) * 4, green = p[i + 1] - p[i];
+    return green > 4 ? (p[i + 1] < 105 ? 0.95 : 0.5) : 0.1;
+  };
+}
+
 export async function buildForest(scene, height, allTrees, allOriginals, renderer) {
+  const { trees: planted, data } = plantedTrees();
+  const country = createCountry(data, height, await groundCanopy(data), BAND + 10);
+  buildCanopy(scene, renderer, [...planted, ...country]);
   if (!allTrees.length) return;
   const inPilot = (x, z) => pilotForestDistance(x, z) < 1;
   const trees = allTrees.filter((t) => inPilot(t.x, t.z));
@@ -128,16 +138,14 @@ export async function buildForest(scene, height, allTrees, allOriginals, rendere
     texture.wrapS = texture.wrapT = THREE.RepeatWrapping; texture.anisotropy = 8;
     return texture;
   };
-  const [ash, aspen, bark, barkNormal, barkRoughness, birch, birchNormal, birchRoughness, dirt, dirtNormal, grass] = await Promise.all([
-    load('ash.png', true), load('aspen.png', true), load('oak-color.jpg', true), load('oak-normal.jpg'), load('oak-roughness.jpg'),
-    load('birch-color.jpg', true), load('birch-normal.jpg'), load('birch-roughness.jpg'),
+  const [ash, bark, barkNormal, dirt, dirtNormal, grass] = await Promise.all([
+    load('ash.png', true), load('oak-color.jpg', true), load('oak-normal.jpg'),
     load('floor-color.jpg', true), load('floor-normal.jpg'), new GLTFLoader().loadAsync('/forest/grass.glb'),
   ]);
-  ash.wrapS = ash.wrapT = aspen.wrapS = aspen.wrapT = THREE.ClampToEdgeWrapping;
+  ash.wrapS = ash.wrapT = THREE.ClampToEdgeWrapping;
   root = new THREE.Group(); root.name = 'Woodland trail'; scene.add(root);
   const trail = makeTrail([...originals, ...trees]);
   const stand = [...originals, ...trees];
-  const species = [];
   const random = rng(1771), object = new THREE.Object3D();
   let defaultParent = root;
   const makeInstances = (geometry, material, records, shadow = false, depth = null, parent = defaultParent) => {
@@ -148,58 +156,11 @@ export async function buildForest(scene, height, allTrees, allOriginals, rendere
       mesh.setMatrixAt(i, object.matrix);
       if (r.color) mesh.setColorAt(i, new THREE.Color(r.color));
     });
-    mesh.castShadow = shadow && forestShadows; mesh.receiveShadow = true; if (shadow) forestCasters.push(mesh);
+    mesh.castShadow = shadow; mesh.receiveShadow = true;
     if (depth) mesh.customDepthMaterial = depth;
     mesh.computeBoundingSphere(); mesh.boundingSphere.radius += 0.2; parent.add(mesh);
     return mesh;
   };
-  // Generate a few reusable, genuinely branching trees. Every distance level
-  // uses the same EZ-Tree skeleton, so trunks and crowns keep their identity.
-  for (let variant = 0; variant < 4; variant++) {
-    const pale = variant === 3;
-    const tree = new Tree(); tree.options.copy(pale ? aspenPreset : ashPreset);
-    tree.options.seed = 619 + variant * 817;
-    tree.options.branch.sections[0] = 20; tree.options.branch.segments[0] = 12;
-    if (!pale) tree.options.branch.radius[0] = 1.25;
-    tree.options.branch.start[1] = pale ? 0.60 : 0.46;
-    tree.options.branch.children[0] = pale ? 12 : 11;
-    tree.options.leaves.count = pale ? 22 : 14;
-    tree.options.leaves.size *= 0.88;
-    const barkMaterial = new THREE.MeshStandardMaterial({
-      map: pale ? birch : bark, normalMap: pale ? birchNormal : barkNormal,
-      roughnessMap: pale ? birchRoughness : barkRoughness, roughness: 1, color: pale ? '#d2d1ba' : '#b9b2a1',
-      normalScale: new THREE.Vector2(0.75, 0.75),
-    });
-    const leafMaterial = animateMaterial(new THREE.MeshStandardMaterial({
-      map: pale ? aspen : ash, color: pale ? '#c3c8af' : '#b8c2a2',
-      roughness: 0.95, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide,
-    }), true);
-    const leafDepth = animateMaterial(new THREE.MeshDepthMaterial({
-      map: pale ? aspen : ash, alphaTest: 0.42, depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide,
-    }));
-    const records = stand.filter((_, i) => i % 4 === variant).map((t) => ({
-      x: t.x - FOREST.x, y: height(t.x, t.z) - 0.04, z: t.z - FOREST.z,
-      scale: t.s * (pale ? 0.25 : 0.30) * (0.9 + random() * 0.25), rot: t.rot ?? random() * Math.PI * 2, lean: (random() - 0.5) * 0.055,
-    }));
-    const lod = new THREE.LOD(); lod.position.set(FOREST.x, 0, FOREST.z); root.add(lod); forestLods.push(lod);
-    species[variant] = { bark: barkMaterial, leaves: leafMaterial, depth: leafDepth, geometry: [] };
-    for (const [distance, detail] of [[0, { sectionStride: 2, leafStride: 2, leafScale: 1.15, billboard: 'single' }],
-      [65, { sectionStride: 3, segmentFactor: 0.65, leafStride: 4, leafScale: 1.4, billboard: 'single' }],
-      [180, { sectionStride: 5, segmentFactor: 0.4, leafStride: 8, leafScale: 1.7, billboard: 'single' }]]) {
-      const geometry = tree.createGeometry(detail), level = new THREE.Group();
-      species[variant].geometry.push(geometry);
-      makeInstances(geometry.branches, barkMaterial, records, true, null, level);
-      makeInstances(geometry.leaves, leafMaterial, records, true, leafDepth, level);
-      lod.addLevel(level, distance, 0.08);
-    }
-    const proxy = bakeForestProxy(renderer, species[variant].geometry[1], barkMaterial, leafMaterial);
-    species[variant].geometry.push({ branches: null, leaves: proxy.geometry });
-    species[variant].farMaterial = proxy.material;
-    const farLevel = new THREE.Group();
-    const farMesh = makeInstances(proxy.geometry, proxy.material, records, false, null, farLevel);
-    farMesh.receiveShadow = false; lod.addLevel(farLevel, 380, 0.08);
-  }
-
   // Phototextured soil and litter on gently uneven ground, with a continuous
   // trail mask shared by the floor and the undergrowth placement.
   dirt.repeat.set(FOREST.rx * 2 / 4, FOREST.rz * 2 / 4); dirtNormal.repeat.copy(dirt.repeat);
@@ -275,7 +236,7 @@ export async function buildForest(scene, height, allTrees, allOriginals, rendere
   }
   const deadwood = new THREE.Mesh(mergeGeometries(logs), new THREE.MeshStandardMaterial({ map: bark, normalMap: barkNormal, roughness: 1, color: '#756e56' }));
   deadwood.castShadow = true; deadwood.receiveShadow = true; root.add(deadwood);
-  buildPerimeterForest(root, height, perimeter, { species, instances: makeInstances, inPilot,
+  buildPerimeterForest(root, height, perimeter, { instances: makeInstances, inPilot,
     dirt, dirtNormal, grassGeometry: grassSource.geometry, grassMaterial,
     fernGeometry: fern, fernMaterial, shrubGeometry, shrubMaterial, shrubBark });
   window.__forest = { ...forestView, trees: stand.length, grass: clumps.length, ferns: ferns.length,
@@ -284,9 +245,8 @@ export async function buildForest(scene, height, allTrees, allOriginals, rendere
   window.__perimeterForest = perimeterForestInfo;
 }
 
-let forestApplied = false;
 export function updateForest(camera, now, scene, time) {
-  if (!forestApplied && forestLods.length) { forestApplied = true; setForestDetail(forestMinLevel, forestShadows); }
+  updateCanopy(camera, now);
   if (!root) return;
   windTime.value = now * 0.001;
   const distance = Math.hypot(camera.position.x - FOREST.x, camera.position.z - FOREST.z);
