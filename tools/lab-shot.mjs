@@ -5,7 +5,7 @@ import puppeteer from 'puppeteer-core';
 const [, , rooms, prefix, ...extra] = process.argv;
 const browser = await puppeteer.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: 'new', args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--window-size=1040,650'] });
 try {
-  for (const room of rooms.split(',')) {
+  for (const room of rooms.split(',').filter(Boolean)) {
     const page = await browser.newPage(); await page.setViewport({ width: 1040, height: 650 });
     page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') console.log(room, '[' + m.type() + ']', m.text().slice(0, 900)); });
     page.on('pageerror', (e) => console.log(room, '[pageerror]', e.stack?.slice(0, 600) || e.message));
