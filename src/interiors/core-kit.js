@@ -220,6 +220,11 @@ export class Batch {
     for (const h of o.holes || []) s.holes.push(new THREE.Path(h.map((p) => new THREE.Vector2(p[0], p[1]))));
     return this.add(m, new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: !!o.bevel, bevelSize: o.bevel || 0, bevelThickness: o.bevel || 0, bevelSegments: 2, curveSegments: 10 }), xf(x, y, z, o.ry, o.rx, o.rz), o);
   }
+  /** Horizontal slab from a plan outline [[x, z], ...] (holes likewise); y = top surface, t = thickness. */
+  slab(m, pts, y, t = 0.1, o = {}) {
+    const s = new THREE.Shape(pts.map((p) => new THREE.Vector2(p[0], p[1]))); for (const h of o.holes || []) s.holes.push(new THREE.Path(h.map((p) => new THREE.Vector2(p[0], p[1]))));
+    return this.add(m, new THREE.ExtrudeGeometry(s, { depth: t, bevelEnabled: false, curveSegments: 12 }), xf(0, y, 0, 0, Math.PI / 2), { world: true, ...o });
+  }
   /** Flat rectangle facing +z (rotate with ry), UV 0..1: for pictures, screens, signs. */
   picture(m, w, h, x, y, z, ry = 0, o = {}) { return this.add(m, new THREE.PlaneGeometry(w, h), xf(x, y, z, ry, o.rx, o.rz), { uv: false }); }
   /** Copy of the merged geometry per material: [{material, geometry}], for instancing. */
@@ -348,7 +353,7 @@ export function windowUnit(b, W, { at, w, y0, y1 }, { cols = 2, rows = 1, frame 
 }
 /** Door in an opening (or against a blank wall). leaves 1|2; vision = glazed slot. */
 export function door(b, W, { at, w = 1, h = 2.1, leaves = 1, color = '#7a4b2c', kind = 'wood', frame = null, vision = true, handle = 'lever', out = 0 } = {}) {
-  const p = W.place(at, 0, out), m = mat(kind, color, kind === 'wood' ? { rough: 0.35 } : {}), f = frame || m, st = mat('brushed', '#b9babb');
+  const p = W.place(at, 0, out), m = mat(kind === 'glass' ? 'plastic' : kind, color, kind === 'wood' ? { rough: 0.35 } : {}), f = frame || m, st = mat('brushed', '#b9babb');
   b.at(p.x, 0, p.z, p.ry, () => {
     b.boxOn(f, 0.07, h + 0.05, 0.14, -w / 2 - 0.035, 0, -0.03, { bevel: 0.004, rot: true }); b.boxOn(f, 0.07, h + 0.05, 0.14, w / 2 + 0.035, 0, -0.03, { bevel: 0.004, rot: true }); b.boxOn(f, w + 0.14, 0.07, 0.14, 0, h, -0.03, { bevel: 0.004 });
     const lw = w / leaves;
@@ -412,3 +417,24 @@ export function chair(b, { seat = mat('fabric', '#2f3f63'), frame = mat('metal',
 }
 /** Collider rectangle for something at (x,z) of size w x d (swaps for quarter turns). */
 export const rect = (x, z, w, d, ry = 0) => { const s = Math.abs(Math.sin(ry)), c = Math.abs(Math.cos(ry)), a = (w * c + d * s) / 2, e = (w * s + d * c) / 2; return [x - a, z - e, x + a, z + e]; };
+/**
+ * Gathers one room: a static batch, instanced furniture by name, and colliders, all respecting b.at() nesting.
+ *   const r = new Room({ chair: (b) => chair(b), table: (b) => table(b) });
+ *   r.put('chair', x, y, z, ry, [w, d]);  r.solid(x, z, w, d, ry);  return r.finish({ spawn, bounds })
+ */
+export class Room {
+  constructor(protos = {}) { this.b = new Batch(); this.protos = protos; this.spots = {}; this.colliders = []; this.group = new THREE.Group(); }
+  at(x, y, z, ry, fn) { this.b.at(x, y, z, ry, () => fn(this.b)); return this; }
+  get top() { return this.b.stack[this.b.stack.length - 1]; }
+  put(name, x, y, z, ry = 0, size = null) { (this.spots[name] ||= []).push(this.top.clone().multiply(xf(x, y, z, ry))); if (size) this.solid(x, z, size[0], size[1], ry); return this; }
+  solid(x, z, w, d, ry = 0) {
+    const m = this.top.clone().multiply(xf(x, 0, z, ry)), v = new THREE.Vector3(), B = [1e9, 1e9, -1e9, -1e9];
+    for (const s of [-1, 1]) for (const q of [-1, 1]) { v.set(s * w / 2, 0, q * d / 2).applyMatrix4(m); B[0] = Math.min(B[0], v.x); B[1] = Math.min(B[1], v.z); B[2] = Math.max(B[2], v.x); B[3] = Math.max(B[3], v.z); }
+    this.colliders.push(B); return this;
+  }
+  finish(o) {
+    this.group.add(this.b.mesh());
+    for (const [name, spots] of Object.entries(this.spots)) { const p = new Batch(); this.protos[name](p); this.group.add(p.instances(spots)); }
+    return { group: this.group, colliders: this.colliders, ...o };
+  }
+}
