@@ -279,3 +279,23 @@ export function flushDoor(b, p, { w = 0.9, h = 2.05, color = '#b98a45', frame = 
     if (hooks) { b.box(mat('plastic', '#dcd8cc'), 0.5, 0.05, 0.015, 0, 1.72, 0.005); for (let i = 0; i < hooks; i++) b.tube(s, [[-0.2 + (i * 0.4) / (hooks - 1), 1.73, 0.01], [-0.2 + (i * 0.4) / (hooks - 1), 1.7, 0.045], [-0.2 + (i * 0.4) / (hooks - 1), 1.725, 0.055]], 0.004, { seg: 5 }); }
   });
 }
+
+// ------------------------------------------------------------------ plan helpers
+/** Point-in-polygon for [[x,z],...]. */
+export function inside(poly, x, z) { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [a, b] = poly[i], [p, q] = poly[j]; if ((b > z) !== (q > z) && x < ((p - a) * (z - b)) / (q - b) + a) c = !c; } return c; }
+/** floorAt() for rooms that are not rectangles: off-plan ground reads as a cliff, which the walker refuses. */
+export const planFloor = (poly, inset = 0.25) => {
+  const far = (x, z) => poly.every(([a, b], i) => { const [p, q] = poly[(i + 1) % poly.length], L2 = (p - a) ** 2 + (q - b) ** 2, t = Math.max(0, Math.min(1, ((x - a) * (p - a) + (z - b) * (q - b)) / L2)); return Math.hypot(x - a - t * (p - a), z - b - t * (q - b)) > inset; });
+  return (x, z) => (inside(poly, x, z) && far(x, z) ? 0 : -9);
+};
+/** Flat polygon slab (floor / ceiling) with continuous metre UVs. */
+export function slab(b, m, poly, y, t = 0.1) { b.add(m, new THREE.ExtrudeGeometry(new THREE.Shape(poly.map(([x, z]) => new THREE.Vector2(x, -z))), { depth: t, bevelEnabled: false }), new THREE.Matrix4().makeRotationX(-PI / 2).setPosition(0, y, 0), { world: true }); }
+/** Height-field roof or ceiling over [x0,z0,x1,z1], seen from below. */
+export function field(b, m, [x0, z0, x1, z1], step, h) {
+  const nx = Math.round((x1 - x0) / step), nz = Math.round((z1 - z0) / step), P = [], I = [];
+  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = x0 + ((x1 - x0) * i) / nx, z = z0 + ((z1 - z0) * j) / nz; P.push(x, h(x, z), z); }
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i; I.push(a, a + 1, a + nx + 1, a + 1, a + nx + 2, a + nx + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); return b.add(m, g, null, { world: true });
+}
+/** Straight member between two points. */
+export function bar(b, m, p, q, w = 0.06, d = w) { const a = new THREE.Vector3(...p), c = new THREE.Vector3(...q), L = a.distanceTo(c), M = new THREE.Matrix4().lookAt(a, c, Math.abs(c.y - a.y) > L * 0.99 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0)).setPosition(a.add(c).multiplyScalar(0.5)); b.add(m, new THREE.BoxGeometry(w, d, L), M); }
