@@ -72,7 +72,7 @@ const hillAt = (x, z) => 8.6 * G2(x, z, -38, -127, 13.5) + 3.6 * G2(x, z, -55, -
 function moundAt(x, z) {
   if (x < -30 || x > 4 || z < -111 || z > -76 || !pip(x, z, MOUND)) return 0;
   const d = nearest(x, z, SHORE, false).d, back = nearest(x, z, MOUND_BACK, false).d;
-  return (1.5 * sstep(0, 2.2, d) + 3.1 * (1 - Math.exp(-d / 8))) * sstep(-1, 6, back) * (0.74 + 0.52 * fbm(x / 5.5, z / 5.5));
+  return (1.15 * sstep(-0.3, 3.4, d) + 3.5 * (1 - Math.exp(-d / 8))) * sstep(-1, 6, back) * (0.74 + 0.52 * fbm(x / 5.5, z / 5.5));
 }
 const inPond = (x, z) => ((x - POND.x) * 0.878 + (z - POND.z) * 0.479) ** 2 / 81 + ((x - POND.x) * -0.479 + (z - POND.z) * 0.878) ** 2 / 225;
 // level of the open lawn, before the edges are shaped
@@ -232,8 +232,8 @@ function graniteMaterial(tex) {
         float streak = texture2D(uRock, vec2((vRP.x - vRP.z) * 0.22, vRP.y * 0.018)).g;
         float steep = 1.0 - smoothstep(0.25, 0.75, abs(rn.y));
         vec3 rc = diffuseColor.rgb * (0.48 + 0.75 * ra.g + 0.25 * rb.g) * (0.66 + 0.5 * ra.r);
-        rc = mix(rc, rc * vec3(1.07, 0.98, 0.9), smoothstep(0.42, 0.6, rb.g));                // iron-stained feldspar
-        rc = mix(rc, dot(rc, vec3(0.33)) * vec3(0.98, 1.0, 0.99), 0.45 * smoothstep(0.46, 0.62, rb.b)); // weathered grey skin
+        rc = mix(rc, rc * vec3(1.05, 0.985, 0.93), smoothstep(0.42, 0.6, rb.g));                // iron-stained feldspar
+        rc = mix(rc, dot(rc, vec3(0.33)) * vec3(1.06, 1.0, 0.9), 0.45 * smoothstep(0.46, 0.62, rb.b)); // weathered grey skin
         rc *= 1.0 - 0.34 * steep * smoothstep(0.48, 0.7, streak) * smoothstep(0.35, 0.55, rb.r);                                    // run-off stains
         float lichen = smoothstep(0.53, 0.63, ra.b * 0.65 + rb.b * 0.35) * smoothstep(-0.2, 0.5, rn.y);
         rc = mix(rc, mix(vec3(0.16, 0.165, 0.125), vec3(0.34, 0.34, 0.26), ra.r), lichen * 0.6);
@@ -347,7 +347,7 @@ function waterMaterial(color, ripples, noise, pads = null) {
           normal = normalize(mix((viewMatrix * vec4(wnrm, 0.0)).xyz, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, pad)); }`)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
         { vec3 up = inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix);
-          reflectedLight.indirectSpecular *= mix(vec3(0.24, 0.28, 0.16), vec3(1.1), smoothstep(0.06, 0.42, up.y + (wn.g - 0.5) * 0.12)); }`);
+          reflectedLight.indirectSpecular *= mix(vec3(0.24, 0.28, 0.16), vec3(0.8), smoothstep(0.06, 0.42, up.y + (wn.g - 0.5) * 0.12)); }`);
   };
   m.customProgramCacheKey = () => 'garden-water-v1-' + !!pads;
   return m;
@@ -378,19 +378,19 @@ function concreteTex() {
     for (let i = 0; i < 70; i++) { const v = r() < 0.55 ? '70,60,48' : '214,206,190'; g.fillStyle = `rgba(${v},${r() * 0.11})`; g.beginPath(); g.ellipse(r() * w, r() * h, 12 + r() * 90, 8 + r() * 40, r() * 3, 0, 7); g.fill(); }
     for (let i = 0; i < 15000; i++) { const v = r() < 0.5 ? 60 : 226; g.fillStyle = `rgba(${v},${v},${v - 8},${r() * 0.16})`; g.fillRect(r() * w, r() * h, 1 + r() * 2, 1 + r() * 2); }
     for (let i = 0; i < 26; i++) { const x = r() * w, l = 40 + r() * 260, y = r() * h * 0.5, gr = g.createLinearGradient(0, y, 0, y + l); gr.addColorStop(0, 'rgba(50,42,34,0.2)'); gr.addColorStop(1, 'rgba(50,42,34,0)'); g.fillStyle = gr; g.fillRect(x, y, 3 + r() * 12, l); }
-    g.strokeStyle = 'rgba(52,45,38,0.75)'; g.lineWidth = 2.5;
+    g.strokeStyle = 'rgba(66,57,46,0.5)'; g.lineWidth = 2;
     for (const x of [2, w / 2]) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
   });
 }
 function flagstone() {
   return canvasTex(512, 512, (g, w, h) => {
     const r = rng(403);
-    g.fillStyle = '#6d6a52'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#857d66'; g.fillRect(0, 0, w, h);
     for (let y = 0; y < h; y += 86) {
       let x = -r() * 60;
       while (x < w) {
         const bw = 96 + r() * 80, v = 0.82 + r() * 0.26, c = r();
-        g.fillStyle = `rgb(${(152 + c * 16) * v},${(143 + c * 8) * v},${128 * v})`;
+        g.fillStyle = `rgb(${(160 + c * 14) * v},${(150 + c * 8) * v},${131 * v})`;
         g.beginPath(); g.roundRect(x + 4, y + 4, bw - 8, 78, 6); g.fill();
         for (let i = 0; i < 130; i++) { const q = r() < 0.5 ? 50 : 226; g.fillStyle = `rgba(${q},${q},${q - 12},${r() * 0.13})`; g.fillRect(x + 5 + r() * (bw - 14), y + 5 + r() * 74, 2 + r() * 7, 2 + r() * 6); }
         x += bw;
@@ -610,8 +610,8 @@ export function buildGarden(scene, height, env) {
     strip(sg, inner, coping, 0.08, 0.08);
     strip(sg, face, off(wall, WALL + 0.45), (x, z) => wallBase(x, z) + 0.025, (x, z) => wallBase(x, z) + 0.015);       // bare strip along the foot
     // planting from south to north: red acalypha, clipped ixora, green, purple, green, purple
-    for (const [z0, z1, w, h, ct, cb, wob] of [[-50.5, -53.2, 1.2, 0.9, '#55722f', '#2f431f', 0.25], [-53.6, -64.2, 1.45, 1.0, '#b23a2a', '#54221b', 0.16], [-64.6, -70, 1.6, 1.15, '#3f6a24', '#20391a', 0.04],
-      [-70.4, -79.2, 1.3, 0.6, '#6f9c32', '#34521f', 0.3], [-79.6, -87.6, 1.3, 0.6, '#5a2a48', '#2c1626', 0.26], [-88, -97, 1.3, 0.6, '#6f9c32', '#34521f', 0.3], [-97.4, -107, 1.4, 0.75, '#5a2a48', '#2c1626', 0.24]]) {
+    for (const [z0, z1, w, h, ct, cb, wob] of [[-50.5, -53.2, 1.2, 0.9, '#55722f', '#2f431f', 0.25], [-53.6, -64.2, 1.45, 1.0, '#c04a36', '#64291f', 0.16], [-64.6, -70, 1.6, 1.15, '#4f7a2c', '#2b471f', 0.04],
+      [-70.4, -79.2, 1.3, 0.6, '#6f9c32', '#34521f', 0.3], [-79.6, -87.6, 1.3, 0.6, '#834064', '#42203a', 0.26], [-88, -97, 1.3, 0.6, '#6f9c32', '#34521f', 0.3], [-97.4, -107, 1.4, 0.75, '#834064', '#42203a', 0.24]]) {
       const seg = bedAt(z0, z1, 1.2); if (seg.length > 1) hedgeLine(hg, seg, w, h, ct, cb, () => 0.06, null, wob);
     }
     // two clipped golden hedges follow the bulge by the north-east junction, ending in a block
@@ -640,9 +640,9 @@ export function buildGarden(scene, height, env) {
   const rockTex = rockData(), rockMat = graniteMaterial(rockTex);
   const bigs = [], smalls = [[], [], []], blocks = [];
   const tone = (c, v = 1) => new THREE.Color(c).multiplyScalar(v);
-  const TAN = '#b29370', GREY = '#8f8272', PALE = '#a3917a';
+  const TAN = '#ad9275', GREY = '#968878', PALE = '#a59580';
   const onPath = (x, z, m) => GARDEN.paths.some((p) => nearest(x, z, p.pts, false).d < m) || nearest(x, z, WALK, false).d < m - 0.4;
-  const tint = () => { const q = r(); return tone(q < 0.45 ? GREY : q < 0.75 ? PALE : TAN, 0.8 + r() * 0.38); };
+  const tint = () => { const q = r(); return tone(q < 0.5 ? GREY : q < 0.85 ? PALE : TAN, 0.84 + r() * 0.42); };
   const addSmall = (x, z, s, { lift = 0, flatten = 0.62 + r() * 0.34, tilt = 0.45, c = tint() } = {}) => { if (!onPath(x, z, 2 + s)) smalls[smalls[0].length <= smalls[1].length ? (smalls[0].length <= smalls[2].length ? 0 : 2) : (smalls[1].length <= smalls[2].length ? 1 : 2)].push({ x, z, s, y: height(x, z) + s * 0.2 + lift, f: flatten, tilt, c }); };
   const fall = fallTex(); waterTextures.push(fall);
   const fallMat = new THREE.MeshLambertMaterial({ map: fall, transparent: true, depthWrite: false, side: THREE.DoubleSide, color: '#eef4f6', emissive: '#8fa3ad', emissiveIntensity: 0.12, opacity: 0.6 });
@@ -665,7 +665,7 @@ export function buildGarden(scene, height, env) {
       add(fg, fallMat, { receive: false }).renderOrder = 5;
     }
   };
-  const deep = waterMaterial('#57501c', ripples, noise), poolWater = waterMaterial('#4f6446', ripples, noise);
+  const deep = waterMaterial('#5f5614', ripples, noise), poolWater = waterMaterial('#4f6446', ripples, noise);
   // water between two lines, lighter and browner where it shoals at the edges
   const ribbonWater = (A, B, y, mat) => {
     const w = new Geo(), c = [], n = A.length;
@@ -684,8 +684,8 @@ export function buildGarden(scene, height, env) {
     addRock(X - 0.6, base + 3.6, Z - 5.2, 4.2, 7.0, 3.2, 2.0, 13, { detail: 11, rough: 0.22, cuts: 13, soft: 0.07, cut: 0.6, v: 0.94, falls: falls(0.2, 0.35) });
     addRock(X + 0.0, base + 2.4, Z - 10, 3.8, 6.4, 2.9, 0.7, 14, { detail: 10, rough: 0.24, cuts: 13, soft: 0.07, cut: 0.6, v: 0.97, c: PALE });
     addRock(X + 0.6, base + 0.6, Z + 14.4, 3.0, 3.6, 3.0, 1.7, 15, { detail: 8, rough: 0.24, cuts: 8, c: GREY });
-    addRock(X - 0.9, base + 8.6, Z + 1.8, 3.6, 3.4, 3.7, 0.4, 21, { detail: 9, rough: 0.24, cuts: 11, soft: 0.07, cut: 0.62 });
-    addRock(X - 1.0, base + 10.4, Z - 8.4, 2.5, 2.2, 2.6, 1.2, 22, { detail: 8, rough: 0.2, c: PALE });
+    addRock(X - 0.9, base + 7.2, Z + 1.8, 3.8, 3.2, 4.0, 0.4, 21, { detail: 9, rough: 0.24, cuts: 11, soft: 0.07, cut: 0.62 });
+    addRock(X - 1.0, base + 8.6, Z - 8.2, 3.0, 2.5, 2.9, 1.2, 22, { detail: 8, rough: 0.2, c: PALE });
     addRock(X - 3.0, base + 8.0, Z + 8.2, 3.6, 2.6, 3.4, 2.2, 25, { detail: 8, rough: 0.24, c: GREY });
     addRock(X + 2.6, base + 4.0, Z - 2.2, 2.4, 2.6, 2.2, 1.9, 27, { rough: 0.24, cuts: 11, cut: 0.62, soft: 0.07 });
     addRock(X + 1.8, base + 6.0, Z + 11.6, 2.8, 2.4, 2.9, 0.9, 28, { rough: 0.24, cuts: 11, cut: 0.62, soft: 0.07, c: PALE });
@@ -704,8 +704,8 @@ export function buildGarden(scene, height, env) {
   // where the steps curl round the trees
   addRock(-54.5, -0.2, -38.5, 4.4, 3.0, 3.3, 0.5, 31, { c: GREY, v: 0.85 }); addRock(-50.6, -0.7, -39.5, 2.2, 1.6, 2.0, 1.4, 32, { c: GREY, v: 0.9 });
   // hilltop: three house-sized tors showing above the trees
-  for (const [x, z, sx, sy, sz, lift, seed, c, v] of [[-38.5, -127.5, 7.2, 8.0, 6.4, 5.2, 41, TAN, 1.1], [-44.6, -129.5, 5.4, 6.4, 5.0, 4.0, 42, PALE, 1.1], [-34, -123, 4.0, 3.0, 3.6, 0.8, 48, GREY, 1],
-    [-28, -130.5, 6.0, 8.6, 5.2, 5.8, 43, TAN, 1.12], [-23.5, -133, 3.4, 3.2, 3.2, 0.8, 44, PALE, 1], [-45, -114.5, 5.8, 7.4, 5.0, 4.8, 45, TAN, 1.08], [-49.5, -117.5, 3.4, 3.4, 3.2, 1.0, 46, GREY, 1], [-55, -149, 3.4, 2.6, 2.9, 1.0, 47, PALE, 1], [-34, -112, 2.8, 2.2, 2.6, 0.7, 49, GREY, 1]])
+  for (const [x, z, sx, sy, sz, lift, seed, c, v] of [[-38.5, -127.5, 7.2, 8.0, 6.4, 5.2, 41, PALE, 1.05], [-44.6, -129.5, 5.4, 6.4, 5.0, 4.0, 42, PALE, 1.1], [-34, -123, 4.0, 3.0, 3.6, 0.8, 48, GREY, 1],
+    [-28, -130.5, 6.0, 8.6, 5.2, 5.8, 43, PALE, 1.08], [-23.5, -133, 3.4, 3.2, 3.2, 0.8, 44, PALE, 1], [-45, -114.5, 5.8, 7.4, 5.0, 4.8, 45, TAN, 1.08], [-49.5, -117.5, 3.4, 3.4, 3.2, 1.0, 46, GREY, 1], [-55, -149, 3.4, 2.6, 2.9, 1.0, 47, PALE, 1], [-34, -112, 2.8, 2.2, 2.6, 0.7, 49, GREY, 1]])
     addRock(x, height(x, z) + lift, z, sx, sy, sz, r() * 6, seed, { detail: 8, rough: 0.26, cuts: 12, soft: 0.07, cut: 0.62, c, v });
   for (let i = 0; i < 80; i++) { const x = -74 + r() * 78, z = -172 + r() * 80; if (pip(x, z, poly) && hillAt(x, z) > 1.0 && !pip(x, z, MOUND)) addSmall(x, z, 0.45 + r() * r() * 1.9); }
   // loose boulders on the lawn
@@ -725,13 +725,14 @@ export function buildGarden(scene, height, env) {
       const px = x + (r() - 0.5) * 0.55, pz = z + (r() - 0.5) * 0.55;
       if (!pip(px, pz, MOUND)) continue;
       const d = nearest(px, pz, SHORE, false).d, back = nearest(px, pz, MOUND_BACK, false).d;
-      if (d < 0.15) continue;
+      if (d < 2.7) continue;
       const face = d < 6.5;
       if (r() > (face ? 0.95 : 0.55) * (back < 3 && !face ? 0.6 : 1)) continue;
       addSmall(px, pz, face ? 0.5 + r() * 0.34 + (r() < 0.09 ? 0.35 : 0) : 0.42 + r() * r() * 1.35, { lift: 0.04 });
     }
     // footing course along the water, then the larger stones that anchor the corner
-    const line = densify(SHORE, 0.95); line.forEach((p) => addSmall(p[0] + (r() - 0.5) * 0.3, p[1] + (r() - 0.5) * 0.3, 0.52 + r() * 0.22, { lift: 0.02 }));
+    const into = inwardSign(SHORE, MOUND);
+    for (const [k, step, size] of [[0, 0.9, 0.5], [0.75, 0.95, 0.52], [1.5, 1.0, 0.55], [2.3, 1.1, 0.55]]) densify(offsetLine(SHORE, into * k), step).forEach((p) => { if (r() < 0.94) addSmall(p[0] + (r() - 0.5) * 0.4, p[1] + (r() - 0.5) * 0.4, size + r() * 0.26, { lift: 0.05 }); });
     for (const [al, d, sx, sy, sz, seed, c] of [[0.36, 1.7, 1.7, 1.45, 1.5, 71, TAN], [0.28, 0.9, 1.5, 0.8, 1.1, 72, PALE], [0.2, 2.6, 1.3, 1.1, 1.1, 73, GREY], [0.46, 2.6, 1.2, 1.1, 1.0, 74, PALE], [0.62, 4.8, 1.5, 1.2, 1.2, 75, GREY], [0.72, 6.5, 1.5, 1.4, 1.3, 76, TAN], [0.52, 6.8, 1.4, 1.1, 1.2, 77, PALE], [0.84, 4.6, 1.3, 1.1, 1.1, 78, GREY], [0.4, 10.5, 1.6, 1.3, 1.4, 79, GREY], [0.66, 10, 1.8, 1.4, 1.5, 80, PALE]]) {
       const [x, z] = onMound(d, al); addRock(x, height(x, z) + sy * 0.4, z, sx, sy, sz, r() * 6, seed, { c, rough: 0.24, v: 0.98 });
     }
@@ -740,7 +741,7 @@ export function buildGarden(scene, height, env) {
     }
     // low dry-stone terraces
     for (const [a0, a1, d, rows] of [[0.3, 0.42, 1.2, 3], [0.26, 0.38, 4.6, 3], [0.44, 0.54, 4.2, 2], [0.56, 0.68, 7.6, 3], [0.34, 0.46, 9.4, 3], [0.76, 0.86, 2.8, 2]]) {
-      const pts = densify(Array.from({ length: 9 }, (_, i) => onMound(d, mix(a0, a1, i / 8))), 0.42);
+      const pts = densify(Array.from({ length: 4 }, (_, i) => onMound(d, mix(a0, a1, i / 3))), 0.42);
       for (let k = 0; k < rows; k++) pts.forEach((p, i) => { if (i % 1 === 0) blocks.push({ x: p[0] + (r() - 0.5) * 0.08, z: p[1] + (r() - 0.5) * 0.08, y: height(p[0], p[1]) + 0.25 + k * 0.24, s: 0.24 + r() * 0.06, c: tone(r() < 0.5 ? GREY : TAN, 0.75 + r() * 0.35) }); });
     }
   }
@@ -848,7 +849,7 @@ export function buildGarden(scene, height, env) {
     list.forEach((s, i) => { d.position.set(0, 0, 0); d.rotation.set(0, 0, 0); d.scale.set(1, 1, 1); place(s, i); d.updateMatrix(); im.setMatrixAt(i, d.matrix); im.setColorAt(i, color ? color(s, i) : white); });
     im.castShadow = cast; im.receiveShadow = receive; im.computeBoundingSphere(); to.add(im); return im;
   };
-  smalls.forEach((list, v) => [2, 1].forEach((detail) => instances(makeRock(91 + v * 7, detail, 0.32, 8, 0.07).geo, rockMat, list.filter((s) => pip(s.x, s.z, poly) && (s.s > 0.72) === (detail === 2)),
+  smalls.forEach((list, v) => [2, 1].forEach((detail) => instances(makeRock(91 + v * 7, detail, 0.3, 11, 0.045, 0.56).geo, rockMat, list.filter((s) => pip(s.x, s.z, poly) && (s.s > 0.72) === (detail === 2)),
     (s) => { d.position.set(s.x, s.y, s.z); d.rotation.set((r() - 0.5) * s.tilt * 2, r() * 6.28, (r() - 0.5) * s.tilt * 2); d.scale.set(s.s * (0.92 + r() * 0.4), s.s * s.f, s.s * (0.85 + r() * 0.3)); }, (s) => s.c, { to: g })));
   instances(makeRock(131, 1, 0.16, 9, 0.05).geo, rockMat, blocks, (s) => { d.position.set(s.x, s.y, s.z); d.rotation.set((r() - 0.5) * 0.2, r() * 6.28, (r() - 0.5) * 0.2); d.scale.set(s.s * 1.25, s.s * 0.72, s.s); }, (s) => s.c, { cast: false });
 
@@ -858,10 +859,10 @@ export function buildGarden(scene, height, env) {
     const list = [], L = densify(WALK, 0.66);
     L.forEach((p, i) => {
       const a = L[Math.max(0, i - 1)], b = L[Math.min(L.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / l, uz = (b[1] - a[1]) / l, sh = (r() - 0.5) * 0.22;
-      for (const s of [-0.78, 0, 0.78]) { if (r() < 0.04) continue; const o = s + sh + (r() - 0.5) * 0.1; list.push([p[0] - uz * o, p[1] + ux * o, -Math.atan2(uz, ux) + (r() - 0.5) * 0.16, 0.52 + r() * 0.1, 0.58 + r() * 0.16, 0.84 + r() * 0.28]); }
+      for (const s of [-0.78, 0, 0.78]) { if (r() < 0.04) continue; const o = s + sh + (r() - 0.5) * 0.1; list.push([p[0] - uz * o, p[1] + ux * o, -Math.atan2(uz, ux) + (r() - 0.5) * 0.16, 0.5 + r() * 0.1, 0.6 + r() * 0.17, 0.84 + r() * 0.28]); }
     });
     const c = new THREE.Color();
-    instances(slab, new THREE.MeshStandardMaterial({ map: plainTex('#c2b9a2', 420, 0.16), roughness: 0.95 }), list,
+    instances(slab, new THREE.MeshStandardMaterial({ map: plainTex('#aaa288', 420, 0.16), roughness: 0.95 }), list,
       (s) => { d.position.set(s[0], height(s[0], s[1]) + 0.0, s[1]); d.rotation.y = s[2]; d.scale.set(s[3], 1, s[4]); }, (s) => c.setRGB(s[5], s[5] * 0.98, s[5] * 0.94), { cast: false });
     // one red paver pad beside the walk
     const pad = add(new THREE.BoxGeometry(1.5, 0.08, 1.2), new THREE.MeshStandardMaterial({ map: plainTex('#a4553f', 421, 0.12), roughness: 0.95 }), { to: fine }); pad.position.set(5.4, height(5.4, -86) + 0.04, -86.4); pad.rotation.y = 0.15;
@@ -895,7 +896,7 @@ export function buildGarden(scene, height, env) {
   // flowering ring on the pond island
   for (let i = 0; i < 26; i++) { const a = i * 0.2417 + r() * 0.1; if (Math.abs(((a + 2.76) % 6.283) - 0) < 0.2) continue; bushes.push({ x: POND.x + Math.cos(a) * 3.05, z: POND.z + Math.sin(a) * 3.05, y: PY + 0.34, rad: 0.42, h: 0.42, c: i % 4 ? '#5c6a34' : '#6f5a44', flower: '#b0402a', n: 14 }); }
   for (const b of bushes) clump(b.x, b.y, b.z, b.rad * 0.98, b.h, b.c, b.n ?? Math.round(26 + b.rad * b.h * 20), b.flower, 0.3);
-  instances(merge([{ geo: blob(1, 2, 1, 3, '#ffffff', '#8c8c8c', 0.3), up: 0.7, uvWorld: true }]), mats.solid, bushes, (s) => { d.position.set(s.x, s.y + s.h * 0.46, s.z); d.rotation.y = r() * 6; d.scale.set(s.rad * 0.96, s.h * 0.52, s.rad * 0.96); }, (s) => new THREE.Color(s.c).multiplyScalar(1.45 + r() * 0.3), { receive: false });
+  instances(merge([{ geo: blob(1, 2, 1, 3, '#ffffff', '#8c8c8c', 0.3), up: 0.7, uvWorld: true }]), mats.solid, bushes, (s) => { d.position.set(s.x, s.y + s.h * 0.46, s.z); d.rotation.y = r() * 6; d.scale.set(s.rad * 0.96, s.h * 0.52, s.rad * 0.96); }, (s) => new THREE.Color(s.c).multiplyScalar(1.7 + r() * 0.35), { receive: false });
   instances(merge([{ geo: blob(1, 2, 1, 5, '#ffffff', '#6f6f6f', 0.12), up: 0.6, uvWorld: true }]), mats.solid, topiary, (s) => { d.position.set(s[0], 0.1 + s[2] * 0.85, s[1]); d.scale.set(s[2] * 0.62, s[2] * 0.95, s[2] * 0.62); }, () => new THREE.Color('#54733a'));
   // pots with bougainvillea along the steps and the wall, small ones on the channel's kerb
   {
