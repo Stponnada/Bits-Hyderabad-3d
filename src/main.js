@@ -22,6 +22,7 @@ import { buildForest, updateForest, forestView, setForestDetail } from './forest
 import { configureForestZones, forestAtmosphereDistance } from './forest-zone.js';
 import { prepareBikeParks, buildBikeParks } from './bikepark.js';
 import { assetLabels } from './labels.js';
+import { prepareTown, buildTown } from './town.js';
 import { createMenu, settingsPane } from './ui.js';
 import { cullOutside, clampToBarrier, buildBackdrop, updateBackdrop } from './barrier.js';
 
@@ -246,6 +247,7 @@ async function init() {
   // the Rock Garden models its own lawn and planting, so it is not one of the formal Marine Drive lawns
   for (let i = MARINE_LAWNS.length - 1; i >= 0; i--) { const c = centroid(MARINE_LAWNS[i]); if (GARDEN.poly && pip(c[0], c[1], GARDEN.poly)) MARINE_LAWNS.splice(i, 1); }
   prepareHostels(data);
+  prepareTown(data);
   prepareSports(data);
   preparePool(data);
   prepareAcademicWalk();
@@ -291,6 +293,7 @@ async function init() {
   buildBackdrop(scene, data, height);
   await stage('Scattering grass and ground cover', 23);
   buildGroundCover(scene, height, data);
+  footprints.push(...buildTown(scene, data, height, env).footprints);
   await stage('Naming every place', 3);
   await document.fonts.load('600 40px Satoshi').catch(() => {});
 

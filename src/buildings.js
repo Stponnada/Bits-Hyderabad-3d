@@ -135,6 +135,8 @@ export function buildBuildings(data, scene) {
   }
 
   for (const b of data.buildings) {
+    // modelled elsewhere (academic-buildings.js / nab.js): keep collision and label, draw nothing here
+    if (b.customModel) { const c = centroid(b.outer), H = b.customModel.height; if (!b.customModel.noFootprint) footprints.push({ outer: b.outer, bb: bbox(b.outer), holes: b.holes, h: H }); if (b.name) labels.push({ name: b.customModel.label || b.name, at: [c[0], H + 9, c[1]], major: true }); continue; }
     // TEMP diagnostic (revert after user confirms sheds 1/2/3): render the
     // washroom guess (id 360815486) as a solid blue box instead of kiosk style
     if (b.id === 360815486) {
