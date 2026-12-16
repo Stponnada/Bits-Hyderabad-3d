@@ -3,6 +3,7 @@
 //
 // Room contract: export default { id, name, entrance: [x, z] | null, build({ THREE, env }) -> {
 //   group, spawn: { x, y, z, yaw }, bounds: [minX, minZ, maxX, maxZ], colliders: [[minX, minZ, maxX, maxZ], ...],
+//   links?: [{ at: [x, z], to: roomId, spawn? }] (doorways to other rooms), mirrorY?: height of the polished floor (0),
 //   floorAt?(x, z) -> floor height (steps, tiers), exits?: [[x, z], ...] (default: the spawn point),
 //   exposure? (multiplies the automatic one), probe? [x, y, z] (reflection capture point),
 //   selfLit? (true: skip the light bake and AO; exposure is then exactly `exposure`, default 1; ACES tone mapping),
@@ -11,7 +12,7 @@
 // `entrance` may have a third number: the compass-free yaw in degrees you face when leaving the door.
 import * as THREE from 'three';
 import { createContactShading } from '../contact-shading.js';
-import { lightRoom } from './bake.js';
+import { lightRoom, createMirror } from './bake.js';
 
 const modules = import.meta.glob('./rooms/*.js', { eager: true, import: 'default' });
 export const ROOMS = Object.values(modules).filter((r) => r && r.id && r.build).sort((a, b) => a.name.localeCompare(b.name));
@@ -23,7 +24,7 @@ const RADIUS = 0.22, EYE = 1.62, DOOR_RANGE = 6, KEEP = 3;
 export function createStage({ renderer, camera, player, keys, quality = () => ({ ao: true, samples: 4 }), time = () => 'day', freeCamera = false }) {
   const built = new Map();
   let cur = null, post = null, size = '', qSeen = '';
-  const vel = new THREE.Vector3(), want = new THREE.Vector3();
+  const mirror = createMirror(renderer), vel = new THREE.Vector3(), want = new THREE.Vector3();
 
   function load(id) {
     const def = roomById(id); if (!def) throw new Error('No room called ' + id);
@@ -45,9 +46,9 @@ export function createStage({ renderer, camera, player, keys, quality = () => ({
 
   return {
     get room() { return cur; },
-    open(id) {
+    open(id, spawn) {
       cur = load(id); if (!cur.light || cur.time !== time()) relight(); else cur.light.use?.();
-      const s = cur.room.spawn; vel.set(0, 0, 0);
+      const s = spawn || cur.room.spawn; vel.set(0, 0, 0);
       camera.position.set(s.x, (s.y || 0) + EYE, s.z); player.yaw = s.yaw || 0; player.pitch = -0.04;
       return cur;
     },
@@ -56,6 +57,8 @@ export function createStage({ renderer, camera, player, keys, quality = () => ({
       const p = camera.position, e = cur.room.exits || [[cur.room.spawn.x, cur.room.spawn.z]];
       return e.some(([x, z]) => Math.hypot(p.x - x, p.z - z) < 2);
     },
+    /** A doorway to another room within reach: room.links = [{ at: [x, z], to: id, spawn?: {x, y, z, yaw} }]. */
+    nearLink() { const p = camera.position; return (cur.room.links || []).find((l) => roomById(l.to) && Math.hypot(p.x - l.at[0], p.z - l.at[1]) < (l.r || 1.8)); },
     frame(dt, now) {
       if (cur.time !== time()) relight();
       const { room } = cur, p = camera.position;
@@ -85,6 +88,7 @@ export function createStage({ renderer, camera, player, keys, quality = () => ({
       if (qk !== qSeen) { post.setAO(q.ao && !room.selfLit); post.setSamples(q.samples); qSeen = qk; }
       const e = renderer.toneMappingExposure;
       renderer.toneMappingExposure = (cur.light.exposure || 1) * (room.exposure || 1);
+      if (!room.selfLit) { camera.updateMatrixWorld(); mirror.render(cur.scene, camera, room, renderer.toneMappingExposure, q.ao); }
       post.render();
       renderer.toneMappingExposure = e;
     },
@@ -127,13 +131,13 @@ export function createInteriors(g) {
     for (let r = 0; r < 40; r += 0.5) for (let k = 0; k < (r ? 24 : 1); k++) { const a = (k * Math.PI) / 12, X = x + Math.sin(a) * r, Z = z + Math.cos(a) * r; if (free(X, Z)) return [X, Z]; }
     return [x, z];
   }
-  async function enter(id) {
+  async function enter(id, spawn) {
     if (busy) return; busy = true;
     try {
       const was = inside ? back : { mode: player.mode, near: camera.near, far: camera.far, fov: camera.fov };
       say(''); await fade();
       camera.near = 0.04; camera.far = 160; camera.fov = 68; camera.updateProjectionMatrix();
-      stage.open(id); back = was; inside = true;
+      stage.open(id, spawn); back = was; inside = true;
       document.body.classList.add('inside'); keys.clear();
       document.getElementById('where').textContent = stage.room.def.name;
     } catch (e) { console.error(e); } finally { busy = false; setTimeout(() => veil.classList.remove('on'), 60); }
@@ -152,7 +156,7 @@ export function createInteriors(g) {
   }
   async function exit() { if (busy) return; busy = true; await fade(); leave(); busy = false; setTimeout(() => veil.classList.remove('on'), 60); }
 
-  const act = () => { if (inside) { if (stage.nearExit()) exit(); } else if (near) enter(near.id); };
+  const act = () => { if (inside) { const l = stage.nearLink(); if (l) enter(l.to, l.spawn); else if (stage.nearExit()) exit(); } else if (near) enter(near.id); };
   prompt.onclick = () => { act(); prompt.blur(); };
   addEventListener('keydown', (e) => {
     if (e.target.tagName === 'INPUT' || menuOpen() || e.repeat) return;
@@ -168,7 +172,8 @@ export function createInteriors(g) {
     frame(dt, now) {
       if (inside) {
         player.mode = 'walk'; stage.frame(dt, now);
-        say(stage.nearExit() ? `Leave ${stage.room.def.name}` : '');
+        const l = stage.nearLink();
+        say(busy ? '' : l ? `Go to ${roomById(l.to).name}` : stage.nearExit() ? `Leave ${stage.room.def.name}` : '');
         return true;
       }
       if (now - lastCheck > 150) {
