@@ -615,12 +615,23 @@ let Q = QUALITY.medium, qKey = 'auto', ratio = 1, shadowDirty = true;
 function setRatio(r) {
   ratio = r; renderer.setPixelRatio(r); renderer.setSize(innerWidth, innerHeight); contactShading.resize(innerWidth, innerHeight);
 }
+// With multisampling on, cut-out leaves and grass can use the samples for soft edges instead of a hard
+// cut; without it the plain alpha test stays.
+let leavesSmooth = false;
+function smoothLeaves(on) {
+  if (on === leavesSmooth) return; leavesSmooth = on;
+  scene.traverse((o) => {
+    for (const m of Array.isArray(o.material) ? o.material : o.material ? [o.material] : []) {
+      if (m.alphaTest > 0 && !m.transparent && m.alphaToCoverage !== on) { m.alphaToCoverage = on; m.needsUpdate = true; }
+    }
+  });
+}
 function applyQuality(key) {
   qKey = QUALITY[key] || key === 'auto' ? key : 'auto';
   Q = QUALITY[qKey === 'auto' ? 'medium' : qKey];
   try { localStorage.setItem('bits-quality', qKey); } catch (e) { /* private mode */ }
   contactShading.setAO(Q.ao); contactShading.setSamples(Q.samples); contactShading.setFinish(!!Q.sharp);
-  sunNear.visible = !!Q.sharp;
+  sunNear.visible = !!Q.sharp; smoothLeaves(Q.samples > 0);
   if (sun.shadow.mapSize.x !== Q.shadow) { sun.shadow.mapSize.set(Q.shadow, Q.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null; }
   shadowDirty = true;
   setTreeRanges(Q.treeNear, Q.shell); setDetailScale(Q.detail, Q.treeShadows); setForestDetail(Q.forest, Q.treeShadows);
@@ -643,7 +654,7 @@ function tuneResolution(now) {
   else if (fps > 56 && ratio < max) setRatio(Math.min(max, ratio + 0.05));
   if (qKey === 'auto') {
     slow = fps < 26 && ratio <= min + 0.01 ? slow + 1 : 0;
-    if (slow >= 4 && Q !== QUALITY.low) { Q = QUALITY.low; contactShading.setAO(false); contactShading.setSamples(0); setTreeRanges(Q.treeNear, Q.shell); setDetailScale(Q.detail, false); setForestDetail(Q.forest, false); shadowDirty = true; slow = 0; setRatio(Math.min(window.devicePixelRatio, Q.maxRatio)); syncUI(); }
+    if (slow >= 4 && Q !== QUALITY.low) { Q = QUALITY.low; contactShading.setAO(false); contactShading.setSamples(0); smoothLeaves(false); setTreeRanges(Q.treeNear, Q.shell); setDetailScale(Q.detail, false); setForestDetail(Q.forest, false); shadowDirty = true; slow = 0; setRatio(Math.min(window.devicePixelRatio, Q.maxRatio)); syncUI(); }
   }
 }
 
@@ -681,7 +692,7 @@ function frame(now) {
   aimShadow(sun, extent, Q.shadow, Q.shadowStep);
   if (sunNear.visible) aimShadow(sunNear, Math.min(170, 48 + Math.ceil(Math.max(0, camera.position.y - 8) / 12) * 16), 2048, 5);
   shadowDirty = false;
-  stars.position.copy(camera.position); atmosphere.update(now);
+  stars.position.copy(camera.position); atmosphere.update(now); atmosphere.setIndoors(!atmosphere.sky.visible);
   updatePlantLOD(camera.position, now, 2.8 / Math.max(scene.fog.density, 0.0001));
   updateGroundCover(camera.position, now);
   updateForest(camera, now, scene, TIMES[timeKey]);
