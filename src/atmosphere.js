@@ -65,7 +65,9 @@ export const AIR_GLSL = /* glsl */`
         float rise = clamp(vFogRel.y / uAir[1].w, -8.0, 8.0);
         float column = exp(-max(cameraPosition.y, 0.0) / uAir[1].w) * (abs(rise) < 0.001 ? 1.0 : (1.0 - exp(-rise)) / rise);
         vec3 through = exp(-uAir[2].rgb * (airD * column) - airM * airM);
-        gl_FragColor.rgb = gl_FragColor.rgb * through + airLight(fogColor, airV, uAir[0].xyz, uAir[1].rgb) * (1.0 - through);
+        gl_FragColor.rgb = gl_FragColor.rgb * through + airLight(fogColor, airV, uAir[0].xyz, uAir[1].rgb)
+          // looking down the path through the air is short: its light is dimmer and bluer than the horizon's
+          * mix(vec3(0.50, 0.66, 0.84), vec3(1.0), smoothstep(-0.05, 0.0, airV.y)) * (1.0 - through);
       } else gl_FragColor.rgb = mix(fogColor, gl_FragColor.rgb, exp(-airM * airM));
     #else
       gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, smoothstep(fogNear, fogFar, airD));

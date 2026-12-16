@@ -11,7 +11,10 @@ await page.setViewport({ width: 1400, height: 820 });
 page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') console.log('[' + m.type() + ']', m.text().slice(0, 400)); });
 page.on('pageerror', (e) => console.log('[pageerror]', e.message));
 await page.goto((process.env.URL || 'http://localhost:5173') + '/?shot=1' + (process.env.UI ? '' : '&ui=0') + (process.env.Q || ''), { waitUntil: 'load' });
-await page.waitForFunction('window.__ready === true', { timeout: 400000 });
+// ready, or stop at once if the page reports that it could not build the scene
+await page.waitForFunction(`window.__ready === true || !!document.querySelector('#log .err')`, { timeout: 400000 });
+const failed = await page.evaluate(`document.querySelector('#log .err')?.textContent`);
+if (failed) { console.log(failed); await browser.close(); process.exit(1); }
 if (process.env.EVAL) await page.evaluate(process.env.EVAL);
 let i = 0;
 for (const view of views) {
