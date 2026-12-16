@@ -131,6 +131,7 @@ export function createInteriors(g) {
     for (let r = 0; r < 40; r += 0.5) for (let k = 0; k < (r ? 24 : 1); k++) { const a = (k * Math.PI) / 12, X = x + Math.sin(a) * r, Z = z + Math.cos(a) * r; if (free(X, Z)) return [X, Z]; }
     return [x, z];
   }
+  const steps = new Map();      // a door also opens from its doorstep, which can be metres from the door itself
   async function enter(id, spawn) {
     if (busy) return; busy = true;
     try {
@@ -179,7 +180,7 @@ export function createInteriors(g) {
       if (now - lastCheck > 150) {
         lastCheck = now; near = null;
         const p = camera.position;
-        if (p.y - g.ground(p.x, p.z) < 7) { let d = DOOR_RANGE; for (const r of doors) { const q = Math.hypot(p.x - r.entrance[0], p.z - r.entrance[1]); if (q < d) { d = q; near = r; } } }
+        if (p.y - g.ground(p.x, p.z) < 7) { let d = DOOR_RANGE; for (const r of doors) { const st = steps.get(r) || steps.set(r, doorstep(r)).get(r), q = Math.min(Math.hypot(p.x - r.entrance[0], p.z - r.entrance[1]), Math.hypot(p.x - st[0], p.z - st[1])); if (q < d) { d = q; near = r; } } }
         say(near && !busy ? `Enter ${near.name}` : '');
       }
       return false;
