@@ -67,7 +67,7 @@ d['areas'] = [a for a in d['areas'] if not (a['kind'] == 'grass' and len(a['pts'
 
 # --- mown lawns that were missing
 LAWNS = [[[318, -205], [372, -190], [398, -178], [410, -170], [402, -150], [330, -186]],
-         [[101, -196], [124, -193], [158, -188], [147, -182], [128, -134], [114, -143]]]
+         [[111, -197], [124, -193], [158, -188], [147, -182], [128, -134], [118, -146], [114, -170]]]
 for p in LAWNS: add('grass', ccw(p))
 
 # --- trees: off the new lawns and canopies; a row round the sunken lawn
