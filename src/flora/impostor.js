@@ -133,7 +133,7 @@ export const leafLight = (leaf) => `
     float nl = dot(n, light.direction), leaf = ${leaf};
     float front = saturate((nl + 0.3 * leaf) / (1.0 + 0.3 * leaf));
     float back = leaf * (1.0 - front) * (0.36 + 0.8 * pow(saturate(dot(view, -light.direction)), 4.0));
-    reflected.directDiffuse += light.color * BRDF_Lambert(mat.diffuseColor) * (front + back * vec3(1.35, 1.25, 0.45));
+    reflected.directDiffuse += light.color * BRDF_Lambert(mat.diffuseColor) * (front + back * vec3(1.2, 1.15, 0.6));
   }
   #undef RE_Direct
   #define RE_Direct RE_Direct_Flora
