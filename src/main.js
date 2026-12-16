@@ -655,5 +655,15 @@ window.__go = (x, y, z, yaw, pitch) => { camera.position.set(x, y, z); player.ya
 window.__time = applyTime;
 window.__scene = scene; window.__renderer = renderer; window.__sun = sun;
 window.__quality = applyQuality;
+// GPU-synchronised frame cost in ms (median and best of n), for tools/bench.mjs
+window.__bench = (n = 20) => {
+  const gl = renderer.getContext(), px = new Uint8Array(4), t = [];
+  for (let i = 0; i < n + 3; i++) {
+    const a = performance.now(); frame(a); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    if (i > 2) t.push(performance.now() - a);
+  }
+  t.sort((a, b) => a - b);
+  return { median: +t[n >> 1].toFixed(1), best: +t[0].toFixed(1) };
+};
 window.__info = () => ({ fps: Math.round(fps), ratio, tris: renderer.info.render.triangles, calls: renderer.info.render.calls, trees: treePopulation });
 init().catch((e) => { console.error(e); const l = $('log'); if (l) l.innerHTML = `<li class="now err">Failed to load: ${e.message}</li>`; });

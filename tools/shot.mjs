@@ -1,3 +1,4 @@
+// env: URL, UI=1 (keep the interface), EVAL (js run once after loading), Q (extra query, e.g. '&q=high')
 // usage: node tools/shot.mjs out_prefix "x,y,z,yaw,pitch[,time]" ...   (or "place:Name[,time]")
 import puppeteer from 'puppeteer-core';
 const [, , prefix, ...views] = process.argv;
@@ -9,17 +10,20 @@ const page = await browser.newPage();
 await page.setViewport({ width: 1400, height: 820 });
 page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') console.log('[' + m.type() + ']', m.text().slice(0, 400)); });
 page.on('pageerror', (e) => console.log('[pageerror]', e.message));
-await page.goto((process.env.URL || 'http://localhost:5173') + '/?shot=1' + (process.env.UI ? '' : '&ui=0'), { waitUntil: 'load' });
-await page.waitForFunction('window.__ready === true', { timeout: 90000 });
+await page.goto((process.env.URL || 'http://localhost:5173') + '/?shot=1' + (process.env.UI ? '' : '&ui=0') + (process.env.Q || ''), { waitUntil: 'load' });
+await page.waitForFunction('window.__ready === true', { timeout: 400000 });
 if (process.env.EVAL) await page.evaluate(process.env.EVAL);
 let i = 0;
-for (const v of views) {
+for (const view of views) {
+  // "x,y,z,yaw,pitch[,time]|js" also runs js in the page, to compare settings within one load
+  const [v, js] = view.split(/\|(.*)/s);
   const a = v.split(',');
   await page.evaluate((a) => {
     const t = ['day', 'evening', 'night'].includes(a[a.length - 1]) ? a.pop() : 'day';
     window.__time(t);
     window.__go(+a[0], +a[1], +a[2], +a[3], +a[4]);
   }, a);
+  if (js) await page.evaluate(js);
   await new Promise((r) => setTimeout(r, 1500));
   await page.screenshot({ path: `${prefix}${i++}.jpg`, type: 'jpeg', quality: 80 });
 }
