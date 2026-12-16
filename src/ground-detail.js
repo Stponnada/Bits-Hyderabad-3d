@@ -1,46 +1,81 @@
-import { marineReserved } from './marine-drive-layout.js';
 import * as THREE from 'three';
-import { bbox, pip, distToPoly } from './geo.js';
-import { noiseTex, rng } from './textures.js';
-import { forestGroundCover } from './forest-zone.js';
+import { bbox, pip } from './geo.js';
+import { rng } from './textures.js';
+import { hookSurface, groundNoise, turfPack, soilPack, PACK_METRES } from './surfaces.js';
 
+// What grows where, as one 2048 px map over the campus (about 0.6 m per texel, softened in the shader):
+//   R  leaf litter and bare soil under trees
+//   G  worn margins beside paving
+//   B  0 outside the campus, ~0.4 rough ground inside it, 1 tended lawn
+// plus a second map, cover.r, of places where loose grass may not stand (paving, buildings, cut-outs).
+const N = 2048;
 let field = null;
-const grassCells = [];
 const grassTime = { value: 0 };
-const hash = (x, z) => {
-  let h = Math.imul(x, 374761393) ^ Math.imul(z, 668265263);
-  h = Math.imul(h ^ h >>> 13, 1274126177);
-  return ((h ^ h >>> 16) >>> 0) / 4294967296;
+const eye = { value: new THREE.Vector3() };
+const image = { value: null }, imageExtent = { value: new THREE.Vector4(0, 0, 1, 1) };
+
+const path = (g, pts, close = true) => { g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); if (close) g.closePath(); };
+function layer(extent) {
+  const canvas = document.createElement('canvas'); canvas.width = canvas.height = N;
+  const g = canvas.getContext('2d');
+  g.fillStyle = '#000'; g.fillRect(0, 0, N, N);
+  const sx = N / (extent[2] - extent[0]), sz = N / (extent[3] - extent[1]);
+  g.setTransform(sx, 0, 0, sz, -extent[0] * sx, -extent[1] * sz);
+  g.lineJoin = g.lineCap = 'round';
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.NoColorSpace; texture.anisotropy = 4;
+  return { canvas, g, texture };
+}
+const roadWidth = (road, data) => {
+  const foot = ['foot', 'path', 'track'].includes(road.kind), mid = road.pts[road.pts.length >> 1];
+  return (road.kind === 'service' ? 5.6 : road.w || 3) + (!foot && pip(mid[0], mid[1], data.boundary) ? 4.4 : 0);
 };
 
 export function prepareGroundDetail(data, roundabout, gate) {
-  const extent = [data.extent[0] - 40, data.extent[1] - 40, data.extent[2] + 40, data.extent[3] + 40];
-  const canvas = document.createElement('canvas'); canvas.width = canvas.height = 2048;
-  const g = canvas.getContext('2d');
-  g.fillStyle = '#000'; g.fillRect(0, 0, 2048, 2048);
-  const sx = 2048 / (extent[2] - extent[0]), sz = 2048 / (extent[3] - extent[1]);
-  g.setTransform(sx, 0, 0, sz, -extent[0] * sx, -extent[1] * sz);
-  g.lineJoin = g.lineCap = 'round';
+  const b = bbox(data.boundary), extent = [b[0] - 50, b[1] - 50, b[2] + 50, b[3] + 50];
+  const main = layer(extent), cover = layer(extent), { g } = main;
+  g.globalCompositeOperation = 'lighter';
+  g.fillStyle = '#000066'; path(g, data.boundary); g.fill();
+  // tended lawns: feathered outwards and inwards so the mown edge is never a ruled line
+  for (const a of data.areas) {
+    if (a.kind !== 'grass') continue;
+    g.fillStyle = '#000099'; path(g, a.pts); g.fill();
+  }
   // Green stores worn margins outside paving. It only affects grass materials,
   // so neither the road nor the footpath gets painted over by the ground pass.
+  g.globalCompositeOperation = 'lighten';
   for (const road of data.roads) {
-    const foot = ['foot', 'path', 'track'].includes(road.kind);
-    const mid = road.pts[road.pts.length >> 1];
-    const width = (road.kind === 'service' ? 5.6 : road.w || 3) + (!foot && pip(mid[0], mid[1], data.boundary) ? 4.4 : 0);
-    for (const [extra, shade] of [[2.4, '#002a00'], [0.9, '#006800']]) {
-      g.strokeStyle = shade; g.lineWidth = width + extra;
-      g.beginPath(); road.pts.forEach((p, i) => i ? g.lineTo(...p) : g.moveTo(...p));
-      if (road.closed) g.closePath(); g.stroke();
+    const width = roadWidth(road, data);
+    for (const [extra, shade] of [[4.4, '#001c00'], [2.4, '#004400'], [1.0, '#009000']]) {
+      g.strokeStyle = shade; g.lineWidth = width + extra; path(g, road.pts, road.closed); g.stroke();
     }
   }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.NoColorSpace; texture.anisotropy = 4;
-  field = { canvas, g, extent, texture, noise: noiseTex(512, 509), roundabout, gate, trees: [] };
+  for (const bl of data.buildings) {            // drip line and foot traffic along walls
+    for (const [w, shade] of [[3.4, '#001e00'], [1.5, '#005800']]) { g.strokeStyle = shade; g.lineWidth = w; path(g, bl.outer); g.stroke(); }
+  }
+  g.globalCompositeOperation = 'source-over';
+  const c = cover.g; c.fillStyle = c.strokeStyle = '#fff';
+  for (const road of data.roads) { c.lineWidth = roadWidth(road, data) + 0.5; path(c, road.pts, road.closed); c.stroke(); }
+  for (const bl of data.buildings) { path(c, bl.outer); c.fill(); }
+  for (const a of data.areas) if (!['grass', 'park'].includes(a.kind)) { path(c, a.pts); c.fill(); }
+  c.lineWidth = 11; c.beginPath(); c.arc(roundabout.x, roundabout.z, 30, 0, 7); c.stroke();
+  c.save(); c.translate(gate.x, gate.z); c.rotate(gate.ang); c.fillRect(-36, -8, 55, 16); c.restore();
+  field = { ...main, cover, extent, roundabout, gate };
 }
+
+// The terrain leaves holes here (sunken garden, pitches, pool); nothing loose may float above them.
+export function blockGroundCover(polys) {
+  if (!field) return;
+  const { g, texture } = field.cover; g.fillStyle = '#fff';
+  for (const p of polys) if (p && p.length > 2) { path(g, p); g.fill(); }
+  texture.needsUpdate = true;
+}
+
+// The painted campus imagery behind the terrain; grass blades read the same picture.
+export function setGroundImage(texture, extent) { image.value = texture; imageExtent.value.set(...extent); }
 
 export function addTreeGroundDetail(trees) {
   if (!field) return;
-  field.trees = trees;
   const { g, extent } = field;
   const random = rng(931);
   g.globalCompositeOperation = 'lighter';
@@ -50,156 +85,203 @@ export function addTreeGroundDetail(trees) {
     if (t.x < extent[0] || t.x > extent[2] || t.z < extent[1] || t.z > extent[3]) continue;
     const radius = (0.9 + t.s * 0.65) * (0.8 + random() * 0.5);
     g.save(); g.translate(t.x, t.z); g.scale(1, 0.72 + random() * 0.5);
-    const gradient = g.createRadialGradient(0, 0, radius * 0.15, 0, 0, radius * 1.5);
-    gradient.addColorStop(0, '#d00000'); gradient.addColorStop(0.5, '#700000'); gradient.addColorStop(1, '#000000');
-    g.fillStyle = gradient; g.fillRect(-radius * 1.5, -radius * 1.5, radius * 3, radius * 3);
+    const gradient = g.createRadialGradient(0, 0, radius * 0.15, 0, 0, radius * 1.7);
+    gradient.addColorStop(0, '#c00000'); gradient.addColorStop(0.5, '#600000'); gradient.addColorStop(1, '#000000');
+    g.fillStyle = gradient; g.fillRect(-radius * 1.7, -radius * 1.7, radius * 3.4, radius * 3.4);
     g.restore();
   }
   g.globalCompositeOperation = 'source-over'; field.texture.needsUpdate = true;
 }
 
-export function groundMaterial(material, painted = false) {
+// ------------------------------------------------------------------ shared ecology
+// Used by the terrain, by lawn meshes and by the grass blades, so they agree everywhere.
+const ECOLOGY = `#ifndef ECO
+#define ECO
+uniform sampler2D uGroundField; uniform vec4 uFieldExtent; uniform sampler2D uGroundImage; uniform vec4 uImageExtent;
+float groundInside;
+vec3 fieldAt(vec2 p) {
+  vec2 uv = (p - uFieldExtent.xy) / (uFieldExtent.zw - uFieldExtent.xy);
+  groundInside = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
+  return texture2D(uGroundField, vec2(uv.x, 1.0 - uv.y)).rgb * groundInside;
+}
+// picture: linear colour of the painted ground. x = grass cover 0..1, y = freshness 0..1, z = tended, w = canopy floor
+vec4 ecology(vec3 picture, vec3 f, vec3 broad, vec3 mid) {
+  float green = smoothstep(-0.01, 0.05, picture.g - picture.r * 0.96);
+  float bright = smoothstep(0.13, 0.22, picture.g);
+  float tended = smoothstep(0.46, 0.80, f.b + (mid.g - 0.5) * 0.30);
+  float campus = smoothstep(0.1, 0.35, f.b);
+  float canopy = green * (1.0 - bright) * (1.0 - tended);
+  float cover = mix(0.16, mix(0.44, 0.60, bright), green);
+  cover = mix(cover, 0.97, tended);
+  cover += (broad.r - 0.5) * mix(0.75, 0.40, tended) + (mid.r - 0.5) * 0.38;
+  cover -= f.r * mix(0.34, 0.50, tended) + f.g * 0.62;
+  float fresh = mix(0.34 + bright * 0.16, 0.74, tended) + (broad.g - 0.5) * 1.35 + (mid.g - 0.5) * 0.5 - f.g * 0.35;
+  return vec4(clamp(cover, 0.0, 1.0), clamp(fresh, 0.0, 1.0), tended, canopy * campus);
+}
+vec3 grassColor(float fresh, float tone) {
+  vec3 straw = vec3(0.315, 0.232, 0.118), olive = vec3(0.168, 0.170, 0.058), lush = vec3(0.084, 0.150, 0.033);
+  vec3 c = mix(mix(straw, olive, smoothstep(0.05, 0.5, fresh)), lush, smoothstep(0.42, 0.95, fresh));
+  return c * (0.36 + 1.28 * tone);
+}
+#endif
+`;
+const uniforms = () => ({
+  uGroundField: { value: field.texture }, uFieldExtent: { value: new THREE.Vector4(...field.extent) },
+  uGroundImage: image, uImageExtent: imageExtent,
+  uTurf: { value: turfPack() }, uSoil: { value: soilPack() },
+});
+
+// painted = true: the terrain, whose diffuse colour is the painted campus picture.
+// painted = false: a lawn mesh; its colour attribute and material colour still tint the turf.
+// options.dry (0..1) thins a worn sports field towards straw and bare laterite.
+export function groundMaterial(material, painted = false, { dry = 0 } = {}) {
   if (!field) return material;
-  const previous = material.onBeforeCompile;
-  material.onBeforeCompile = (shader, renderer) => {
-    previous.call(material, shader, renderer);
-    Object.assign(shader.uniforms, {
-      uGroundField: { value: field.texture }, uGroundNoise: { value: field.noise },
-      uFieldExtent: { value: new THREE.Vector4(...field.extent) },
-    });
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGroundPosition;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGroundPosition = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vGroundPosition; uniform sampler2D uGroundField;
-      uniform sampler2D uGroundNoise; uniform vec4 uFieldExtent;`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        vec2 gp = vGroundPosition.xz;
-        vec3 fine = texture2D(uGroundNoise, gp / 1.8).rgb;
-        vec3 patchNoise = texture2D(uGroundNoise, gp / 13.0).rgb;
-        vec3 broad = texture2D(uGroundNoise, gp / 54.0).rgb;
-        vec2 fieldUv = (gp - uFieldExtent.xy) / (uFieldExtent.zw - uFieldExtent.xy);
-        float inField = step(0.0, fieldUv.x) * step(fieldUv.x, 1.0) * step(0.0, fieldUv.y) * step(fieldUv.y, 1.0);
-        vec2 margins = texture2D(uGroundField, vec2(fieldUv.x, 1.0 - fieldUv.y)).rg * inField;
-        float grassy = ${painted ? 'smoothstep(0.0, 0.045, diffuseColor.g - diffuseColor.r * 0.96)' : '1.0'};
-        vec3 lawn = diffuseColor.rgb;
-        lawn *= 0.88 + broad.g * 0.20 + fine.g * 0.10;
-        float dry = smoothstep(0.51, 0.74, patchNoise.r * 0.65 + broad.r * 0.35);
-        lawn = mix(lawn, vec3(0.19, 0.175, 0.075), dry * 0.28);
-        vec3 soil = mix(vec3(0.065, 0.043, 0.023), vec3(0.17, 0.125, 0.067), fine.r);
-        float litter = smoothstep(0.10, 0.82, margins.r + (fine.g - 0.5) * 0.25);
-        float edge = margins.g * (0.30 + fine.r * 0.55);
-        lawn = mix(lawn, soil, clamp(litter * 0.7 + edge * 0.55, 0.0, 0.78));
-        diffuseColor.rgb = mix(diffuseColor.rgb, lawn, grassy);
-      `)
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        float groundRelief = texture2D(uGroundNoise, vGroundPosition.xz / 0.55).g * 0.0018;
-        vec3 groundDx = dFdx(-vViewPosition), groundDy = dFdy(-vViewPosition);
-        vec3 groundR1 = cross(groundDy, normal), groundR2 = cross(normal, groundDx);
-        float groundDet = dot(groundDx, groundR1) * faceDirection;
-        vec3 groundGradient = sign(groundDet) * (dFdx(groundRelief) * groundR1 + dFdy(groundRelief) * groundR2);
-        normal = normalize(max(abs(groundDet), 0.00000001) * normal - groundGradient);
-      `);
-  };
-  material.customProgramCacheKey = () => `ground-detail-${painted ? 'terrain' : 'lawn'}-v1`;
-  return material;
+  return hookSurface(material, {
+    key: `ground-${painted ? 'terrain' : 'lawn'}-v2`, uniforms: { ...uniforms(), uDry: { value: dry } },
+    decl: `${ECOLOGY} uniform sampler2D uTurf; uniform sampler2D uSoil; uniform float uDry; vec2 groundSlope; float groundRough;`,
+    color: `
+    { vec2 gp = vSurfP.xz, gx = dFdx(gp), gy = dFdy(gp); float gd = length(vViewPosition);
+      vec3 broad = texture2D(uSurfNoise, gp / 67.0 + 0.21).rgb, mid = texture2D(uSurfNoise, gp / 9.7).rgb, fine = texture2D(uSurfNoise, gp / 1.35).rgb;
+      vec3 f = fieldAt(gp);
+      ${painted ? 'vec3 picture = diffuseColor.rgb;' : `vec3 picture = vec3(0.13, 0.25, 0.05); f.b = 1.0;
+      vec3 tint = diffuse / vec3(0.80);
+      #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA) || defined(USE_INSTANCING_COLOR)
+        tint *= vColor.rgb;
+      #endif`}
+      vec4 eco = ecology(picture, f, broad, mid);
+      eco.x -= uDry * (0.36 + 0.5 * (broad.b - 0.35)); eco.y -= uDry * 0.42;
+      float detail = 1.0 - smoothstep(38.0, 95.0, gd);
+      vec4 tu = vec4(0.5, 0.5, 0.50, 0.28), so = vec4(0.5, 0.5, 0.47, 0.12);
+      if (detail > 0.0) {
+        float pick = texture2D(uSurfNoise, gp / 31.0).b;
+        tu = mix(tu, stochastic(uTurf, gp / ${PACK_METRES.turf}, gx / ${PACK_METRES.turf}, gy / ${PACK_METRES.turf}, pick), detail);
+        so = mix(so, stochastic(uSoil, gp / ${PACK_METRES.soil}, gx / ${PACK_METRES.soil}, gy / ${PACK_METRES.soil}, 1.0 - pick), detail);
+      }
+      // grass grows through in tufts: cover is compared with noise at hand, foot and stride scale
+      float lie = fine.r * 0.42 + fine.g * 0.30 + mid.b * 0.16 + (1.0 - tu.b) * 0.18 + so.b * 0.08;
+      float w = smoothstep(-0.13, 0.15, eco.x - lie * 0.98);
+      float fresh = clamp(eco.y + (fine.g - 0.5) * 0.34 - tu.a * 0.42 + 0.12, 0.0, 1.0);
+      vec3 turf = grassColor(fresh, tu.b);
+      turf *= 0.80 + 0.40 * mid.g;
+      // laterite: red where it is freshly scuffed, paler and browner where dust and litter settle
+      vec3 earth = mix(vec3(0.300, 0.142, 0.066), vec3(0.385, 0.232, 0.128), smoothstep(0.25, 0.75, broad.b * 0.5 + mid.r * 0.5));
+      earth = mix(earth, vec3(0.205, 0.138, 0.084), clamp(eco.w * 0.62 + f.r * 0.45, 0.0, 0.8));
+      earth *= 0.34 + 1.42 * so.b;
+      float stone = smoothstep(0.75, 0.95, so.a), leaf = smoothstep(0.30, 0.5, so.a) * (1.0 - stone);
+      float litter = clamp(f.r * 0.9 + eco.w * 0.75 + (mid.g - 0.5) * 0.9, 0.0, 1.0);
+      earth = mix(earth, vec3(0.31, 0.275, 0.235) * (0.35 + 1.3 * so.b), stone * 0.75);
+      earth = mix(earth, mix(vec3(0.27, 0.165, 0.075), vec3(0.40, 0.30, 0.165), fine.b) * (0.25 + 1.4 * so.b), leaf * litter * 0.9);
+      earth *= 1.0 - 0.16 * eco.w;
+      // dead leaves also lie on the turf beneath trees
+      turf = mix(turf, vec3(0.30, 0.195, 0.095) * (0.3 + 1.4 * so.b), leaf * litter * 0.6);
+      vec3 near = mix(earth, turf, w);
+      ${painted ? `
+      // Far away, and beyond the wall, the painted picture (which shows tree crowns) takes over again.
+      float far = smoothstep(90.0, 520.0, gd) * mix(0.92, 0.42, smoothstep(0.1, 0.35, f.b));
+      near = mix(near, picture * (0.78 + 0.44 * broad.g), far);`
+      : 'near *= mix(vec3(1.0), min(tint, vec3(1.5)), 0.65);'}
+      diffuseColor.rgb = near * (0.90 + 0.20 * broad.g);
+      groundSlope = ((so.xy * 2.0 - 1.0) * (1.0 - w) * 1.0 + (tu.xy * 2.0 - 1.0) * w * 0.62) * detail;
+      groundRough = mix(0.97, 0.90, w);
+    }`,
+    rough: 'roughnessFactor = groundRough;',
+    normal: 'normal = bend(normal, groundSlope);',
+  });
 }
 
-export function buildGroundCover(scene, height, data) {
-  if (!field) return;
-  const blocked = new Map();
-  const insert = (bounds, obstacle) => {
-    for (let x = Math.floor(bounds[0] / 32); x <= Math.floor(bounds[2] / 32); x++) {
-      for (let z = Math.floor(bounds[1] / 32); z <= Math.floor(bounds[3] / 32); z++) {
-        const key = `${x}|${z}`;
-        if (!blocked.has(key)) blocked.set(key, []);
-        blocked.get(key).push(obstacle);
-      }
+// Lawn meshes built elsewhere with a plain grassTex() map get the same turf, unless their
+// builder has already given them a shader of its own.
+function adoptLawns(scene) {
+  const seen = new Set(), plain = new THREE.Material().onBeforeCompile.toString();
+  scene.traverse((o) => {
+    for (const m of [].concat(o.material || [])) {
+      if (seen.has(m) || m.map?.userData?.ground !== 'grass' || !m.isMeshStandardMaterial) continue;
+      seen.add(m);
+      if (m.userData.surfaceKey || m.onBeforeCompile.toString() !== plain) continue;
+      groundMaterial(m); m.needsUpdate = true;
     }
-  };
-  for (const pts of [...data.buildings.map((b) => b.outer), ...data.areas.filter((a) => !['grass', 'park'].includes(a.kind)).map((a) => a.pts)]) {
-    const b = bbox(pts); insert([b[0] - 0.3, b[1] - 0.3, b[2] + 0.3, b[3] + 0.3], { pts });
-  }
-  for (const road of data.roads) {
-    const foot = ['foot', 'path', 'track'].includes(road.kind);
-    const margin = (road.kind === 'service' ? 5.6 : road.w || 3) / 2 + (foot ? 0.3 : 2.5);
-    for (let i = 0; i < road.pts.length - (road.closed ? 0 : 1); i++) {
-      const a = road.pts[i], b = road.pts[(i + 1) % road.pts.length];
-      insert([Math.min(a[0], b[0]) - margin, Math.min(a[1], b[1]) - margin, Math.max(a[0], b[0]) + margin, Math.max(a[1], b[1]) + margin], { a, b, margin });
-    }
-  }
-  const bytes = field.g.getImageData(0, 0, 2048, 2048).data;
-  const [x0, z0, x1, z1] = field.extent;
-  const bounds = bbox(data.boundary), buckets = new Map(), random = rng(501);
-  for (let x = bounds[0]; x < bounds[2]; x += 0.75) for (let z = bounds[1]; z < bounds[3]; z += 0.75) {
-    if (random() > 0.75) continue;
-    const px = x + random() * 0.7, pz = z + random() * 0.7;
-    if (forestGroundCover(px, pz) > 0.15 || marineReserved(px, pz)) continue;
-    if (!pip(px, pz, data.boundary)) continue;
-    const rb = field.roundabout, radius = Math.hypot(px - rb.x, pz - rb.z);
-    if (radius > 25 && radius < 35) continue;
-    const gate = field.gate, dx = px - gate.x, dz = pz - gate.z;
-    const lx = dx * Math.cos(gate.ang) + dz * Math.sin(gate.ang);
-    const lz = -dx * Math.sin(gate.ang) + dz * Math.cos(gate.ang);
-    if (lx > -36 && lx < 19 && Math.abs(lz) < 8) continue;
-    const ix = Math.min(2047, Math.max(0, Math.floor((px - x0) / (x1 - x0) * 2048)));
-    const iz = Math.min(2047, Math.max(0, Math.floor((pz - z0) / (z1 - z0) * 2048)));
-    if (bytes[(iz * 2048 + ix) * 4] > 110) continue;
-    const obstacles = blocked.get(`${Math.floor(px / 32)}|${Math.floor(pz / 32)}`) || [];
-    if (obstacles.some((o) => {
-      if (o.pts) return pip(px, pz, o.pts) || distToPoly(px, pz, o.pts) < 0.25;
-      const vx = o.b[0] - o.a[0], vz = o.b[1] - o.a[1];
-      const t = THREE.MathUtils.clamp(((px - o.a[0]) * vx + (pz - o.a[1]) * vz) / (vx * vx + vz * vz || 1), 0, 1);
-      return Math.hypot(px - o.a[0] - t * vx, pz - o.a[1] - t * vz) < o.margin;
-    })) continue;
-    const key = `${Math.floor(px / 48)}|${Math.floor(pz / 48)}`;
-    if (!buckets.has(key)) buckets.set(key, []);
-    buckets.get(key).push([px, pz, 0.6 + random() * 0.7, random() * Math.PI * 2]);
-  }
-  const positions = [], normals = [], colors = [], indices = [];
-  const base = new THREE.Color('#596642'), tip = new THREE.Color('#83975a');
-  for (let i = 0; i < 8; i++) {
-    const a = random() * Math.PI * 2, r = random() * 0.12, w = 0.0025 + random() * 0.002;
-    const h = 0.06 + random() * 0.07, bend = 0.02 + random() * 0.035;
-    const x = Math.cos(a) * r, z = Math.sin(a) * r, c = Math.cos(a), s = Math.sin(a);
-    const start = positions.length / 3;
-    for (const [width, y, lean] of [[-w, 0, 0], [w, 0, 0], [-w * 0.5, h * 0.6, bend * 0.3], [w * 0.5, h * 0.6, bend * 0.3], [0, h, bend]]) {
-      positions.push(x + c * width + s * lean, y, z + s * width - c * lean);
-      normals.push(s * 0.35, 0.88, -c * 0.35);
-      const color = base.clone().lerp(tip, y / h); colors.push(color.r, color.g, color.b);
+  });
+}
+
+// ------------------------------------------------------------------ standing grass
+// Two wrapped grids of tufts travel with the viewer; every tuft's place, size and colour comes from
+// the maps above, so nothing is stored per campus square and lawns and waste ground differ by themselves.
+const patches = [];
+let grassGroup = null;
+function tuft(random, blades, spread, wide) {
+  const positions = [], normals = [], tips = [], indices = [];
+  for (let i = 0; i < blades; i++) {
+    const a = random() * Math.PI * 2, r = Math.sqrt(random()) * spread, w = (0.0022 + random() * 0.0022) * wide;
+    const h = 0.55 + random() * 0.45, bend = (0.15 + random() * 0.5) * h;
+    const x = Math.cos(a) * r, z = Math.sin(a) * r, c = Math.cos(a * 3.1), s = Math.sin(a * 3.1), start = positions.length / 3;
+    for (const [width, y, lean] of [[-w, 0, 0], [w, 0, 0], [-w * 0.7, h * 0.55, bend * 0.3], [w * 0.7, h * 0.55, bend * 0.3], [0, h, bend]]) {
+      positions.push(x + c * width, y, z + s * width); normals.push(s * lean, 0, -c * lean); tips.push(y / h, random());
     }
     indices.push(start, start + 1, start + 2, start + 1, start + 3, start + 2, start + 2, start + 3, start + 4);
   }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3)); geometry.setIndex(indices);
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide });
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.uGrassTime = grassTime;
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float uGrassTime;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-        transformed.x += sin(uGrassTime * 1.5 + instanceMatrix[3].x * 0.6 + instanceMatrix[3].z * 0.8) * position.y * 0.12;`);
-  };
-  material.customProgramCacheKey = () => 'short-grass-v1';
-  const group = new THREE.Group(); group.name = 'Ground grass';
-  const object = new THREE.Object3D();
-  for (const [key, list] of buckets) {
-    const mesh = new THREE.InstancedMesh(geometry, material, list.length);
-    list.forEach(([x, z, scale, rotation], i) => {
-      object.position.set(x, height(x, z) + 0.006, z); object.rotation.set(0, rotation, 0);
-      object.scale.setScalar(scale); object.updateMatrix(); mesh.setMatrixAt(i, object.matrix);
-      mesh.setColorAt(i, new THREE.Color().setRGB(0.82 + random() * 0.18, 0.85 + random() * 0.15, 0.65 + random() * 0.25));
-    });
-    mesh.computeBoundingSphere(); mesh.boundingSphere.radius += 0.1;
-    mesh.receiveShadow = true; mesh.castShadow = false; mesh.visible = false;
-    const [x, z] = key.split('|').map(Number);
-    grassCells.push({ mesh, x: (x + 0.5) * 48, z: (z + 0.5) * 48 }); group.add(mesh);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));      // carries the lean, not a normal
+  g.setAttribute('aTip', new THREE.Float32BufferAttribute(tips, 2)); g.setIndex(indices);
+  return g;
+}
+export function buildGroundCover(scene, height, data) {
+  if (!field) return;
+  adoptLawns(scene);
+  // loose grass assumes level ground; keep it off every locally raised or sunken spot
+  const c = field.cover.g, b = bbox(data.boundary); c.fillStyle = '#fff';
+  for (let x = b[0]; x < b[2]; x += 5) for (let z = b[1]; z < b[3]; z += 5) if (Math.abs(height(x, z)) > 0.02) c.fillRect(x - 2.9, z - 2.9, 5.8, 5.8);
+  field.cover.texture.needsUpdate = true;
+  grassGroup = new THREE.Group(); grassGroup.name = 'Ground grass';
+  const random = rng(501);
+  for (const [half, per, blades, spread, wide] of [[11, 90, 7, 0.07, 1], [38, 104, 6, 0.2, 2.3]]) {
+    const geometry = new THREE.InstancedBufferGeometry().copy(tuft(random, blades, spread, wide));
+    const cells = [], step = half * 2 / per;
+    for (let i = 0; i < per; i++) for (let j = 0; j < per; j++) cells.push((i + random()) * step, (j + random()) * step, random(), random());
+    geometry.setAttribute('aCell', new THREE.InstancedBufferAttribute(new Float32Array(cells), 4));
+    geometry.instanceCount = per * per;
+    const material = new THREE.MeshStandardMaterial({ roughness: 0.9, side: THREE.DoubleSide });
+    material.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, uniforms(), { uSurfNoise: { value: groundNoise() }, uGrassTime: grassTime, uCover: { value: field.cover.texture }, uEye: eye, uHalf: { value: half }, uInner: { value: half > 20 ? 9.5 : 0 } });
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
+        attribute vec4 aCell; attribute vec2 aTip; uniform float uGrassTime, uHalf, uInner; uniform vec3 uEye; uniform sampler2D uCover, uSurfNoise; varying vec3 vBlade;
+        ${ECOLOGY}`)
+        .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normalize(vec3(normal.x * 0.5, 1.0, normal.z * 0.5));')
+        .replace('#include <begin_vertex>', `
+        vec2 at = uEye.xz + mod(aCell.xy - uEye.xz, uHalf * 2.0) - uHalf;
+        float away = distance(at, uEye.xz);
+        vec3 f = fieldAt(at);
+        vec2 iuv = (at - uImageExtent.xy) / (uImageExtent.zw - uImageExtent.xy), fuv = (at - uFieldExtent.xy) / (uFieldExtent.zw - uFieldExtent.xy);
+        vec3 broad = texture2D(uSurfNoise, at / 67.0 + 0.21).rgb, mid = texture2D(uSurfNoise, at / 9.7).rgb, fine = texture2D(uSurfNoise, at / 1.35).rgb;
+        vec4 eco = ecology(texture2D(uGroundImage, vec2(iuv.x, 1.0 - iuv.y)).rgb, f, broad, mid);
+        float grows = smoothstep(0.02, 0.24, eco.x - (fine.r * 0.42 + fine.g * 0.30 + mid.b * 0.16 + 0.13));
+        grows *= 1.0 - smoothstep(0.2, 0.5, texture2D(uCover, vec2(fuv.x, 1.0 - fuv.y)).r);
+        grows *= step(0.15, f.b) * step(aCell.z, 0.35 + 0.65 * eco.x);
+        grows *= (1.0 - smoothstep(uHalf * 0.62, uHalf * 0.97, away)) * smoothstep(uInner, uInner + 1.5, away + 0.001);
+        float tall = mix(0.10 + 0.13 * aCell.w * aCell.w, 0.026 + 0.026 * aCell.w, eco.z);
+        float ca = cos(aCell.w * 40.0), sa = sin(aCell.w * 40.0); mat2 turn = mat2(ca, sa, -sa, ca);
+        vec3 transformed = vec3(turn * position.xz, position.y * tall).xzy;
+        vec2 lean = turn * normal.xz * tall;
+        lean += vec2(0.10, 0.05) * tall * position.y * position.y * sin(uGrassTime * 1.7 + at.x * 0.5 + at.y * 0.35 + aCell.z * 2.0);
+        transformed.xz += lean; transformed *= step(0.02, grows) * (0.45 + 0.55 * grows);
+        transformed += vec3(at.x, 0.004, at.y);
+        float fresh = clamp(eco.y + (fine.g - 0.5) * 0.34 + (aTip.y - 0.5) * 0.4, 0.0, 1.0);
+        vBlade = grassColor(fresh, 0.30 + 0.42 * aTip.x + 0.14 * (aTip.y - 0.5)) * (0.80 + 0.40 * mid.g) * (0.90 + 0.20 * broad.g);`);
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBlade;')
+        .replace('#include <color_fragment>', 'diffuseColor.rgb = vBlade;')
+        .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');
+    };
+    material.customProgramCacheKey = () => 'standing-grass-v2';
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.castShadow = false;
+    patches.push(mesh); grassGroup.add(mesh);
   }
-  scene.add(group);
+  grassGroup.visible = false;
+  scene.add(grassGroup);
 }
 
 export function updateGroundCover(camera, now) {
-  grassTime.value = now * 0.001;
-  for (const cell of grassCells) cell.mesh.visible = camera.y < 55
-    && Math.hypot(cell.x - camera.x, cell.z - camera.z) < 85;
+  grassTime.value = now * 0.001; eye.value.copy(camera);
+  if (!grassGroup) return;
+  grassGroup.visible = camera.y < 26; if (patches[0]) patches[0].visible = camera.y < 9;
 }

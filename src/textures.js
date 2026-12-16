@@ -24,6 +24,33 @@ export function canvasTex(w, h, draw, { srgb = true, repeat = true, aniso = 8 } 
   return t;
 }
 
+// Tileable multi-octave value noise in 0..1, shared by the surface generators below.
+const fields = new Map();
+function field(n, cells, octaves, seed, gain = 0.55) {
+  const key = `${n}|${cells}|${octaves}|${seed}|${gain}`;
+  if (fields.has(key)) return fields.get(key);
+  const r = rng(seed * 7919 + cells), out = new Float32Array(n * n); let amp = 1, sum = 0;
+  for (let o = 0; o < octaves && cells <= n; o++, cells *= 2, amp *= gain) {
+    const L = Float32Array.from({ length: cells * cells }, () => r()), c = cells; sum += amp;
+    for (let y = 0; y < n; y++) {
+      const fy = y * c / n, iy = Math.floor(fy), ty = fy - iy, v = ty * ty * (3 - 2 * ty), r0 = iy * c, r1 = ((iy + 1) % c) * c;
+      for (let x = 0; x < n; x++) {
+        const fx = x * c / n, ix = Math.floor(fx), tx = fx - ix, u = tx * tx * (3 - 2 * tx), jx = (ix + 1) % c;
+        out[y * n + x] += amp * ((L[r0 + ix] * (1 - u) + L[r0 + jx] * u) * (1 - v) + (L[r1 + ix] * (1 - u) + L[r1 + jx] * u) * v);
+      }
+    }
+  }
+  for (let i = 0; i < out.length; i++) out[i] /= sum;
+  fields.set(key, out); return out;
+}
+// Identical requests share one canvas (and so one upload); each caller still owns its Texture object.
+const tiles = new Map();
+function tile(key, make) {
+  if (!tiles.has(key)) tiles.set(key, make());
+  const t = tiles.get(key).clone(); t.needsUpdate = true; return t;
+}
+const parseHex = (c) => { const k = new THREE.Color(c), o = {}; k.getRGB(o, THREE.SRGBColorSpace); return [o.r * 255, o.g * 255, o.b * 255]; };
+
 function speckle(g, w, h, r, amount, alpha) {
   for (let i = 0; i < amount; i++) {
     const v = r() < 0.5 ? 0 : 255;
@@ -295,98 +322,108 @@ export function roadTex(kind) {
   // u across the road (0..1), v along (one tile = 8 m)
   return canvasTex(256, 512, (g, w, h) => {
     const r = rng(kind.length + 5);
-    const base = { main: '#96948c', road: '#93918a', service: '#8f8d86', asphalt: '#606165' }[kind] || '#aaa';
-    g.fillStyle = base; g.fillRect(0, 0, w, h);
-    speckle(g, w, h, r, 9000, 0.09);
-    // tyre-darkened lanes
-    for (const cx of [0.3, 0.7]) {
-      const gr = g.createLinearGradient((cx - 0.16) * w, 0, (cx + 0.16) * w, 0);
-      gr.addColorStop(0, 'rgba(40,40,40,0)'); gr.addColorStop(0.5, 'rgba(40,40,40,0.10)'); gr.addColorStop(1, 'rgba(40,40,40,0)');
-      g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    const base = { main: '#96948c', road: '#93918a', service: '#8f8d86', asphalt: '#6c6a66' }[kind] || '#aaa';
+    const [R, G, B] = parseHex(base), a = field(512, 4, 6, 301), b = field(512, 128, 2, 302), id = g.createImageData(w, h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * 512 + x * 2, o = (y * w + x) * 4, u = x / w;
+      const wheel = Math.exp(-(((u - 0.3) / 0.08) ** 2)) + Math.exp(-(((u - 0.7) / 0.08) ** 2)), dust = (Math.abs(u - 0.5) * 2) ** 10;
+      const t = 0.95 + (a[i] - 0.5) * 0.5 + (b[i] - 0.5) * 0.34 - wheel * 0.05;
+      id.data[o] = R * t * (1 - dust * 0.4) + 150 * dust * 0.4; id.data[o + 1] = G * t * (1 - dust * 0.4) + 125 * dust * 0.4; id.data[o + 2] = B * t * (1 - dust * 0.4) + 98 * dust * 0.4; id.data[o + 3] = 255;
     }
-    if (kind === 'asphalt') {
-      for (let i = 0; i < 26; i++) { const v = r() < 0.5 ? 20 : 130; g.fillStyle = `rgba(${v},${v},${v},${r() * 0.07})`; g.beginPath(); g.ellipse(r() * w, r() * h, 20 + r() * 70, 20 + r() * 90, 0, 0, 7); g.fill(); }
-      return;
-    }
-    // concrete panel joints
-    g.strokeStyle = 'rgba(50,50,45,0.45)'; g.lineWidth = 2;
-    for (const y of [0, h / 2]) { g.beginPath(); g.moveTo(0, y + 1); g.lineTo(w, y + 1); g.stroke(); }
-    if (kind === 'main' || kind === 'road') { g.beginPath(); g.moveTo(w / 2, 0); g.lineTo(w / 2, h); g.stroke(); }
-    // cracks
-    g.strokeStyle = 'rgba(40,40,40,0.25)'; g.lineWidth = 1;
+    g.putImageData(id, 0, 0);
+    g.strokeStyle = 'rgba(35,33,30,0.4)'; g.lineWidth = 1;
     for (let i = 0; i < 6; i++) {
       let x = r() * w, y = r() * h; g.beginPath(); g.moveTo(x, y);
-      for (let k = 0; k < 6; k++) { x += (r() - 0.5) * 40; y += (r() - 0.5) * 40; g.lineTo(x, y); }
+      for (let k = 0; k < 14; k++) { x += (r() - 0.5) * 18; y += (r() - 0.3) * 16; g.lineTo(x, y); }
       g.stroke();
     }
+    if (kind === 'asphalt') return;
+    g.strokeStyle = 'rgba(50,46,40,0.5)'; g.lineWidth = 1.6;          // concrete bay joints
+    for (const y of [0, h / 2]) { g.beginPath(); g.moveTo(0, y + 1); g.lineTo(w, y + 1); g.stroke(); }
+    if (kind === 'main' || kind === 'road') { g.beginPath(); g.moveTo(w / 2, 0); g.lineTo(w / 2, h); g.stroke(); }
   });
 }
 
 export function kerbTex() {
-  // v along the kerb: one tile = 2 m = one yellow block + one black block
-  return canvasTex(64, 256, (g, w, h) => {
-    const r = rng(11);
-    g.fillStyle = '#d9b23c'; g.fillRect(0, 0, w, h / 2);
-    g.fillStyle = '#2a2a2c'; g.fillRect(0, h / 2, w, h / 2);
-    g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(0, 0, w, 3); g.fillRect(0, h / 2, w, 3);
-    for (let i = 0; i < 500; i++) { const v = r() < 0.5 ? 255 : 40; g.fillStyle = `rgba(${v},${v},${v},${r() * 0.18})`; g.fillRect(r() * w, r() * h, 1 + r() * 4, 1 + r() * 4); }
-    for (let i = 0; i < 14; i++) { g.fillStyle = `rgba(200,200,195,${0.1 + r() * 0.25})`; g.beginPath(); g.ellipse(r() * w, h / 2 + r() * h / 2, 3 + r() * 9, 2 + r() * 6, 0, 0, 7); g.fill(); }
+  // v along the kerb: one tile = 2 m = two cast kerb stones, one yellow and one black, the paint
+  // chalked by sun and scraped back to concrete; a mortar joint and road grime at each end
+  return canvasTex(128, 1024, (g, w, h) => {
+    const a = field(512, 8, 6, 311, 0.62), b = field(512, 64, 3, 312), id = g.createImageData(w, h);
+    const yellow = [196, 152, 52], black = [44, 43, 42], cement = [168, 160, 146], old = [205, 196, 172];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = (y >> 1) * 512 + x * 4 % 512, j = (y % 512) * 512 + (x * 2 + 130) % 512, o = (y * w + x) * 4;
+      const half = y < h / 2, paint = half ? yellow : black, u = x / w;
+      const arris = Math.exp(-(((u - 0.3) / 0.05) ** 2)) * 0.16;                       // the traffic-side top edge wears first
+      const bare = THREE.MathUtils.smoothstep(a[i] * 0.62 + b[j] * 0.38 + arris, half ? 0.55 : 0.57, half ? 0.62 : 0.63);
+      const chalk = THREE.MathUtils.smoothstep(a[j], 0.38, 0.72) * (half ? 0.5 : 0.2);
+      const grime = Math.max(0, 1 - u / 0.2) * 0.4 * (0.4 + a[i]);
+      const d = Math.min(y % (h / 2), h / 2 - y % (h / 2)), joint = d < 5 + b[j] * 3 ? 0.75 : 0;
+      const tone = 0.78 + b[j] * 0.42;
+      for (let c = 0; c < 3; c++) {
+        let v = paint[c] * (1 - chalk) + old[c] * chalk;
+        v = v * (1 - bare) + cement[c] * bare;
+        v = v * (1 - grime) + [96, 74, 54][c] * grime;
+        id.data[o + c] = v * tone * (1 - joint) + [70, 60, 50][c] * joint;
+      }
+      id.data[o + 3] = 255;
+    }
+    g.putImageData(id, 0, 0);
   });
 }
 
 export function paverTex(color = '#b98f72') {
-  return canvasTex(256, 256, (g, w, h) => {
-    const r = rng(21);
-    g.fillStyle = color; g.fillRect(0, 0, w, h);
-    for (let y = 0; y < h; y += 32) for (let x = -32; x < w; x += 64) {
-      const xx = x + ((y / 32) % 2) * 32;
-      const v = r() < 0.5 ? 0 : 255;
-      g.fillStyle = `rgba(${v},${v * 0.85},${v * 0.8},${r() * 0.09})`;
-      g.fillRect(xx, y, 64, 32);
-      g.strokeStyle = 'rgba(60,30,25,0.42)'; g.lineWidth = 1.5;
-      // zig-zag joints, as on interlocking pavers
-      g.beginPath(); g.moveTo(xx, y);
-      for (let k = 0; k <= 4; k++) g.lineTo(xx + k * 16, y + (k % 2 ? 4 : 0));
-      g.moveTo(xx, y); g.lineTo(xx + 3, y + 16); g.lineTo(xx, y + 32); g.stroke();
+  return tile(`paver|${color}`, () => canvasTex(512, 512, (g, w, h) => {
+    const r = rng(21), [R, G, B] = parseHex(color), a = field(512, 8, 6, 321), b = field(512, 128, 2, 322), id = g.createImageData(w, h);
+    const blocks = Array.from({ length: 256 }, () => 0.84 + r() * 0.26), zig = (v) => (Math.abs((v % 1 + 1) % 1 - 0.5) * 4 - 1) * 3.4;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      // zig-zag joints, as on interlocking pavers: 8 rows of 4 blocks
+      const yy = (y + zig(x / 32) + h) % h, row = Math.floor(yy / 64), xx = (x + (row % 2) * 64 + zig(yy / 32) * 0.6 + w) % w;
+      const fx = xx % 128, fy = yy % 64, i = y * w + x, o = i * 4, e = Math.min(fx, 128 - fx, fy, 64 - fy) + (b[i] - 0.5) * 1.6;
+      const j = 1 - THREE.MathUtils.smoothstep(e, 0.8, 3), t = blocks[row * 4 + Math.floor(xx / 128)] * (0.8 + a[i] * 0.28 + b[i] * 0.16);
+      id.data[o] = R * t * (1 - j) + 108 * j; id.data[o + 1] = G * t * (1 - j) + 92 * j; id.data[o + 2] = B * t * (1 - j) + 76 * j; id.data[o + 3] = 255;
     }
-    speckle(g, w, h, r, 3000, 0.08);
-  });
+    g.putImageData(id, 0, 0);
+  }));
 }
 
+// Render, stone, soil, sheet: cloudy staining, fine grain and pin-holes around one mean colour.
+// `amt` sets how strongly the surface is marked; `lines` adds vertical sheet seams.
 export function plainTex(color, seed = 3, amt = 0.07, lines = 0) {
-  return canvasTex(256, 256, (g, w, h) => {
-    const r = rng(seed);
-    g.fillStyle = color; g.fillRect(0, 0, w, h);
-    speckle(g, w, h, r, 7000, amt);
-    for (let i = 0; i < 14; i++) {
-      const v = r() < 0.5 ? 20 : 240;
-      g.fillStyle = `rgba(${v},${v},${v - 8},${r() * 0.05})`;
-      g.beginPath(); g.ellipse(r() * w, r() * h, 20 + r() * 60, 20 + r() * 60, 0, 0, 7); g.fill();
+  return tile(`plain|${color}|${seed}|${amt}|${lines}`, () => canvasTex(512, 512, (g, w, h) => {
+    const n = 512, cloud = field(n, 3, 5, 331), mid = field(n, 24, 4, 332, 0.7), fine = field(n, 128, 2, 333), [R, G, B] = parseHex(color);
+    const id = g.createImageData(w, h), r = rng(seed), ox = r() * n | 0, oy = r() * n | 0, k = amt / 0.1, warm = (R + G + B) / 3;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = ((y + oy) % n) * n + (x + ox) % n, i2 = ((x + oy) % n) * n + (y + ox) % n, o = (y * w + x) * 4;
+      const c = cloud[i] - 0.5, m = mid[i2] - 0.5, f = fine[i] - 0.5, grain = (r() - 0.5) * 0.16;
+      let t = 1 + k * (c * 0.26 + m * 0.34 + f * 0.26 + grain);
+      if (f < -0.36) t -= 0.1 * k;
+      const tint = k * c * 0.10 * warm;                 // stains lean warm, clean areas cool
+      id.data[o] = R * t - tint * 0.4; id.data[o + 1] = G * t; id.data[o + 2] = B * t + tint; id.data[o + 3] = 255;
     }
+    g.putImageData(id, 0, 0);
     if (lines) {
-      g.strokeStyle = 'rgba(0,0,0,0.22)'; g.lineWidth = 2;
-      for (let x = 0; x < w; x += w / lines) { g.beginPath(); g.moveTo(x + 1, 0); g.lineTo(x + 1, h); g.stroke(); }
+      g.strokeStyle = 'rgba(0,0,0,0.22)'; g.lineWidth = 3;
+      for (let x = 0; x < w; x += w / lines) { g.beginPath(); g.moveTo(x + 2, 0); g.lineTo(x + 2, h); g.stroke(); }
       g.strokeStyle = 'rgba(255,255,255,0.18)';
-      for (let x = 0; x < w; x += w / lines) { g.beginPath(); g.moveTo(x + 4, 0); g.lineTo(x + 4, h); g.stroke(); }
+      for (let x = 0; x < w; x += w / lines) { g.beginPath(); g.moveTo(x + 7, 0); g.lineTo(x + 7, h); g.stroke(); }
     }
-  });
+  }));
 }
 
+// Mown turf. Tagged so ground-detail.js can swap in the world-space lawn shader where it applies.
 export function grassTex() {
-  return canvasTex(512, 512, (g, w, h) => {
-    const r = rng(41);
-    g.fillStyle = '#5f8a3a'; g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 26000; i++) {
-      const v = r();
-      g.strokeStyle = `rgba(${50 + v * 80},${95 + v * 90},${30 + v * 40},0.5)`;
-      const x = r() * w, y = r() * h;
-      g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * 4, y - 2 - r() * 5); g.stroke();
+  const t = tile('grass', () => canvasTex(1024, 1024, (g, w, h) => {
+    const r = rng(41), a = field(512, 4, 5, 341), id = g.createImageData(w, h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const o = (y * w + x) * 4, v = a[(y >> 1) * 512 + (x >> 1)]; id.data[o] = 70 + v * 46; id.data[o + 1] = 88 + v * 34; id.data[o + 2] = 40 + v * 22; id.data[o + 3] = 255; }
+    g.putImageData(id, 0, 0);
+    for (let i = 0; i < 60000; i++) {
+      const v = r(), x = r() * w, y = r() * h, dry = a[(y >> 1) * 512 + (x >> 1)] + (r() - 0.5) * 0.5 > 0.66;
+      g.strokeStyle = dry ? `rgba(${134 + v * 50},${124 + v * 40},${72 + v * 34},0.55)` : `rgba(${62 + v * 62},${92 + v * 62},${34 + v * 34},0.55)`;
+      g.lineWidth = 1 + r(); g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * 11, y + (r() - 0.5) * 11); g.stroke();
     }
-    for (let i = 0; i < 30; i++) {
-      g.fillStyle = `rgba(${r() < 0.5 ? 30 : 190},${r() < 0.5 ? 60 : 190},${r() < 0.5 ? 20 : 90},${r() * 0.08})`;
-      g.beginPath(); g.ellipse(r() * w, r() * h, 30 + r() * 80, 30 + r() * 80, 0, 0, 7); g.fill();
-    }
-  });
+  }));
+  t.userData = { ground: 'grass' };
+  return t;
 }
 
 // sport court markings; canvas is the oriented bounding rectangle of the court
@@ -438,14 +475,14 @@ export function courtTex(sport, name) {
     } else if (sport.startsWith('chess')) {
       for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { g.fillStyle = (x + y) % 2 ? '#2e2e2e' : '#eae6da'; g.fillRect(x * W / 8, y * H / 8, W / 8, H / 8); }
     } else { // soccer
-      const dirt = /Old/.test(name);
-      g.fillStyle = dirt ? '#b9966a' : '#5c8a3c'; g.fillRect(0, 0, W, H);
+      const dirt = /Old/.test(name);                     // rolled red laterite, bleached where it is played on
+      g.fillStyle = dirt ? '#b67c50' : '#66803f'; g.fillRect(0, 0, W, H);
       for (let i = 0; i < 60; i++) {
-        g.fillStyle = dirt ? `rgba(${150 + r() * 60},${120 + r() * 50},${70 + r() * 40},0.18)` : `rgba(${120 + r() * 60},${130 + r() * 40},${60 + r() * 30},0.2)`;
+        g.fillStyle = dirt ? `rgba(${158 + r() * 50},${104 + r() * 46},${62 + r() * 40},0.18)` : `rgba(${120 + r() * 60},${130 + r() * 40},${60 + r() * 30},0.2)`;
         g.beginPath(); g.ellipse(r() * W, r() * H, 20 + r() * 90, 20 + r() * 90, 0, 0, 7); g.fill();
       }
       speckle(g, W, H, r, 14000, 0.07);
-      line('rgba(245,245,238,0.85)', 4);
+      line(dirt ? 'rgba(236,226,206,0.5)' : 'rgba(240,240,230,0.72)', dirt ? 3 : 4);
       g.strokeRect(m, m, W - 2 * m, H - 2 * m);
       g.beginPath(); g.moveTo(m, H / 2); g.lineTo(W - m, H / 2); g.stroke();
       g.beginPath(); g.arc(W / 2, H / 2, 62, 0, 7); g.stroke();

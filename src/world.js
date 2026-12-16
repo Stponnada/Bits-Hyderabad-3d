@@ -1,6 +1,6 @@
 import { marineReserved } from './marine-drive-layout.js';
-import { groundMaterial } from './ground-detail.js';
-import { surfaceMaterial } from './surfaces.js';
+import { groundMaterial, setGroundImage, blockGroundCover } from './ground-detail.js';
+import { surfaceMaterial, roadMaterial, rockMaterial, verge } from './surfaces.js';
 import * as THREE from 'three';
 import { Geo, polyArea, centroid, pip, bbox, distToPoly, addFlatPoly, addRibbon } from './geo.js';
 import { rng, noiseTex, roadTex, kerbTex, paverTex, plainTex, grassTex, courtTex, signTex, canvasTex } from './textures.js';
@@ -53,6 +53,9 @@ export function buildGround(data, scene, height, hole, rect, hole2, rect2) {
   const detail = noiseTex(512, 4);
   const mat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, color: '#ffffff' });
   const e = data.extent;
+  setGroundImage(ground, e);
+  const quad = (q) => { if (!q || !(q.len > 0)) return null; const [ex, ez] = q.e, at = (u, v) => [q.o[0] + ex * u - ez * v, q.o[1] + ez * u + ex * v]; return [at(0, 0), at(q.len, 0), at(q.len, q.wid), at(0, q.wid)]; };
+  blockGroundCover([hole, hole2, quad(rect), quad(rect2), ...groundRects.map(quad)]);
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uGround = { value: ground };
     sh.uniforms.uDetail = { value: detail };
@@ -115,15 +118,11 @@ export function buildGround(data, scene, height, hole, rect, hole2, rect2) {
       vec2 guv = (vWp.xz - uExt.xy) / (uExt.zw - uExt.xy);
       vec3 gc = texture2D(uGround, vec2(guv.x, 1.0 - guv.y)).rgb;
       float ed = smoothstep(0.0, 0.05, guv.x) * smoothstep(1.0, 0.95, guv.x) * smoothstep(0.0, 0.05, guv.y) * smoothstep(1.0, 0.95, guv.y);
-      vec3 d1 = texture2D(uDetail, vWp.xz / 6.0).rgb;
       vec3 d2 = texture2D(uDetail, vWp.xz / 47.0).rgb;
       vec3 d3 = texture2D(uDetail, vWp.xz / 610.0).rgb;
-      vec3 d4 = texture2D(uDetail, vWp.xz / 2300.0 + 0.37).rgb;
+      vec3 d4 = texture2D(uDetail, vWp.zx / 2300.0 + 0.37).rgb;
       vec3 farc = mix(vec3(0.115, 0.165, 0.062), vec3(0.36, 0.25, 0.13), smoothstep(0.38, 0.62, d3.g * 0.6 + d4.r * 0.4));
-      vec3 c = mix(farc, gc, ed);
-      float dist = length(vWp.xz - cameraPosition.xz);
-      float nearF = 1.0 - smoothstep(60.0, 260.0, dist);
-      c *= mix(1.0, 0.62 + 0.8 * d1.r, nearF) * (0.82 + 0.36 * d2.g);
+      vec3 c = mix(farc, gc, ed) * (0.84 + 0.32 * d2.g);
       diffuseColor.rgb = c;`);
   };
   groundMaterial(mat, true);
@@ -151,13 +150,24 @@ function clipRuns(pts, cut) {
   return runs.filter((r) => r.length > 1);
 }
 
+// The ring round the Rock Garden and the gate forecourt are broom-finished concrete; every other
+// carriageway is worn asphalt. [x, z, radius]
+const CONCRETE = [[-8, -105, 100], [-58, -414, 24]];
+
 export function buildRoads(data, scene, height) {
   const layers = {
     kerb: { geo: new Geo(), y: 0.035, mat: surfaceMaterial('pavers', '#a66b55') },
     foot: { geo: new Geo(), y: 0.05, mat: surfaceMaterial('pavers', '#ad9275') },
-    path: { geo: new Geo(), y: 0.03, mat: new THREE.MeshStandardMaterial({ map: plainTex('#a98a63', 51, 0.1), roughness: 1 }) },
-    main: { geo: new Geo(), y: 0.085, mat: surfaceMaterial('asphalt', '#4d4b47') },
-    service: { geo: new Geo(), y: 0.07, mat: surfaceMaterial('asphalt', '#4d4b47') },
+    path: { geo: new Geo(), y: 0.03, mat: groundMaterial(new THREE.MeshStandardMaterial({ color: '#b3713f', roughness: 1 }), true) },
+    main: { geo: new Geo(), y: 0.085, mat: roadMaterial({ concrete: CONCRETE }) },
+    service: { geo: new Geo(), y: 0.07, mat: roadMaterial({ concrete: CONCRETE }) },
+  };
+  verge(layers.kerb.mat); verge(layers.foot.mat);
+  // Every carriageway and pavement vertex also knows where it sits across and along its road,
+  // which is what puts wheel tracks, joints, drifted dust and creeping soil in the right place.
+  const across = new Map(), record = (geo, half, scale) => {
+    const list = across.get(geo) || across.set(geo, []).get(geo), n = geo.p.length / 3, from = list.length / 3;
+    for (let i = from; i < n; i++) list.push(half ? ((i - from) % 2 ? -half : half) : 0, half || 99, half ? geo.uv[i * 2 + 1] * scale : 0);
   };
   const yf = (off) => (x, z) => { const h = height(x, z); return h + off + (h > 0.01 ? 0.35 : 0); };
   const inside = (p) => pip(p[0], p[1], data.boundary);
@@ -174,14 +184,15 @@ export function buildRoads(data, scene, height) {
   for (const { r, pts, closed, full } of pieces) {
     const opt = { closed, vScale: 1 / 8 };
     if (pts.length < 2 || r.garden) continue;
-    if (r.kind === 'foot') addRibbon(layers.foot.geo, pts, r.w, yf(layers.foot.y), { ...opt, vScale: 1 / 1.6, uRep: r.w / 1.6 });
+    if (r.kind === 'foot') { addRibbon(layers.foot.geo, pts, r.w, yf(layers.foot.y), { ...opt, vScale: 1 / 1.6, uRep: r.w / 1.6 }); record(layers.foot.geo, r.w / 2, 1.6); }
     else if (r.kind === 'path' || r.kind === 'track') addRibbon(layers.path.geo, pts, r.w, yf(layers.path.y), { ...opt, vScale: 1 / 6 });
     else {
       const w = r.kind === 'service' ? 5.6 : r.w;
       const mid = pts[pts.length >> 1];
       if (!inside(mid) && r.kind !== 'main' && Math.hypot(mid[0] - GATE.x, mid[1] - GATE.z) > 90 && distToPoly(mid[0], mid[1], data.boundary) > 40) { addRibbon(layers.path.geo, pts, 4, yf(layers.path.y), { ...opt, vScale: 1 / 6 }); continue; }
-      if (inside(mid)) { addRibbon(layers.kerb.geo, pts, w + 4.4, yf(layers.kerb.y), { ...opt, vScale: 1 / 1.6, uRep: (w + 4.4) / 1.6 }); carriage.push({ pts: full, hw: w / 2 }); }
-      addRibbon((r.kind === 'service' ? layers.service : layers.main).geo, pts, w, yf(r.kind === 'service' ? layers.service.y : layers.main.y), opt);
+      if (inside(mid)) { addRibbon(layers.kerb.geo, pts, w + 4.4, yf(layers.kerb.y), { ...opt, vScale: 1 / 1.6, uRep: (w + 4.4) / 1.6 }); record(layers.kerb.geo, (w + 4.4) / 2, 1.6); carriage.push({ pts: full, hw: w / 2 }); }
+      const L = r.kind === 'service' ? layers.service : layers.main;
+      addRibbon(L.geo, pts, w, yf(L.y), opt); record(L.geo, w / 2, 8);
     }
   }
   {
@@ -189,13 +200,16 @@ export function buildRoads(data, scene, height) {
     addFlatPoly(layers.main.geo, APRON.map(([u, v]) => gateWorld(u, v)), [], y, 1 / 8);
     // round off the outside junction, where the two road ribbons meet with square ends
     addFlatPoly(layers.main.geo, Array.from({ length: 12 }, (_, i) => gateWorld(-3.8 + 3.4 * Math.cos(-i * Math.PI / 6), -13.2 + 3.4 * Math.sin(-i * Math.PI / 6))), [], y, 1 / 8);
+    record(layers.main.geo, 0, 8);
   }
   const group = new THREE.Group();
   let order = 1;
   for (const k of ['path', 'kerb', 'foot', 'service', 'main']) {
     const L = layers[k];
     L.mat.polygonOffset = true; L.mat.polygonOffsetFactor = -order; L.mat.polygonOffsetUnits = -order * 2;
-    const m = new THREE.Mesh(L.geo.build(), L.mat);
+    const built = L.geo.build();
+    if (across.has(L.geo)) built.setAttribute('aRoad', new THREE.Float32BufferAttribute(across.get(L.geo), 3));
+    const m = new THREE.Mesh(built, L.mat);
     m.receiveShadow = true; m.renderOrder = order++;
     group.add(m);
   }
@@ -274,13 +288,13 @@ export function buildAreas(data, scene, env, height = () => 0) {
   const F = (key, mat) => { if (!flat[key]) flat[key] = { geo: new Geo(), mat }; return flat[key].geo; };
   const std = (tex, o = {}) => new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, ...o });
   const mats = {
-    lawn: groundMaterial(std(grassTex())),
-    asphalt: surfaceMaterial('asphalt', '#64625c', { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+    lawn: groundMaterial(std(null)),
+    asphalt: roadMaterial({ lane: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
     concrete: surfaceMaterial('concrete', '#bdb9ae', { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
     paver: surfaceMaterial('pavers', '#b6a18a', { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
-    clay: std(plainTex('#b3a089', 63, 0.1)),        // the athletics track is pale cinder / murram, not red
-    dirt: std(plainTex('#b79468', 64, 0.1)),
-    cricket: std(plainTex('#6f8f45', 65, 0.1)),
+    clay: std(plainTex('#b3a089', 63, 0.16)),        // the athletics track is pale cinder / murram, not red
+    dirt: groundMaterial(std(null, { color: '#b3713f' }), true),
+    cricket: groundMaterial(std(null), false, { dry: 0.62 }),
   };
   const water = new THREE.MeshStandardMaterial({ color: '#3d6a6b', roughness: 0.08, metalness: 0.5, transparent: true, opacity: 0.92, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   const poolWater = new THREE.MeshStandardMaterial({ color: '#2fa6c9', roughness: 0.05, metalness: 0.3, emissive: '#0a3a4a', emissiveIntensity: 0.4, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
@@ -295,7 +309,7 @@ export function buildAreas(data, scene, env, height = () => 0) {
     if (a.name) places.push({ name: a.name, at: [c[0], 10, c[1]] });
     if (a.custom) continue;           // modelled by its own builder (e.g. pool.js)
     switch (a.kind) {
-      case 'grass': addFlatPoly(F('lawn', mats.lawn), pts, [], 0.02, 1 / 6); break;
+      case 'grass': break;              // tended lawns are grown by the terrain shader, with soft edges (ground-detail.js)
       case 'parking': {
         // site survey: the lot under the red bike shed (~(-150, 42)) is not paved — leave the ground imagery visible
         if (Math.hypot(c[0] + 150.0, c[1] - 41.7) < 20) break;
@@ -374,7 +388,7 @@ export function buildAreas(data, scene, env, height = () => 0) {
         const sport = a.sport || 'soccer';
         if (sport.startsWith('cricket')) {
           addFlatPoly(F('cricket', mats.cricket), pts, [], 0.03, 1 / 9);
-          const strip = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 22), std(plainTex('#c9b98c', 66, 0.06)));
+          const strip = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 22), std(plainTex('#b08a68', 66, 0.2)));
           strip.rotation.x = -Math.PI / 2; strip.rotation.z = 0.4; strip.position.set(c[0], 0.06, c[1]); group.add(strip);
           break;
         }
