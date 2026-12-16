@@ -110,7 +110,7 @@ vec3 fieldAt(vec2 p) {
 vec4 ecology(vec3 picture, vec3 f, vec3 broad, vec3 mid) {
   float green = smoothstep(-0.01, 0.05, picture.g - picture.r * 0.96);
   float bright = smoothstep(0.13, 0.22, picture.g);
-  float tended = smoothstep(0.46, 0.80, f.b + (mid.g - 0.5) * 0.62);
+  float tended = smoothstep(0.42, 0.98, f.b + (mid.g - 0.5) * 0.72);
   float campus = smoothstep(0.1, 0.35, f.b);
   float canopy = green * (1.0 - bright) * (1.0 - tended);
   float cover = mix(0.16, mix(0.44, 0.60, bright), green);
@@ -161,7 +161,7 @@ export function groundMaterial(material, painted = false, { dry = 0, bare = 0, p
       }
       // grass grows through in tufts: cover is compared with noise at hand, foot and stride scale
       float lie = fine.r * 0.42 + fine.g * 0.30 + mid.b * 0.16 + (1.0 - tu.b) * 0.18 + so.b * 0.08;
-      float w = smoothstep(-0.13, 0.15, eco.x - lie * 0.98);
+      float w = smoothstep(-0.16, 0.20, eco.x - lie * 0.98);
       float fresh = clamp(eco.y + (fine.g - 0.5) * 0.34 - tu.a * 0.42 + 0.12, 0.0, 1.0);
       vec3 turf = grassColor(fresh, tu.b);
       turf *= 0.80 + 0.40 * mid.g;
@@ -172,7 +172,7 @@ export function groundMaterial(material, painted = false, { dry = 0, bare = 0, p
       earth *= (0.22 + 1.66 * so.b) * (0.74 + 0.52 * mid.b);
       float stone = smoothstep(0.75, 0.95, so.a), leaf = smoothstep(0.30, 0.5, so.a) * (1.0 - stone);
       float litter = clamp(f.r * 0.9 + eco.w * 0.75 + (mid.g - 0.5) * 0.9, 0.0, 1.0);
-      earth = mix(earth, vec3(0.31, 0.275, 0.235) * (0.35 + 1.3 * so.b), stone * 0.75);
+      earth = mix(earth, vec3(0.285, 0.235, 0.180) * (0.25 + 1.25 * so.b), stone * 0.75);
       earth = mix(earth, mix(vec3(0.27, 0.165, 0.075), vec3(0.40, 0.30, 0.165), fine.b) * (0.25 + 1.4 * so.b), leaf * litter * 0.9);
       earth *= 1.0 - 0.16 * eco.w;
       // dead leaves also lie on the turf beneath trees

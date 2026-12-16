@@ -354,8 +354,8 @@ export function kerbTex() {
       const i = (y >> 1) * 512 + x * 4 % 512, j = (y % 512) * 512 + (x * 2 + 130) % 512, o = (y * w + x) * 4;
       const half = y < h / 2, paint = half ? yellow : black, u = x / w;
       const arris = Math.exp(-(((u - 0.3) / 0.05) ** 2)) * 0.16;                       // the traffic-side top edge wears first
-      const bare = THREE.MathUtils.smoothstep(a[i] * 0.86 + b[j] * 0.14 + arris, half ? 0.54 : 0.555, half ? 0.66 : 0.70) * (half ? 0.9 : 0.75);
-      const chalk = THREE.MathUtils.smoothstep(a[j], 0.38, 0.72) * (half ? 0.5 : 0.2);
+      const bare = THREE.MathUtils.smoothstep(a[i] * 0.86 + b[j] * 0.14 + arris, half ? 0.50 : 0.53, half ? 0.64 : 0.68) * (half ? 0.92 : 0.82);
+      const chalk = THREE.MathUtils.smoothstep(a[j], 0.38, 0.72) * (half ? 0.72 : 0.26);
       const grime = Math.max(0, 1 - u / 0.2) * 0.4 * (0.4 + a[i]);
       const d = Math.min(y % (h / 2), h / 2 - y % (h / 2)), joint = d < 5 + b[j] * 3 ? 0.75 : 0;
       const tone = 0.86 + b[j] * 0.26;
