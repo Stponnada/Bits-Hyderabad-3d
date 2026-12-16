@@ -292,7 +292,7 @@ export function buildAreas(data, scene, env, height = () => 0) {
     asphalt: roadMaterial({ lane: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
     concrete: surfaceMaterial('concrete', '#bdb9ae', { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
     paver: surfaceMaterial('pavers', '#b6a18a', { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
-    clay: std(plainTex('#b3a089', 63, 0.16)),        // the athletics track is pale cinder / murram, not red
+    clay: groundMaterial(std(null), false, { dry: 0.6, bare: 0.75, pale: 0.8 }),        // the athletics track is pale cinder / murram, not red
     dirt: groundMaterial(std(null, { color: '#b3713f' }), true),
     cricket: groundMaterial(std(null), false, { dry: 0.62 }),
   };

@@ -111,11 +111,12 @@ export const soilPack = () => once('soil', () => {
     for (let i = 0; i < 210; i++) stone(3.4 + r() * 5.5);
     for (let i = 0; i < 14; i++) stone(9 + r() * 7);
     for (let i = 0; i < 330; i++) {           // dry leaves
-      const L = 6 + r() * 12, tone = 84 + r() * 120, rot = r() * 6.283;
+      const L = 5 + r() * r() * 19, tone = 52 + r() * 118, rot = r() * 6.283;
       wrap(r() * n, r() * n, 26, (x, y) => {
         g.save(); g.translate(x, y); g.rotate(rot);
-        g.fillStyle = 'rgba(30,60,30,0.5)'; g.beginPath(); g.ellipse(1.5, 2, L, L * 0.42, 0, 0, 7); g.fill();
-        g.fillStyle = `rgb(${tone | 0},140,170)`; g.beginPath(); g.ellipse(0, 0, L, L * 0.4, 0, 0, 7); g.fill();
+        g.fillStyle = 'rgba(30,60,30,0.5)'; g.beginPath(); g.ellipse(1.5, 2, L * 0.95, L * 0.36, 0, 0, 7); g.fill();
+        const fat = 0.35 + (tone % 7) * 0.07, curl = (tone % 5 - 2) * 0.12 * L, leaf = (s) => { g.beginPath(); g.moveTo(-L * s, 0); g.quadraticCurveTo(-L * 0.1, -L * fat * 1.3 * s + curl, L * s, curl * 0.5); g.quadraticCurveTo(L * 0.1, L * fat * 1.2 * s + curl, -L * s, 0); g.fill(); };
+        g.fillStyle = `rgb(${tone * 0.8 | 0},140,150)`; leaf(1); g.fillStyle = `rgb(${tone | 0},140,190)`; leaf(0.72);
         g.strokeStyle = `rgb(${tone * 0.7 | 0},140,200)`; g.lineWidth = 1.1; g.beginPath(); g.moveTo(-L, 0); g.lineTo(L, 0); g.stroke();
         g.restore();
       });
@@ -156,7 +157,7 @@ export const wearPack = () => once('wear', () => {
       a += (r() - 0.5) * 0.75; x += Math.cos(a) * 7; y += Math.sin(a) * 7; pts.push([x, y]);
       if (depth < 2 && r() < 0.06) crack(x, y, a + (r() < 0.5 ? -1 : 1) * (0.6 + r() * 0.7), len * (0.2 + r() * 0.35), w * 0.7, depth + 1);
     }
-    stroke(pts, w + 1.6, 'rgba(70,0,0,1)'); stroke(pts, w, 'rgba(190,0,0,1)');
+    stroke(pts, w + 0.9, 'rgba(60,0,0,1)'); stroke(pts, w * 0.8, 'rgba(180,0,0,1)');
   };
   for (let i = 0; i < 9; i++) crack(r() * n, r() * n, (r() < 0.5 ? 0 : Math.PI / 2) + (r() - 0.5) * 0.5, 260 + r() * 520, 1 + r() * 1.1);
   for (let k = 0; k < 3; k++) {               // alligator cracking
@@ -337,17 +338,17 @@ export function roadMaterial({ concrete = [], lane = true, shade = 1, ...options
       float k = 0.0;
       for (int i = 0; i < 4; i++) if (uDiscs[i].z > 0.0) k = max(k, 1.0 - smoothstep(-0.06, 0.06, distance(gp, uDiscs[i].xy) - uDiscs[i].z + (n1.r - 0.5) * 0.5));
       // asphalt: bleached binder, exposed stone, darker young repairs, sealed and open cracks
-      float worn = clamp(0.5 + (n2.g - 0.5) * 2.2 + (n1.g - 0.5) * 0.9, 0.0, 1.0);
-      vec3 tar = mix(vec3(0.118, 0.115, 0.113), vec3(0.232, 0.222, 0.208), worn) * uShade;
+      float worn = clamp(0.55 + (n2.g - 0.5) * 1.7 + (n1.g - 0.5) * 0.45, 0.0, 1.0);
+      vec3 tar = mix(vec3(0.150, 0.142, 0.132), vec3(0.235, 0.221, 0.201), worn) * uShade;
       tar *= mix(vec3(1.0), mix(vec3(1.05, 0.99, 0.93), vec3(0.96, 1.0, 1.05), ag.a), 0.8 * nearK);
       tar *= 0.42 + 1.16 * ag.b;
       float wheel = isLane ? exp(-pow((abs(abs(rp.x) - vRoadMid) - 0.78) / 0.24, 2.0)) : 0.0;
       tar *= 1.0 + wheel * 0.09 * (n1.b * 1.6 - 0.2);
-      float patched = step(0.2, we.g) * step(0.47, n2.r + we.g * 0.1);
-      tar = mix(tar, tar * mix(0.58, 1.28, step(0.75, we.g)), patched * 0.75);
+      float patched = step(0.2, we.g) * smoothstep(0.50, 0.52, texture2D(uSurfNoise, gp / 410.0).g);
+      tar = mix(tar, tar * mix(0.74, 1.10, step(0.75, we.g)), patched * 0.8);
       float crackAmt = smoothstep(0.42, 0.62, n2.r * 0.55 + n1.b * 0.45);
-      float crack = we.r * crackAmt * (1.0 - 0.7 * smoothstep(30.0, 110.0, rd));
-      tar = mix(tar, vec3(0.045, 0.042, 0.038), min(1.0, crack * 0.95));
+      float crack = smoothstep(0.12, 0.75, we.r) * crackAmt * (1.0 - 0.8 * smoothstep(14.0, 70.0, rd));
+      tar = mix(tar, vec3(0.062, 0.055, 0.047), crack * 0.78);
       // concrete: pale, broomed across the lane, 4.5 m bays with dirty joints
       float broom = texture2D(uSurfNoise, vec2(rp.x * 0.13 + n1.r * 0.05, rp.y * 5.2)).g - 0.5;
       float bay = floor(rp.y / 4.5), across = isLane ? step(0.0, rp.x) : floor(rp.x / 4.5);
@@ -355,9 +356,9 @@ export function roadMaterial({ concrete = [], lane = true, shade = 1, ...options
       float seam = 1.0 - smoothstep(0.006, 0.022 + rd * 0.0012, min(jx, jy));
       float grime = 1.0 - smoothstep(0.0, 0.16, min(jx, jy) + (n0.g - 0.5) * 0.12);
       vec3 con = mix(vec3(0.335, 0.305, 0.27), vec3(0.44, 0.41, 0.375), n1.g) * (0.86 + 0.24 * surfHash(vec2(bay, across) + 3.0)) * (0.84 + 0.32 * n2.g);
-      con *= 1.0 + broom * 0.75 * (1.0 - smoothstep(6.0, 30.0, rd));
-      con *= 0.90 + 0.2 * ag.b; con *= 1.0 - 0.18 * grime; con = mix(con, vec3(0.10, 0.085, 0.07), seam * 0.75);
-      con = mix(con, vec3(0.085, 0.078, 0.07), we.r * crackAmt * 0.7);
+      con *= 1.0 + broom * 0.5 * (1.0 - smoothstep(6.0, 30.0, rd));
+      con *= 0.90 + 0.2 * ag.b; con *= 1.0 - 0.18 * grime; con = mix(con, vec3(0.13, 0.11, 0.09), seam * mix(0.72, 0.28, smoothstep(12.0, 60.0, rd)));
+      con = mix(con, vec3(0.11, 0.098, 0.085), crack * 0.55);
       vec3 road = mix(tar, con, k);
       road *= 1.0 - we.b * mix(0.36, 0.24, k);
       // almost worn-away paint on the wider public road only: the campus lanes are unmarked

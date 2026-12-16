@@ -349,16 +349,16 @@ export function kerbTex() {
   // chalked by sun and scraped back to concrete; a mortar joint and road grime at each end
   return canvasTex(128, 1024, (g, w, h) => {
     const a = field(512, 8, 6, 311, 0.62), b = field(512, 64, 3, 312), id = g.createImageData(w, h);
-    const yellow = [196, 152, 52], black = [44, 43, 42], cement = [168, 160, 146], old = [205, 196, 172];
+    const yellow = [198, 158, 70], black = [58, 55, 52], cement = [150, 141, 126], old = [196, 184, 156];
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const i = (y >> 1) * 512 + x * 4 % 512, j = (y % 512) * 512 + (x * 2 + 130) % 512, o = (y * w + x) * 4;
       const half = y < h / 2, paint = half ? yellow : black, u = x / w;
       const arris = Math.exp(-(((u - 0.3) / 0.05) ** 2)) * 0.16;                       // the traffic-side top edge wears first
-      const bare = THREE.MathUtils.smoothstep(a[i] * 0.62 + b[j] * 0.38 + arris, half ? 0.55 : 0.57, half ? 0.62 : 0.63);
+      const bare = THREE.MathUtils.smoothstep(a[i] * 0.86 + b[j] * 0.14 + arris, half ? 0.54 : 0.555, half ? 0.66 : 0.70) * (half ? 0.9 : 0.75);
       const chalk = THREE.MathUtils.smoothstep(a[j], 0.38, 0.72) * (half ? 0.5 : 0.2);
       const grime = Math.max(0, 1 - u / 0.2) * 0.4 * (0.4 + a[i]);
       const d = Math.min(y % (h / 2), h / 2 - y % (h / 2)), joint = d < 5 + b[j] * 3 ? 0.75 : 0;
-      const tone = 0.78 + b[j] * 0.42;
+      const tone = 0.86 + b[j] * 0.26;
       for (let c = 0; c < 3; c++) {
         let v = paint[c] * (1 - chalk) + old[c] * chalk;
         v = v * (1 - bare) + cement[c] * bare;

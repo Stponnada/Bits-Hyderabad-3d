@@ -56,7 +56,9 @@ export function prepareGroundDetail(data, roundabout, gate) {
   g.globalCompositeOperation = 'source-over';
   const c = cover.g; c.fillStyle = c.strokeStyle = '#fff';
   for (const road of data.roads) { c.lineWidth = roadWidth(road, data) + 0.5; path(c, road.pts, road.closed); c.stroke(); }
-  for (const bl of data.buildings) { path(c, bl.outer); c.fill(); }
+  for (const bl of data.buildings) {          // courtyards stay open
+    c.beginPath(); for (const ring of [bl.outer, ...(bl.holes || [])]) { ring.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.closePath(); } c.fill('evenodd');
+  }
   for (const a of data.areas) if (!['grass', 'park'].includes(a.kind)) { path(c, a.pts); c.fill(); }
   c.lineWidth = 11; c.beginPath(); c.arc(roundabout.x, roundabout.z, 30, 0, 7); c.stroke();
   c.save(); c.translate(gate.x, gate.z); c.rotate(gate.ang); c.fillRect(-36, -8, 55, 16); c.restore();
@@ -108,7 +110,7 @@ vec3 fieldAt(vec2 p) {
 vec4 ecology(vec3 picture, vec3 f, vec3 broad, vec3 mid) {
   float green = smoothstep(-0.01, 0.05, picture.g - picture.r * 0.96);
   float bright = smoothstep(0.13, 0.22, picture.g);
-  float tended = smoothstep(0.46, 0.80, f.b + (mid.g - 0.5) * 0.30);
+  float tended = smoothstep(0.46, 0.80, f.b + (mid.g - 0.5) * 0.62);
   float campus = smoothstep(0.1, 0.35, f.b);
   float canopy = green * (1.0 - bright) * (1.0 - tended);
   float cover = mix(0.16, mix(0.44, 0.60, bright), green);
@@ -134,11 +136,11 @@ const uniforms = () => ({
 // painted = true: the terrain, whose diffuse colour is the painted campus picture.
 // painted = false: a lawn mesh; its colour attribute and material colour still tint the turf.
 // options.dry (0..1) thins a worn sports field towards straw and bare laterite.
-export function groundMaterial(material, painted = false, { dry = 0 } = {}) {
+export function groundMaterial(material, painted = false, { dry = 0, bare = 0, pale = 0 } = {}) {
   if (!field) return material;
   return hookSurface(material, {
-    key: `ground-${painted ? 'terrain' : 'lawn'}-v2`, uniforms: { ...uniforms(), uDry: { value: dry } },
-    decl: `${ECOLOGY} uniform sampler2D uTurf; uniform sampler2D uSoil; uniform float uDry; vec2 groundSlope; float groundRough;`,
+    key: `ground-${painted ? 'terrain' : 'lawn'}-v2`, uniforms: { ...uniforms(), uDry: { value: dry }, uBare: { value: new THREE.Vector2(bare, pale) } },
+    decl: `${ECOLOGY} uniform sampler2D uTurf; uniform sampler2D uSoil; uniform float uDry; uniform vec2 uBare; vec2 groundSlope; float groundRough;`,
     color: `
     { vec2 gp = vSurfP.xz, gx = dFdx(gp), gy = dFdy(gp); float gd = length(vViewPosition);
       vec3 broad = texture2D(uSurfNoise, gp / 67.0 + 0.21).rgb, mid = texture2D(uSurfNoise, gp / 9.7).rgb, fine = texture2D(uSurfNoise, gp / 1.35).rgb;
@@ -149,7 +151,7 @@ export function groundMaterial(material, painted = false, { dry = 0 } = {}) {
         tint *= vColor.rgb;
       #endif`}
       vec4 eco = ecology(picture, f, broad, mid);
-      eco.x -= uDry * (0.36 + 0.5 * (broad.b - 0.35)); eco.y -= uDry * 0.42;
+      eco.x -= uDry * (0.36 + 0.5 * (broad.b - 0.35)) + uBare.x; eco.y -= uDry * 0.42;
       float detail = 1.0 - smoothstep(38.0, 95.0, gd);
       vec4 tu = vec4(0.5, 0.5, 0.50, 0.28), so = vec4(0.5, 0.5, 0.47, 0.12);
       if (detail > 0.0) {
@@ -164,9 +166,10 @@ export function groundMaterial(material, painted = false, { dry = 0 } = {}) {
       vec3 turf = grassColor(fresh, tu.b);
       turf *= 0.80 + 0.40 * mid.g;
       // laterite: red where it is freshly scuffed, paler and browner where dust and litter settle
-      vec3 earth = mix(vec3(0.300, 0.142, 0.066), vec3(0.385, 0.232, 0.128), smoothstep(0.25, 0.75, broad.b * 0.5 + mid.r * 0.5));
-      earth = mix(earth, vec3(0.205, 0.138, 0.084), clamp(eco.w * 0.62 + f.r * 0.45, 0.0, 0.8));
-      earth *= 0.34 + 1.42 * so.b;
+      vec3 earth = mix(vec3(0.360, 0.158, 0.066), vec3(0.440, 0.262, 0.140), smoothstep(0.25, 0.75, broad.b * 0.5 + mid.r * 0.5));
+      earth = mix(earth, vec3(0.285, 0.178, 0.100), clamp(eco.w * 0.55 + f.r * 0.35, 0.0, 0.7));
+      earth = mix(earth, vec3(0.400, 0.318, 0.222), uBare.y);
+      earth *= (0.22 + 1.66 * so.b) * (0.74 + 0.52 * mid.b);
       float stone = smoothstep(0.75, 0.95, so.a), leaf = smoothstep(0.30, 0.5, so.a) * (1.0 - stone);
       float litter = clamp(f.r * 0.9 + eco.w * 0.75 + (mid.g - 0.5) * 0.9, 0.0, 1.0);
       earth = mix(earth, vec3(0.31, 0.275, 0.235) * (0.35 + 1.3 * so.b), stone * 0.75);
@@ -179,7 +182,7 @@ export function groundMaterial(material, painted = false, { dry = 0 } = {}) {
       // Far away, and beyond the wall, the painted picture (which shows tree crowns) takes over again.
       float far = smoothstep(90.0, 520.0, gd) * mix(0.92, 0.42, smoothstep(0.1, 0.35, f.b));
       near = mix(near, picture * (0.78 + 0.44 * broad.g), far);`
-      : 'near *= mix(vec3(1.0), min(tint, vec3(1.5)), 0.65);'}
+      : 'near *= clamp(tint, vec3(0.78), vec3(1.14));'}
       diffuseColor.rgb = near * (0.90 + 0.20 * broad.g);
       groundSlope = ((so.xy * 2.0 - 1.0) * (1.0 - w) * 1.0 + (tu.xy * 2.0 - 1.0) * w * 0.62) * detail;
       groundRough = mix(0.97, 0.90, w);
