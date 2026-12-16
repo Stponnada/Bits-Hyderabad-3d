@@ -129,8 +129,8 @@ export const leafLight = (leaf) => `
   #include <lights_lambert_pars_fragment>
   void RE_Direct_Flora(const in IncidentLight light, const in vec3 p, const in vec3 n, const in vec3 view, const in vec3 cn, const in LambertMaterial mat, inout ReflectedLight reflected) {
     float nl = dot(n, light.direction), leaf = ${leaf};
-    float front = saturate((nl + 0.22 * leaf) / (1.0 + 0.22 * leaf));
-    float back = leaf * (1.0 - front) * (0.10 + 0.55 * pow(saturate(dot(view, -light.direction)), 4.0));
+    float front = saturate((nl + 0.3 * leaf) / (1.0 + 0.3 * leaf));
+    float back = leaf * (1.0 - front) * (0.14 + 0.6 * pow(saturate(dot(view, -light.direction)), 4.0));
     reflected.directDiffuse += light.color * BRDF_Lambert(mat.diffuseColor) * (front + back * vec3(1.35, 1.25, 0.45));
   }
   #undef RE_Direct

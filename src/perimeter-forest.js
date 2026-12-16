@@ -45,7 +45,7 @@ export function buildPerimeterForest(parent, height, trees, shared) {
         float woodCover = texture2D(uWoodlandCover, woodUv).r;
         if (woodCover < 0.015) discard;
         diffuseColor.a *= woodCover;
-        diffuseColor.rgb *= 1.5;
+        diffuseColor.rgb *= vec3(1.75, 1.5, 1.2);
       `);
   };
   material.customProgramCacheKey = () => 'perimeter-forest-floor-v1';
@@ -83,7 +83,7 @@ function populate(cell) {
     const px = x + random() * 0.59, pz = z + random() * 0.59;
     if (shared.inPilot(px, pz)) continue;
     const coverage = forestGroundCover(px, pz);
-    if (coverage < 0.08 || random() > coverage) continue;
+    if (coverage < 0.08 || random() > coverage * 0.55) continue;
     let occupied = false;
     for (let tx = Math.floor(px / 8) - 1; tx <= Math.floor(px / 8) + 1 && !occupied; tx++) {
       for (let tz = Math.floor(pz / 8) - 1; tz <= Math.floor(pz / 8) + 1 && !occupied; tz++) {

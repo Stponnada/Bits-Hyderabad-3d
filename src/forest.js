@@ -78,7 +78,7 @@ function windMaterial(material, height = 1) {
 
 function fernGeometry() {
   const p = [], n = [], c = [], index = [];
-  const dark = new THREE.Color('#33432d'), light = new THREE.Color('#5e7545');
+  const dark = new THREE.Color('#4a4a30'), light = new THREE.Color('#857f4f');
   for (let frond = 0; frond < 7; frond++) {
     const angle = frond / 7 * Math.PI * 2;
     const axis = new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle));
@@ -183,7 +183,7 @@ export async function buildForest(scene, height, allTrees, allOriginals, rendere
         if (speckle > coverage) discard;
         float pathX = ${FOREST.x.toFixed(1)} + texture2D(uForestTrail, vec2(forestUV.y * 0.5 + 0.5, 0.5)).r * 32.0 - 16.0;
         float footfall = 1.0 - smoothstep(0.48, 1.1, abs(vForestFloor.x - pathX));
-        diffuseColor.rgb *= 1.5;
+        diffuseColor.rgb *= vec3(1.75, 1.5, 1.2);
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.55, 1.25, 0.9), footfall * 0.65);
       `);
   };
@@ -194,7 +194,7 @@ export async function buildForest(scene, height, allTrees, allOriginals, rendere
 
   const grassSource = grass.scene.children.find((o) => o.isMesh);
   const grassMaterial = windMaterial(new THREE.MeshStandardMaterial({
-    map: grassSource.material.map, color: '#7d8d5d', roughness: 1,
+    map: grassSource.material.map, color: '#b5a372', roughness: 1,
     alphaTest: 0.45, alphaToCoverage: true, side: THREE.DoubleSide,
   }), 2);
   const fernMaterial = windMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }));
@@ -221,7 +221,7 @@ export async function buildForest(scene, height, allTrees, allOriginals, rendere
   // the trail. The same reusable tree generator also supplies their structure.
   const shrub = new Tree(); shrub.options.copy(bushPreset); shrub.options.seed = 291;
   const shrubGeometry = shrub.createGeometry({ sectionStride: 3, segmentFactor: 0.6, leafStride: 2, leafScale: 1.15 });
-  const shrubMaterial = animateMaterial(new THREE.MeshStandardMaterial({ map: ash, color: '#94a478',
+  const shrubMaterial = animateMaterial(new THREE.MeshStandardMaterial({ map: ash, color: '#b0a683',
     alphaTest: 0.42, alphaToCoverage: true, roughness: 1, side: THREE.DoubleSide }), true);
   const bushes = ferns.filter((_, i) => i % 4 === 0).map((r) => ({ ...r, scale: 0.024 + random() * 0.026 }));
   makeInstances(shrubGeometry.leaves, shrubMaterial, bushes);
@@ -254,9 +254,9 @@ export function updateForest(camera, now, scene, time) {
   pilotCover.visible = distance < 170 && camera.position.y < 38;
   const blend = (1 - THREE.MathUtils.smoothstep(forestAtmosphereDistance(camera.position.x, camera.position.z), 0.35, 1.12))
     * (1 - THREE.MathUtils.smoothstep(camera.position.y, 12, 28));
-  tempFog.set(time.night ? '#101a23' : time.label === 'Golden hour' ? '#b4ae93' : '#b5beac');
+  tempFog.set(time.night ? '#101a23' : time.label === 'Golden hour' ? '#cfae88' : '#c3c8bd');
   scene.fog.color.set(time.fog).lerp(tempFog, blend);
-  scene.fog.density = THREE.MathUtils.lerp(time.dens, time.night ? 0.007 : 0.0125, blend);
+  scene.fog.density = THREE.MathUtils.lerp(time.dens, time.night ? 0.004 : 0.0032, blend);
   scene.environmentIntensity = THREE.MathUtils.lerp(time.envI, time.envI * 1.4, blend);
   updatePerimeterForest(camera.position, now, scene.fog.density);
 }

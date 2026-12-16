@@ -50,7 +50,7 @@ function spray(g, r, o) {
   all.sort((p, q) => p.d - q.d);
   for (const q of all) {
     g.save(); g.translate(q.px, q.py); g.rotate(q.la);
-    const l = lum * (0.58 + q.d * 0.55 + (r() - 0.5) * 0.14);
+    const l = lum * (0.72 + q.d * 0.46 + (r() - 0.5) * 0.14);
     const old = r() < (o.old ?? 0.05);
     blade(g, q.L, q.L * wid * (0.8 + r() * 0.4), old ? 46 + r() * 12 : hue + (r() - 0.5) * hueVar * 2, old ? 38 : sat * (0.8 + r() * 0.35), old ? l * 1.15 : l, { tip });
     g.restore();
@@ -65,7 +65,7 @@ function feather(g, r, { fronds, hue, sat, lum, dry = 0.08 }) {
   list.sort((p, q) => p.d - q.d);
   for (const f of list) {
     g.save(); g.translate(f.x, f.y); g.rotate(f.a);
-    const brown = r() < dry, l = lum * (0.6 + f.d * 0.55);
+    const brown = r() < dry, l = lum * (0.72 + f.d * 0.46);
     const h = brown ? 44 : hue + (r() - 0.5) * 12, s = brown ? 34 : sat;
     g.strokeStyle = hsl(h, s * 0.8, l * 0.75); g.lineWidth = 1.6; g.beginPath(); g.moveTo(0, 0); g.lineTo(f.L, 0); g.stroke();
     const pairs = 9;
@@ -83,7 +83,7 @@ function feather(g, r, { fronds, hue, sat, lum, dry = 0.08 }) {
 }
 
 // papery bracts or petals in clusters over a little foliage
-function blossoms(g, r, { hue, hueVar, sat, lum, n, size, leafHue = 84, leafLum = 27, leafSat = 26, under = 1 }) {
+function blossoms(g, r, { hue, hueVar, sat, lum, n, size, leafHue = 86, leafLum = 35, leafSat = 26, under = 1 }) {
   if (under) spray(g, r, { shoots: 7, leaves: Math.round(13 * under), len: 48, wid: 0.3, hue: leafHue, sat: leafSat, lum: leafLum, reach: 410 });
   for (let i = 0; i < n; i++) {
     const a = -Math.PI / 2 + (r() - 0.5) * 2.4, d = 90 + Math.sqrt(r()) * 330, x = 256 + Math.cos(a) * d * 0.72, y = 490 + Math.sin(a) * d, l = lum * (0.7 + (i / n) * 0.45 + r() * 0.1);
@@ -117,13 +117,13 @@ function barkTile(g, r, { base, dark, light, ridges, rings, patches }) {
 }
 
 const PAINT = {
-  broad: (g, r) => spray(g, r, { shoots: 9, leaves: 22, len: 74, wid: 0.27, hue: 86, sat: 27, lum: 30, reach: 400, old: 0.04 }),
-  glossy: (g, r) => spray(g, r, { shoots: 9, leaves: 22, len: 66, wid: 0.33, hue: 80, sat: 36, lum: 37, reach: 405, old: 0.03 }),
-  feather: (g, r) => feather(g, r, { fronds: 44, hue: 74, sat: 25, lum: 35 }),
-  euca: (g, r) => spray(g, r, { shoots: 7, leaves: 22, len: 104, wid: 0.085, hue: 80, sat: 23, lum: 43, reach: 360, droop: 1, hang: true, spread: 1.15, hueVar: 8, old: 0.07 }),
-  ashoka: (g, r) => spray(g, r, { shoots: 8, leaves: 22, len: 112, wid: 0.13, hue: 93, sat: 28, lum: 28, reach: 380, hang: true, hueVar: 8 }),
-  small: (g, r) => spray(g, r, { shoots: 13, leaves: 24, len: 36, wid: 0.36, hue: 74, sat: 32, lum: 36, reach: 440, old: 0.05 }),
-  dry: (g, r) => spray(g, r, { shoots: 9, leaves: 12, len: 40, wid: 0.28, hue: 54, sat: 25, lum: 38, reach: 440, hueVar: 14, old: 0.35 }),
+  broad: (g, r) => spray(g, r, { shoots: 9, leaves: 22, len: 74, wid: 0.27, hue: 88, sat: 25, lum: 37, reach: 400, old: 0.04 }),
+  glossy: (g, r) => spray(g, r, { shoots: 9, leaves: 22, len: 66, wid: 0.33, hue: 82, sat: 33, lum: 44, reach: 405, old: 0.03 }),
+  feather: (g, r) => feather(g, r, { fronds: 44, hue: 78, sat: 25, lum: 43 }),
+  euca: (g, r) => spray(g, r, { shoots: 7, leaves: 22, len: 104, wid: 0.085, hue: 82, sat: 21, lum: 50, reach: 360, droop: 1, hang: true, spread: 1.15, hueVar: 8, old: 0.07 }),
+  ashoka: (g, r) => spray(g, r, { shoots: 8, leaves: 22, len: 112, wid: 0.13, hue: 94, sat: 27, lum: 34, reach: 380, hang: true, hueVar: 8 }),
+  small: (g, r) => spray(g, r, { shoots: 13, leaves: 24, len: 36, wid: 0.36, hue: 79, sat: 32, lum: 43, reach: 440, old: 0.05 }),
+  dry: (g, r) => spray(g, r, { shoots: 9, leaves: 12, len: 40, wid: 0.28, hue: 60, sat: 23, lum: 45, reach: 440, hueVar: 14, old: 0.35 }),
   twig: (g, r) => {
     const grow = (x, y, a, L, w, n) => {
       const pts = [[x, y]]; let b = a;
@@ -134,7 +134,7 @@ const PAINT = {
   },
   bougain: (g, r) => blossoms(g, r, { hue: 322, hueVar: 12, sat: 58, lum: 45, n: 150, size: 15, under: 0.7 }),
   yellow: (g, r) => blossoms(g, r, { hue: 47, hueVar: 8, sat: 74, lum: 50, n: 110, size: 13, leafHue: 76, leafLum: 33 }),
-  flame: (g, r) => blossoms(g, r, { hue: 13, hueVar: 10, sat: 72, lum: 47, n: 22, size: 19, leafHue: 86, leafLum: 29, under: 1.5 }),
+  flame: (g, r) => blossoms(g, r, { hue: 13, hueVar: 10, sat: 72, lum: 47, n: 22, size: 19, leafHue: 88, leafLum: 37, under: 1.5 }),
   frond: (g, r) => {
     // pinnate palm frond, base at the bottom: long drooping leaflets off a pale rachis
     for (let i = 0; i < 84; i++) {
@@ -147,8 +147,8 @@ const PAINT = {
     for (let i = 0; i < 46; i++) { const a = -Math.PI / 2 + ((i + 0.5) / 46 - 0.5) * 4.5; g.save(); g.translate(256, 300); g.rotate(a); blade(g, 232 * (0.86 + r() * 0.14) * (1 - Math.abs(a + Math.PI / 2) * 0.1), 15, 88 + r() * 10, 24, 34 * (0.75 + r() * 0.4), { tip: 0.7 }); g.restore(); }
     g.strokeStyle = hsl(70, 25, 44); g.lineWidth = 9; g.beginPath(); g.moveTo(256, 512); g.lineTo(256, 300); g.stroke();
   },
-  bark: (g, r) => barkTile(g, r, { base: '#8a7d6c', dark: '#463c31', light: '#b5a997', ridges: 420 }),
-  pale: (g, r) => barkTile(g, r, { base: '#b7aa97', dark: '#85705a', light: '#dcd3c4', ridges: 60, patches: 55 }),
+  bark: (g, r) => barkTile(g, r, { base: '#a39786', dark: '#6b5f51', light: '#c8bdad', ridges: 300 }),
+  pale: (g, r) => barkTile(g, r, { base: '#c9bfae', dark: '#9b8872', light: '#dcd3c4', ridges: 60, patches: 55 }),
   palmbark: (g, r) => barkTile(g, r, { base: '#a39b8d', dark: '#6d6457', light: '#c9c2b5', ridges: 90, rings: 34 }),
 };
 const SOLID = new Set(['bark', 'pale', 'palmbark']);

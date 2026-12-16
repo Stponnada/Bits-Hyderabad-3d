@@ -93,8 +93,8 @@ function crowned(o, level) {
       const p = V(c.x + out.x * l.r * depth, c.y + out.y * l.r * l.sq * depth, c.z + out.z * l.r * depth);
       const crown = V(p.x / rx, (p.y - cy) / ry * 0.9, p.z / rx), rim = Math.min(1, crown.length());
       const n = tmpN.copy(out).multiplyScalar(0.75).add(crown.normalize()).addScaledVector(UP, 0.42).normalize().clone();
-      let shade = 0.5 + 0.5 * rim * rim;                                    // hollow of the crown is dark
-      for (const q of lobes) if (q !== l && Math.hypot(p.x - q.x, (p.y - q.y) / q.sq, p.z - q.z) < q.r * 0.85) shade *= 0.8;
+      let shade = 0.6 + 0.4 * rim * rim;                                    // hollow of the crown is dark
+      for (const q of lobes) if (q !== l && Math.hypot(p.x - q.x, (p.y - q.y) / q.sq, p.z - q.z) < q.r * 0.85) shade *= 0.86;
       shade *= 0.80 + 0.2 * THREE.MathUtils.smoothstep(out.y, -0.7, 0.5); shade *= 0.86 + sh * 0.28;
       const dir = V(out.x + (jx - 0.5) * 1.5, out.y * 0.7 + (jy - 0.5) * 1.2 + (o.lift ?? 0.25), out.z + (jz - 0.5) * 1.5).normalize();
       if (o.hang) dir.set(dir.x * 0.7, -0.55 - jy * 0.5, dir.z * 0.7).normalize();

@@ -27,33 +27,36 @@ function vnoise(x, z) {
 // ---------------------------------------------------------------- textures
 // Leaf textures are near-neutral in hue: vertex and instance colours supply the green,
 // so the same texture serves dark conifers, yellow hedges and flowering shrubs.
-function drawLeaves(g, w, h, r, count, cut) {
+function drawLeaves(g, w, h, r, count, floor) {
+  // back to front: dim leaves deep in the hedge first, bright ones on the clipped face last
   for (let i = 0; i < count; i++) {
-    const x = r() * w, y = r() * h, a = r() * Math.PI, len = 5 + r() * 5, wid = len * (0.5 + r() * 0.25);
-    const v = 175 + r() * 80;
-    for (const [ox, oy] of [[0, 0], [w, 0], [-w, 0], [0, h], [0, -h]]) {
-      if (x + ox < -20 || x + ox > w + 20 || y + oy < -20 || y + oy > h + 20) continue;
+    const x = r() * w, y = r() * h, a = r() * Math.PI * 2, len = 15 + r() * 13, wid = len * (0.36 + r() * 0.14), t = i / count;
+    const v = floor + (238 - floor) * t * (0.8 + r() * 0.32), warm = r() < 0.05 ? 1.12 : 1;
+    for (const ox of [0, w, -w]) for (const oy of [0, h, -h]) {
+      if (x + ox < -32 || x + ox > w + 32 || y + oy < -32 || y + oy > h + 32) continue;
       g.save(); g.translate(x + ox, y + oy); g.rotate(a);
-      g.fillStyle = `rgb(${v * 0.96},${v},${v * 0.9})`;
-      g.beginPath(); g.ellipse(0, 0, len, wid, 0, 0, 7); g.fill();
-      g.strokeStyle = `rgba(255,255,240,${cut ? 0.25 : 0.18})`; g.lineWidth = 1;
-      g.beginPath(); g.moveTo(-len, 0); g.lineTo(len, 0); g.stroke();
+      for (const side of [-1, 1]) {
+        const k = v * (side < 0 ? 1.06 : 0.9);
+        g.fillStyle = `rgb(${k * 0.97 * warm},${k},${k * 0.86})`;
+        g.beginPath(); g.moveTo(-len, 0); g.bezierCurveTo(-len * 0.4, side * wid * 1.2, len * 0.4, side * wid * 1.1, len, 0); g.closePath(); g.fill();
+      }
+      g.strokeStyle = 'rgba(255,255,235,0.28)'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(-len, 0); g.lineTo(len * 0.9, 0); g.stroke();
       g.restore();
     }
   }
 }
 export function leafTex() {
-  return canvasTex(256, 256, (g, w, h) => {
+  return canvasTex(512, 512, (g, w, h) => {
     const r = rng(301);
-    g.fillStyle = '#8a8a80'; g.fillRect(0, 0, w, h);
-    drawLeaves(g, w, h, r, 900, false);
+    g.fillStyle = '#4c4c42'; g.fillRect(0, 0, w, h);
+    drawLeaves(g, w, h, r, 1500, 86);
   });
 }
 export function leafCutTex() {
-  return canvasTex(256, 256, (g, w, h) => {
+  return canvasTex(512, 512, (g, w, h) => {
     const r = rng(302);
     g.clearRect(0, 0, w, h);
-    drawLeaves(g, w, h, r, 520, true);
+    drawLeaves(g, w, h, r, 560, 150);
   });
 }
 function frondTex() {
