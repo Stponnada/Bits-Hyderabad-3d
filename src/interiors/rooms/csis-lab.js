@@ -2,7 +2,7 @@
 // both sides, a frosted glass partition, drones, Kota stone floor.
 import * as K from '../labs-kit.js';
 
-const M = 'wood#c8935a';
+const M = 'wood#d0a674';
 export default { id: 'csis-lab', name: 'Computer Science & Information System Lab', entrance: [-118, -178], build({ env }) {
   const R = new K.Room(env, { box: [-4.3, -2.0, 5.7, 1.95], h: 2.95, eye: [0, 1.5, 0], tour: 26, spawn: [-3.2, 0.5, -80], exits: [[-3.6, 0]], target: 0.9, shell: { floor: '#6d746c', wall: '#ece8de' } });
   const { on } = K;
@@ -12,12 +12,12 @@ export default { id: 'csis-lab', name: 'Computer Science & Information System La
   K.grille(R, 1.4, R.h - 0.15, 1.86, 5.4, 0.04, 0.15, 'x'); K.grille(R, 4.18, R.h - 0.13, 0.4, 0.04, 2.2, 0.12, 'z');
   K.lamp(R, 0.6, 0.2, 1.2, 0.6, { e: 1.2 }); K.lamp(R, 2.9, 0.2, 1.2, 0.6, { e: 1.2 }); for (const [x, z] of [[-3.3, 1.2], [-3.3, -1.4], [-0.9, -1.68], [1.7, -1.68], [4.9, 0.4]]) K.lamp(R, x, z, 0, 0, { style: 'down', y: R.h - 0.14 });
   // glass partition on the corridor side with a glazed door at the far end
-  R.at(1.15, 0, 1.9, 180, (b) => K.glassWall(b, 9, R.h, { n: 7, kick: 1.0, transom: 2.2, frost: 'lines', panel: 'wood#c8935a' }));
+  R.at(1.15, 0, 1.9, 180, (b) => K.glassWall(b, 9, R.h, { n: 7, kick: 1.0, transom: 2.2, frost: 'lines', panel: 'wood#cfa370' }));
   R.at(-3.85, 0, 1.9, 180, (b) => { K.glassWall(b, 0.95, R.h, { n: 1, transom: 2.15, frost: 'lines' }); b.rod('chrome#c8cacb', [0.36, 0.9, 0.08], [0.36, 1.25, 0.08], 0.01).box('metal#c4c4c0', 0.1, 2.06, 0.07, 0.24, 0.06, 0.05, { occ: false }); });
   on(R, 'w', -0.16, 0, (b) => K.door(b, { leaves: 2, w: 1.5, h: 2.1, c: 'woodd#6e3f26', frame: 'woodd#6b3b23', bar: true, vw: 0.16, vh: 0.85 }));
   on(R, 'w', 0.95, 0, (b) => { K.conduit(b, [[0, 2.95, 0.02], [0, 1.28, 0.02]]); K.conduit(b, [[0.12, 2.95, 0.02], [0.12, 1.28, 0.02]]); K.conduit(b, [[-0.8, 1.3, 0.02], [0.2, 1.3, 0.02]]); b.at(0.02, 1.16, 0, 0, (q) => K.switches(q, 3, { plug: true })); b.at(0.3, 1.1, 0, 0, (q) => K.switches(q, 2)); });
   for (const s of ['w', 'e']) on(R, s, 0, 0, (b) => b.box('kota#8c9388', 0, 0, 0.008, 3.9, 0.1, 0.016, { occ: false }));
-  R.at(-3.95, 0, -1.5, 90, (b) => K.cupboard(b, { w: 0.85, h: 2.2, d: 0.5, m: 'wood#bd8650' })); R.at(5.4, 0, -1.2, -90, (b) => K.cupboard(b, { w: 0.9, h: 2.05, d: 0.5, m: 'wood#bd8650' })); R.at(4.35, 0, 1.55, 180, (b) => K.cupboard(b, { w: 0.95, h: 2.25, d: 0.5, rows: 2, m: 'wood#bd8650' }));
+  R.at(-3.95, 0, -1.5, 90, (b) => K.cupboard(b, { w: 0.85, h: 2.2, d: 0.5, m: 'wood#c69664' })); R.at(5.4, 0, -1.2, -90, (b) => K.cupboard(b, { w: 0.9, h: 2.05, d: 0.5, m: 'wood#c69664' })); R.at(4.35, 0, 1.55, 180, (b) => K.cupboard(b, { w: 0.95, h: 2.25, d: 0.5, rows: 2, m: 'wood#c69664' }));
   // desks
   const desk = R.proto((b) => { K.desk(b, { w: 1.32, d: 0.75, m: M, drawers: 1, modesty: true, t: 0.025 }); b.box('metal#9da0a3', -0.655, 0, 0.36, 0.014, 0.74, 0.02, { occ: false }); b.at(0, 0.75, -0.26, 0, (q) => { for (const x of [-0.65, 0, 0.65]) q.box(M, x, 0, 0, 0.02, 0.68, 0.24, { g: 'y' }); for (const y of [0.33, 0.66]) q.box(M, 0, y, 0, 1.32, 0.02, 0.25); q.box(M, 0, 0, -0.115, 1.3, 0.67, 0.01, { g: 'x' }); }); b.pic((g, w, h) => { g.fillStyle = '#f5f5f2'; g.fillRect(0, 0, w, h); g.fillStyle = '#334'; g.font = `${h * 0.7}px Arial`; g.fillText('2', w * 0.3, h * 0.75); }, 0.43, 0.42, 0.338, 0.07, 0.07, { key: 'no' }); });
   const chair = R.proto((b) => K.officeChair(b, {})); const off = R.proto((b) => { K.monitor(b, 0.5, 'off'); }), on1 = R.proto((b) => K.monitor(b, 0.48, 'table')), kb = R.proto((b) => { K.keyboard(b, 0, 0); K.mouse(b, 0.3, 0.02); });
@@ -34,5 +34,5 @@ export default { id: 'csis-lab', name: 'Computer Science & Information System La
   for (const x of [-1.1, -1.45]) { R.cyl('plain#1c1d20', x, T, 1.7, 0.06, 0.02).pipe('plain#1c1d20', [[x, T, 1.7], [x, T + 0.2, 1.72], [x + 0.02, T + 0.28, 1.64]], 0.01).at(x + 0.02, T + 0.28, 1.62, { rx: 80 }, (b) => b.cyl('plain#26242e', 0, -0.02, 0, 0.065, 0.03, { n: 18, occ: false })); }
   const shelfY = [0.77, 1.1]; const r = K.rnd(9); for (const [xs, z, s] of [[nx, -1.8, 1], [sx.slice(0, 4), 1.64, -1]]) xs.forEach((x, i) => { for (const y of shelfY) for (const dx of [-0.32, 0.32]) { const t = r(), X = x + dx; if (t < 0.2) R.at(X, y + (y > 1 ? 0.0 : 0), z, 0, (b) => K.papers(b, 0.3, i + 3)); else if (t < 0.42) R.box('matte' + ['#c9b28a', '#2f5fa8', '#e6e4dd', '#33363a'][i % 4], X + 0.08, y, z, 0.16, 0.12, 0.14); else if (t < 0.62) R.at(X, y, z, 0, (b) => K.keyboard(b, 0, 0, 0.42)); else if (t < 0.75) R.ball('plain#e9e9ea', X, y + 0.05, z, 0.05).box('plain#e9e9ea', X + 0.12, y, z, 0.07, 0.06, 0.07); } });
   for (let i = 0; i < 9; i++) { const a = -0.1 + r() * 0.5, p = []; let x = -0.1 + a, z = 1.3; for (let k = 0; k < 6; k++) { x += (r() - 0.5) * 0.25; z += (r() - 0.5) * 0.16; p.push([x, 0.756, Math.max(1.14, Math.min(1.5, z))]); } K.cable(R, p, i % 3 ? '#1a1b1d' : '#dcdcd8'); } K.cable(R, [[0.1, 0.757, -1.5], [0.3, 0.757, -1.36], [0.1, 0.757, -1.3], [0.4, 0.757, -1.42], [0.62, 0.757, -1.6]], '#c7b02c', 0.004);
-  const S = K.holes(R); R.shell('kota#ffffff', 'paint#ece8de', 'paint#f1efea', S); return R.finish();
+  const S = K.holes(R); S.s.spec = 'paint#a3b2aa'; R.shell('kota#ffffff', 'paint#e6e3db', 'paint#eeedea', S); return R.finish();
 } };

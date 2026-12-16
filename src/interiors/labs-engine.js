@@ -68,7 +68,7 @@ class Tracer {
 
 // cosine-weighted hemisphere directions, stratified and reused for every sample so gradients stay smooth
 const hemi = (n) => Array.from({ length: n }, (_, i) => { const u = (i + 0.5) / n, p = i * 2.399963; const r = Math.sqrt(u); return [r * Math.cos(p), r * Math.sin(p), Math.sqrt(1 - u)]; });
-const H24 = hemi(24), H40 = hemi(44), H32 = hemi(32);
+const H24 = hemi(20), H40 = hemi(44), H32 = hemi(32);
 
 // ------------------------------------------------------------------ geometry builder
 const M4 = THREE.Matrix4, V3 = THREE.Vector3;
@@ -238,7 +238,7 @@ export class Room extends Builder {
     this.u = { uOff: { value: new V3() }, uB0: { value: new V3(this.b[0], 0, this.b[1]) }, uB1: { value: new V3(this.b[2], this.h, this.b[3]) }, uEye: { value: new V3(...this.eye) }, uRef: { value: 1.6 }, uGain: { value: 1 } };
   }
   // lights. panel: emissive rectangle facing down; window: daylight rectangle facing (nx, nz)
-  panel(x, y, z, w, d, o = {}) { this.panels.push([x, y - 0.02, z, w, d, (o.e ?? 1) * 1, lin(o.c || '#fff6ea')]); return this; }
+  panel(x, y, z, w, d, o = {}) { this.panels.push([x, y - 0.02, z, w, d, (o.e ?? 1) * 1, lin(o.c || '#fbfaff')]); return this; }
   window(x, y, z, w, h, nx, nz, o = {}) { this.windows.push({ x, y, z, w, h, nx, nz, e: o.e ?? 1, c: lin(o.c || '#eaf2ff') }); return this; }
   proto(fn) { const p = new Builder(this); fn(p); p.at0 = []; this.protos.push(p); return p; }
   put(p, x, z, ry = 0, o = {}) { p.at0.push([x, o.y || 0, z, ry, o.tint, o.solid, o.s || 1]); return this; }
@@ -278,9 +278,15 @@ export class Room extends Builder {
       for (const W of this.windows) { const den = d[0] * W.nx + d[2] * W.nz; if (den >= -1e-4) continue; const t = ((W.x - x) * W.nx + (W.z - z) * W.nz) / den; if (t <= 0.01 || t > far + 0.4) continue; const al = (x + d[0] * t - W.x) * W.nz - (z + d[2] * t - W.z) * W.nx, py = y + d[1] * t; if (Math.abs(al) > W.w / 2 || Math.abs(py - W.y) > W.h / 2) continue; q[0] = W.c[0] * W.e; q[1] = W.c[1] * W.e; q[2] = W.c[2] * W.e; far = Math.min(far, t - 0.02); }
       const i0 = T.hit(x, y, z, d[0], d[1], d[2], far, false, skip);
       if (i0 >= 0) { const e = T.ax === 1 ? (d[1] < 0 ? rad.up : rad.down) : rad.side; r += T.c[i0 * 3] * e[0] * w; g += T.c[i0 * 3 + 1] * e[1] * w; b += T.c[i0 * 3 + 2] * e[2] * w; } else { r += q[0] * w; g += q[1] * w; b += q[2] * w; } }
-    out[0] = r; out[1] = g; out[2] = b;
+    const f = this.fill; out[0] = r + f; out[1] = g + f; out[2] = b + f;
+  }
+  // vertices that share a 7 cm cell and facing share one sample: small parts cost a handful of rays instead of hundreds
+  cached(x, y, z, a, b, c, n, out) {
+    const r = 1.4, A = Math.round(a * r), B = Math.round(b * r), C = Math.round(c * r), key = ((Math.round(x / 0.07) + 512) * 1024 + Math.round(z / 0.07) + 512) * 128 * 27 + (Math.round(y / 0.07) + 8) * 27 + (A + 1) * 9 + (B + 1) * 3 + C + 1;
+    let e = this.cache.get(key); if (!e) { n[0] = a; n[1] = b; n[2] = c; this.irradiance(x + a * 0.012, y + b * 0.012, z + c * 0.012, n, H24, 0.4, -1, out); this.cache.set(key, [out[0], out[1], out[2]]); return; } out[0] = e[0]; out[1] = e[1]; out[2] = e[2];
   }
   prepare() {
+    this.cache = new Map();
     const T = this.tr = new Tracer(this.b, this.h); this.q = [0, 0, 0]; this.d = [0, 0, 0];
     for (const o of this.occ) T.add(...o.slice(0, 6), o[6]);
     let id = 0; const v = new V3(), m = new M4();
@@ -294,7 +300,7 @@ export class Room extends Builder {
     const dF = avg(() => this.direct(px(), 0.02, pz(), [0, 1, 0], -1, e)), dU = avg(() => this.direct(px(), 1.2, pz(), [0, 1, 0], -1, e)), dS = avg(() => this.direct(px(), 1, pz(), ns[Math.floor(r() * 4)], -1, e), 120), dW = dS;
     const W = x1 - x0, D = z1 - z0, Af = W * D, Aw = 2 * h * (W + D), At = 2 * Af + Aw; const cf = lin(this.shellCol.floor), cw = lin(this.shellCol.wall), cc = lin(this.shellCol.ceil); const win = [0, 1, 2].map((k) => this.windows.reduce((s, w) => s + w.w * w.h * w.e * w.c[k], 0) * Math.PI / At);
     let amb = [0, 0, 0]; for (let i = 0; i < 12; i++) amb = amb.map((a, k) => win[k] + (Af * 0.8 * cf[k] * (dF[k] + a) + Aw * 0.85 * cw[k] * (dW[k] + a) + Af * cc[k] * a) / At);
-    const avgE = [0, 1, 2].reduce((s, k) => s + dF[k] * 0.45 + dW[k] * 0.25 + dU[k] * 0.3 + amb[k], 0) / 3; const g = (this.o.target ?? 0.95) * Math.PI / avgE;   // expose so an average surface receives `target`
+    const avgE = [0, 1, 2].reduce((s, k) => s + dF[k] * 0.45 + dW[k] * 0.25 + dU[k] * 0.3 + amb[k], 0) / 3; const g = (this.o.target ?? 0.95) * 0.88 * Math.PI / avgE; this.fill = (this.o.target ?? 0.95) * (this.o.fill ?? 0.12) * Math.PI;   // expose so an average surface receives `target`
     for (const p of this.panels) p[5] *= g; for (const w of this.windows) w.e *= g; const L = (d, c, k = 1) => [0, 1, 2].map((i) => (d[i] + amb[i] * k) * g * (c ? c[i] : 1) / Math.PI);
     this.rad = { floor: L(dF, cf, 0.8), wall: L(dW, cw), ceil: L([0, 0, 0], cc), up: L(dU, null), side: L(dS, null, 0.75), down: L([0, 0, 0], null, 0.35) }; this.ambient = amb.map((a) => a * g);
   }
@@ -315,7 +321,7 @@ export class Room extends Builder {
   }
 
   finish() {
-    const t0 = performance.now(); this.prepare(); const E = [0, 0, 0]; let tris = 0;
+    const t0 = performance.now(); this.prepare(); this.tm = [performance.now() - t0]; const E = [0, 0, 0]; let tris = 0;
     const geom = (b) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(b.nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3)); g.setIndex(b.n > 65535 ? new THREE.Uint32BufferAttribute(b.idx, 1) : new THREE.Uint16BufferAttribute(b.idx, 1)); return g; };
     const basic = (s) => s === 'glow' || s === 'shine';
     const finishMesh = (m, s) => { m.matrixAutoUpdate = false; m.updateMatrix(); m.frustumCulled = false; if (['glass', 'frost', 'clear'].includes(s)) m.renderOrder = 5; this.group.add(m); };
@@ -334,11 +340,11 @@ export class Room extends Builder {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('lmuv', new THREE.Float32BufferAttribute(L, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I);
       finishMesh(new THREE.Mesh(g, this.material(sp, 'LAB_LM', t)), sp); tris += I.length / 3;
     }
-    // one-off pieces
+    this.tm.push(performance.now() - t0); // one-off pieces
     for (const [s, b] of this.buckets) { const g = geom(b); tris += b.idx.length / 3;
-      if (!basic(s)) { const a = new Float32Array(b.n * 3), n = [0, 0, 0]; for (let i = 0; i < b.n; i++) { const k = i * 3; n[0] = b.nor[k]; n[1] = b.nor[k + 1]; n[2] = b.nor[k + 2]; this.irradiance(b.pos[k] + n[0] * 0.012, b.pos[k + 1] + n[1] * 0.012, b.pos[k + 2] + n[2] * 0.012, n, H24, 0.4, -1, E); const e = b.em[i] * Math.PI; a[k] = E[0] + e; a[k + 1] = E[1] + e; a[k + 2] = E[2] + e; } g.setAttribute('irr', new THREE.BufferAttribute(a, 3)); }
+      if (!basic(s)) { const a = new Float32Array(b.n * 3), n = [0, 0, 0]; for (let i = 0; i < b.n; i++) { const k = i * 3; this.cached(b.pos[k], b.pos[k + 1], b.pos[k + 2], b.nor[k], b.nor[k + 1], b.nor[k + 2], n, E); const e = b.em[i] * Math.PI; a[k] = E[0] + e; a[k + 1] = E[1] + e; a[k + 2] = E[2] + e; } g.setAttribute('irr', new THREE.BufferAttribute(a, 3)); }
       finishMesh(new THREE.Mesh(g, this.material(s, 'LAB_V')), s); }
-    // instanced pieces: self-occlusion per vertex, light probe per instance
+    this.tm.push(performance.now() - t0); // instanced pieces: self-occlusion per vertex, light probe per instance
     for (const p of this.protos) { if (!p.at0.length) continue; const n = p.at0.length, T = new Tracer([-6, -6, 6, 6], 4); for (const o of p.occ) T.add(...o.slice(0, 6), o[6]); T.build(); let top = 0.1; for (const b of p.buckets.values()) for (let i = 1; i < b.pos.length; i += 3) top = Math.max(top, b.pos[i]);
       const pa = new Float32Array(n * 3), pb = new Float32Array(n * 3), pt = new Float32Array(n * 3); const ax = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
       p.at0.forEach((a, i) => { const s = [0, 0, 0]; for (let k = 0; k < 3; k++) for (const sg of [1, -1]) { const N = ax[k].map((v) => v * sg), Y = Math.min(this.h - 0.1, a[1] + top * a[6] * 0.65); this.irradiance(a[0], Y, a[2], N, H32, 0.2, a.id, E); (sg > 0 ? pa : pb)[i * 3 + k] = (E[0] + E[1] + E[2]) / 3; for (let c = 0; c < 3; c++) s[c] += E[c]; } const l = (s[0] + s[1] + s[2]) / 3 || 1; for (let c = 0; c < 3; c++) pt[i * 3 + c] = s[c] / l; });
@@ -355,7 +361,7 @@ export class Room extends Builder {
       sc.remove(this.group); this.group.position.copy(pos); if (par) par.add(this.group); this.group.updateMatrixWorld(true); for (const m of this.mats) if (m.isMeshStandardMaterial) { m.envMap = this.rt.texture; m.needsUpdate = true; } };
     if (this.env.renderer) { try { capture(this.env.renderer); } catch (e) { console.warn('room reflections unavailable', e); } }
     const first = this.group.children[0]; const gp = new V3(); first.onBeforeRender = (renderer, scene) => { if (renderer.getRenderTarget() === this.rt) return; this.u.uOff.value.copy(this.group.getWorldPosition(gp)); if (!this.rt && !this.tried && !this.env.renderer) { this.tried = true; this.pending = renderer; } };
-    this.stats = { tris, calls: this.group.children.length, boxes: this.tr.n, ms: Math.round(performance.now() - t0) }; this.group.userData.lab = this.stats; this.group.userData.eye = this.eye; this.group.userData.tour = this.o.tour || 0; this.tr = null;
+    this.stats = { tris, calls: this.group.children.length, boxes: this.tr.n, samples: this.cache.size, phases: this.tm.map(Math.round), ms: Math.round(performance.now() - t0) }; this.group.userData.lab = this.stats; this.group.userData.eye = this.eye; this.group.userData.tour = this.o.tour || 0; this.tr = null; this.cache = null;
     const ex = this.extra.slice(); const clear = (c, [x, z], r = 0.28) => x > c[0] - r && x < c[2] + r && z > c[1] - r && z < c[3] + r; const col = [...ex];
     for (const o of this.occ) if (o[7] !== false && o[1] < 1.5 && o[4] > 0.25 && Math.max(o[3] - o[0], o[5] - o[2]) > 0.12) col.push([o[0], o[2], o[3], o[5]]);
     for (const p of this.protos) for (const a of p.at0) if (a[5] !== false) { const B = [1e9, 1e9, -1e9, -1e9]; const v = new V3(); for (const o of p.occ) if (o[7] !== false && a[1] + o[1] < 1.5) for (let k = 0; k < 4; k++) { v.set(k & 1 ? o[3] : o[0], 0, k & 2 ? o[5] : o[2]).applyMatrix4(a.m); B[0] = Math.min(B[0], v.x); B[1] = Math.min(B[1], v.z); B[2] = Math.max(B[2], v.x); B[3] = Math.max(B[3], v.z); } if (B[2] > B[0]) col.push(B); }
