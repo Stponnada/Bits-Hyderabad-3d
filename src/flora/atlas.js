@@ -36,7 +36,7 @@ function spray(g, r, o) {
   const all = [];
   for (let k = 0; k < shoots; k++) {
     const a = -Math.PI / 2 + ((k + 0.5) / shoots - 0.5) * 2 * spread + (r() - 0.5) * 0.2, L = reach * (0.62 + r() * 0.38) * (1 - Math.abs(a + Math.PI / 2) * 0.16);
-    const pts = []; let x = 256, y = 492, b = a;
+    const pts = []; let x = 256, y = hang ? 340 : 492, b = a;
     for (let i = 0; i <= 9; i++) { pts.push([x, y]); b += (r() - 0.5) * 0.16 + droop * Math.sign(Math.cos(b)) * 0.05; x += Math.cos(b) * L / 9; y += Math.sin(b) * L / 9; }
     twigLine(g, pts, 5, hsl(32, 18, 27));
     for (let i = 0; i < leaves; i++) {
@@ -60,8 +60,12 @@ function spray(g, r, o) {
 // doubly pinnate foliage (rain tree, gulmohar, prosopis): feathers of tiny leaflets
 function feather(g, r, { fronds, hue, sat, lum, dry = 0.08 }) {
   const list = [];
-  for (let k = 0; k < fronds; k++) list.push({ a: -Math.PI / 2 + (r() - 0.5) * 2.5, d: r(), x: 256 + (r() - 0.5) * 190, y: 470 - r() * 270, L: 120 + r() * 120 });
-  for (let k = 0; k < 6; k++) { const a = -Math.PI / 2 + (k - 2.5) * 0.42; twigLine(g, [[256, 500], [256 + Math.cos(a) * 130, 500 + Math.sin(a) * 130], [256 + Math.cos(a * 1.03) * 290, 500 + Math.sin(a) * 290]], 5, hsl(34, 16, 30)); }
+  // feathers spring left and right from a few spreading shoots, leaving sky between them
+  for (let k = 0; k < 7; k++) {
+    const a = -Math.PI / 2 + (k - 3) * 0.4 + (r() - 0.5) * 0.15, L = 400 * (0.75 + r() * 0.25), at = (t) => [256 + Math.cos(a) * L * t, 496 + Math.sin(a) * L * t];
+    twigLine(g, [at(0), at(0.5), at(1)], 5, hsl(34, 16, 34));
+    for (let i = 0; i < fronds / 7; i++) { const t = 0.28 + 0.72 * (i + r() * 0.7) / (fronds / 7), [x, y] = at(t); list.push({ a: a + (i % 2 ? 1 : -1) * (0.75 + r() * 0.35) * (t > 0.92 ? 0.2 : 1), d: r(), x, y, L: 105 + r() * 60 }); }
+  }
   list.sort((p, q) => p.d - q.d);
   for (const f of list) {
     g.save(); g.translate(f.x, f.y); g.rotate(f.a);
@@ -74,7 +78,7 @@ function feather(g, r, { fronds, hue, sat, lum, dry = 0.08 }) {
       g.save(); g.translate(f.L * t * 0.96, 0); g.rotate(side * 1.05);
       for (let q = 0; q < 8; q++) {
         g.fillStyle = hsl(h, s, l * (0.82 + r() * 0.36));
-        for (const e of [-1, 1]) { g.save(); g.translate(((q + 0.6) / 8) * pl, 0); g.rotate(e * 1.1); g.beginPath(); g.ellipse(4, 0, 4.6, 1.9, 0, 0, 7); g.fill(); g.restore(); }
+        for (const e of [-1, 1]) { g.save(); g.translate(((q + 0.6) / 8) * pl, 0); g.rotate(e * 1.1); g.beginPath(); g.ellipse(4, 0, 5.2, 2.3, 0, 0, 7); g.fill(); g.restore(); }
       }
       g.restore();
     }
@@ -119,9 +123,9 @@ function barkTile(g, r, { base, dark, light, ridges, rings, patches }) {
 const PAINT = {
   broad: (g, r) => spray(g, r, { shoots: 9, leaves: 22, len: 74, wid: 0.27, hue: 86, sat: 24, lum: 41, reach: 400, old: 0.04 }),
   glossy: (g, r) => spray(g, r, { shoots: 9, leaves: 22, len: 66, wid: 0.33, hue: 82, sat: 33, lum: 44, reach: 405, old: 0.03 }),
-  feather: (g, r) => feather(g, r, { fronds: 34, hue: 80, sat: 24, lum: 46, dry: 0.03 }),
-  euca: (g, r) => spray(g, r, { shoots: 7, leaves: 22, len: 104, wid: 0.085, hue: 82, sat: 21, lum: 50, reach: 360, droop: 1, hang: true, spread: 1.15, hueVar: 8, old: 0.07 }),
-  ashoka: (g, r) => spray(g, r, { shoots: 8, leaves: 22, len: 112, wid: 0.13, hue: 94, sat: 27, lum: 34, reach: 380, hang: true, hueVar: 8 }),
+  feather: (g, r) => feather(g, r, { fronds: 49, hue: 80, sat: 24, lum: 46, dry: 0.03 }),
+  euca: (g, r) => spray(g, r, { shoots: 7, leaves: 22, len: 104, wid: 0.085, hue: 82, sat: 21, lum: 50, reach: 330, droop: 1, hang: true, spread: 1.15, hueVar: 8, old: 0.07 }),
+  ashoka: (g, r) => spray(g, r, { shoots: 8, leaves: 22, len: 112, wid: 0.13, hue: 94, sat: 27, lum: 34, reach: 330, hang: true, hueVar: 8 }),
   small: (g, r) => spray(g, r, { shoots: 13, leaves: 24, len: 36, wid: 0.36, hue: 79, sat: 32, lum: 43, reach: 440, old: 0.05 }),
   dry: (g, r) => spray(g, r, { shoots: 9, leaves: 12, len: 40, wid: 0.28, hue: 60, sat: 23, lum: 45, reach: 440, hueVar: 14, old: 0.35 }),
   twig: (g, r) => {
@@ -132,7 +136,7 @@ const PAINT = {
     };
     for (let i = 0; i < 4; i++) grow(256, 500, -Math.PI / 2 + (i - 1.5) * 0.42, 420, 6.5, 2);
   },
-  bougain: (g, r) => blossoms(g, r, { hue: 322, hueVar: 12, sat: 58, lum: 45, n: 150, size: 15, under: 0.7 }),
+  bougain: (g, r) => blossoms(g, r, { hue: 322, hueVar: 12, sat: 50, lum: 45, n: 150, size: 15, under: 0.7 }),
   yellow: (g, r) => blossoms(g, r, { hue: 47, hueVar: 8, sat: 74, lum: 50, n: 110, size: 13, leafHue: 76, leafLum: 33 }),
   flame: (g, r) => blossoms(g, r, { hue: 13, hueVar: 10, sat: 72, lum: 47, n: 22, size: 19, leafHue: 88, leafLum: 37, under: 1.5 }),
   frond: (g, r) => {
