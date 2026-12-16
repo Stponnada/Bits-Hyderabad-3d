@@ -41,6 +41,7 @@ const AREA_NAME = {
 const AREA_AT = [
   [69, -117, 'grass', 'Palm Island'], [26, -29, 'grass', 'Grass Island'],
   [207, -85, 'plaza', 'Kiosk Plaza'], [-66, -368, 'grass', 'Roundabout Lawn'], [298, 239, 'plaza', 'Kho-Kho & Throwball Court'],
+  [313, 55, 'grass', 'Sunken Lawn'],
   [-743, -807, 'water', 'Lake (off campus)'],
 ];
 // Shorter forms of long landmark names when they prefix something else.
@@ -99,6 +100,7 @@ export function assetLabels(data, { heightOf, height, gate }) {
     if (a.kind === 'substation' && a.name) continue;       // Malkaram grid substation, far off campus
     if (a.kind === 'parking' && Math.hypot(c[0] + 150, c[1] - 41.7) < 20) continue;   // unpaved, not drawn
     const fixed = AREA_AT.find(([x, z, k]) => k === a.kind && Math.hypot(x - c[0], z - c[1]) < 3);
+    if (a.kind === 'carport') continue;                    // staff car-park canopies, not worth a label
     if (a.name) continue;                                   // world.js already labels named areas
     const y = ground(c[0], c[1]) + 3;
     if (fixed) { add(fixed[3], c[0], c[1], y, 'detail'); continue; }

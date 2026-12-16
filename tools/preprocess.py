@@ -3,6 +3,7 @@ three.js scene loads.  Run from the repo root:  python3 tools/preprocess.py
 
 Coordinates: local metres, x = east, z = south (so north is -z), origin at the
 campus centre.  OSM data (c) OpenStreetMap contributors, ODbL.
+Afterwards run tools/overhead_patch.py (survey corrections) and tools/ground_map.py (land colours).
 """
 import json, math, os, random
 import numpy as np
