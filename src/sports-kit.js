@@ -31,7 +31,7 @@ export class Kit {
     this.mats = {
       white: std('#d9dad3', 0.5), cream: std('#cfcabb', 0.6, 0.1), green: std('#2c5f4c', 0.55, 0.25), steel: std('#9aa0a3', 0.45, 0.6), pale: std('#c3c8ca', 0.45, 0.35),
       black: std('#24272a', 0.55, 0.3), blue: std('#5f9cc2', 0.5, 0.2), rust: std('#6f5344', 0.9), orange: std('#c4552b', 0.5), lamp: this.lamp,
-      linkGreen: net(link, '#4d8a72', 0.95), linkSheer: net(sheer, '#35795a', 0.9), linkBlue: net(link, '#8fa9b5', 0.95), netWhite: net(square, '#dcdcd4', 0.75), netDark: net(square, '#22281f', 0.9),
+      linkGreen: net(link, '#6fa08a', 0.8), linkSheer: net(sheer, '#5f977c', 0.62), linkBlue: net(link, '#a9bcc4', 0.85), netWhite: net(square, '#dcdcd4', 0.75), netDark: net(square, '#22281f', 0.9),
       glass: new THREE.MeshStandardMaterial({ color: '#dfe8ea', roughness: 0.12, transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false }),
     };
     this.geo = {}; this.lamps = [];

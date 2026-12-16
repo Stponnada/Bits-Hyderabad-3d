@@ -55,7 +55,7 @@ const LOW = -RISE * 5;                       // level of the kabaddi plot
 // Hard courts between the SAC and the football bowl, in their own frame: x along CD (toward the
 // football field), y along -CA (toward the SAC), from the satellite view.
 const CA = [0.436, -0.9], CD = [0.9, 0.436], CANG = Math.atan2(CD[1], CD[0]);
-const COURT_YARD = [[267.9, 178.4], [327.5, 204.5], [331.6, 217.5], [325.6, 230.6], [316, 250.2], [303, 277], [292, 280], [279.5, 275], [273.6, 267.4], [234.5, 254.5], [236.5, 248]];
+const COURT_YARD = [[267.9, 178.4], [327.5, 204.5], [331.6, 217.5], [325.6, 230.6], [316, 250.2], [303, 277], [292, 280], [279.5, 276.5], [261.5, 270], [229, 254], [233, 246]];
 const CO = [232, 160];
 const cxy = (x, z) => [(x - CO[0]) * CD[0] + (z - CO[1]) * CD[1], -(x - CO[0]) * CA[0] - (z - CO[1]) * CA[1]];
 const cw = (x, y) => [CO[0] + CD[0] * x - CA[0] * y, CO[1] + CD[1] * x - CA[1] * y];
@@ -80,7 +80,7 @@ const BL = { o: [221, 242], a: [0.436, -0.9], d: [0.894, 0.447], len: 34.4, dep:
 export const TRACK = { poly: null, cut: null, c: null };
 const TRACK_DEPTH = 2.2, TRACK_MARGIN = 6;
 const TA = [0.4532, -0.8915], TV = [0.8915, 0.4532];         // track long axis (NNE) and across (ESE)
-const HILL = { rise: 7.5, flat: 2.5, fall: 6.0, crest: 2.6 }; // metres out from the track edge; crest above road level
+const HILL = { rise: 7.5, flat: 2.5, fall: 6.0, crest: 1.1 }; // metres out from the track edge; crest above road level
 const HILL_W = HILL.rise + HILL.flat + HILL.fall;
 const courtSide = (x, z) => (x - TRACK.c[0]) * -0.9 + (z - TRACK.c[1]) * -0.44 > 30;
 // edges held by a retaining wall: the court side, and wherever a road runs too close for a bank
@@ -158,7 +158,7 @@ function shapeTrackHill(data) {
     if (clearOfRoads(x, z, 2) && clearOfBuildings(x, z, 2)) { t[0] = x; t[1] = z; }
   }
   // boulders strewn over the face, a few half-buried big ones and clusters of smaller stones
-  for (let k = 0; k < 70; k++) {
+  for (let k = 0; k < 13; k++) {
     const s = samples[Math.floor(r() * samples.length)];
     const d = 1.2 + r() * (HILL.rise - 1.0), side = (r() - 0.5) * 1.5;
     const x = s.x + s.nx * d - s.nz * side, z = s.z + s.nz * d + s.nx * side;
@@ -283,7 +283,7 @@ export function prepareSports(data) {
   const rr = rng(4711);
   for (const [v, jit] of [[1.6, 0.5], [80.4, 0.8]]) for (let s = 24; s < LEN - 2; s += 5.2 + rr() * 3.4) {
     if (Math.abs(s - 90) < 5) continue;
-    const k = rr(); T(...P(s, v + (rr() - 0.5) * jit * 2), k < 0.34 ? 'conifer' : k < 0.7 ? 'tall' : 'broad', k < 0.34 ? 0.8 + rr() * 0.45 : 0.62 + rr() * 0.4);
+    const k = rr(); T(...P(s, v + (rr() - 0.5) * jit * 2), k < 0.55 ? 'tall' : 'broad', k < 0.3 ? 0.85 + rr() * 0.35 : 0.6 + rr() * 0.4);
   }
   for (let v = 6; v < 76; v += 7.5 + rr() * 3) T(...P(LEN + 2.2, v), 'broad', 0.5 + rr() * 0.3);
   // trees standing on the red earth by the throwball court and behind the football wall
@@ -314,6 +314,18 @@ function rubbleTex() {     // rough granite rubble masonry, 3 m square
     const gg = g.createLinearGradient(0, 0, 0, 384); gg.addColorStop(0, 'rgba(0,0,0,0)'); gg.addColorStop(1, 'rgba(60,40,25,0.18)'); g.fillStyle = gg; g.fillRect(0, 0, 384, 384);
   });
 }
+// the football bowl's retaining wall: random rubble under old cement render, rain-stained
+function oldWallTex() {
+  const r = rng(995);
+  return canvasTex(512, 512, (g) => {
+    g.fillStyle = '#96897a'; g.fillRect(0, 0, 512, 512);
+    for (let k = 0; k < 230; k++) { const v = 118 + r() * 56; g.fillStyle = `rgba(${v + 8},${v},${v - 12},0.5)`; g.beginPath(); g.ellipse(r() * 512, r() * 512, 14 + r() * 30, 9 + r() * 16, (r() - 0.5) * 0.6, 0, 7); g.fill(); }
+    for (let k = 0; k < 150; k++) { g.strokeStyle = `rgba(52,46,40,${0.12 + r() * 0.25})`; g.lineWidth = 1 + r() * 2.4; const x = r() * 512, y = r() * 512; g.beginPath(); g.moveTo(x, y); let a = r() * 6.28, px = x, py = y; for (let i = 0; i < 5; i++) { a += (r() - 0.5) * 1.6; px += Math.cos(a) * 11; py += Math.sin(a) * 8; g.lineTo(px, py); } g.stroke(); }
+    for (let k = 0; k < 46; k++) { const x = r() * 512, l = 60 + r() * 330, q = g.createLinearGradient(0, 0, 0, l); q.addColorStop(0, `rgba(38,36,32,${0.16 + r() * 0.26})`); q.addColorStop(1, 'rgba(38,36,32,0)'); g.fillStyle = q; g.fillRect(x, 0, 4 + r() * 26, l); }
+    for (let k = 0; k < 5000; k++) { g.fillStyle = `rgba(${r() < 0.5 ? '255,245,230' : '20,18,16'},${r() * 0.16})`; g.fillRect(r() * 512, r() * 512, 1 + r() * 3, 1 + r() * 3); }
+    const q = g.createLinearGradient(0, 400, 0, 512); q.addColorStop(0, 'rgba(120,76,48,0)'); q.addColorStop(1, 'rgba(120,76,48,0.4)'); g.fillStyle = q; g.fillRect(0, 400, 512, 112);
+  });
+}
 function wireTex(color) {
   return canvasTex(64, 64, (g) => {
     g.clearRect(0, 0, 64, 64); g.strokeStyle = color; g.lineWidth = 2.2;
@@ -340,10 +352,10 @@ export function buildSports(scene, height, env) {
     const ground = fieldMaterial(macro.texture(), { flood, env, floodOn: 2.6, offset: 0, bump: 0.02 });
     const lines = (from, to, step, fine) => { const q = new Set([from, to]); for (let t = from; t < to; t += step) q.add(t); for (const t of fine) if (t > from && t < to) q.add(t); return [...q].sort((m, n) => m - n); };
     const near = (c, w, n) => Array.from({ length: n + 1 }, (_, i) => c - w + (2 * w * i) / n);
-    const ss = lines(0, LEN, 12.5, [...LEDGES.flatMap((L) => L.parts.flatMap((q) => [q[1] + 0.35, q[1] + 0.65])), 245, 246, 247, 248, 249, 249.6]);
-    const vs = lines(0, WID, 13, [...LEDGES.flatMap((L) => L.parts.flatMap((q) => near(q[0], 0.03, 1))), 0.3, 0.8, 1.4, 2, 2.6, 3, WID - 3, WID - 2.4, WID - 1.8, WID - 1.2, WID - 0.6]);
+    const ss = [-0.5, ...lines(0, LEN, 12.5, [...LEDGES.flatMap((L) => L.parts.flatMap((q) => [q[1] + 0.35, q[1] + 0.65])), 245, 246, 247, 248, 249, 249.6]), LEN + 0.5];
+    const vs = [-0.5, ...lines(0, WID, 13, [...LEDGES.flatMap((L) => L.parts.flatMap((q) => near(q[0], 0.03, 1))), 0.3, 0.8, 1.4, 2, 2.6, 3, WID - 3, WID - 2.4, WID - 1.8, WID - 1.2, WID - 0.6]), WID + 0.5];
     const geo = new Geo();
-    for (const v of vs) for (const s of ss) { const [x, z] = P(s, v); geo.vert([x, groundLevel(s, v, false), z], [0, 1, 0], ...macro.uv(s, v)); }
+    for (const v of vs) for (const s of ss) { const [x, z] = P(s, v); geo.vert([x, s < 0 || v < 0 || s > LEN || v > WID ? -0.06 : groundLevel(s, v, false), z], [0, 1, 0], ...macro.uv(s, v)); }   // the outer row tucks under the campus ground
     const n = ss.length;
     for (let j = 0; j < vs.length - 1; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i; geo.i.push(a, a + n, a + n + 1, a, a + n + 1, a + 1); }
     const bg = geo.build(); bg.computeVertexNormals(); add(bg, ground);
@@ -454,10 +466,10 @@ export function buildSports(scene, height, env) {
       for (let k = 1; k < 12; k++) { const lc = B((BL.len * k) / 12, depth + 0.35); blue.box(lc[0], lc[1], 0.07, 0.07, top, top + 0.37, ang); }
     }
     const back = B(BL.len / 2, BL.dep - 1.2 - TIERS * tierD - 0.1); blue.box(back[0], back[1], BL.len, 0.2, 0, 0.9 + TIERS * 0.42 + 0.6, ang, 0.3);
-    const m1 = new THREE.Mesh(blue.build(), new THREE.MeshStandardMaterial({ map: plainTex('#2c4fae', 971, 0.06), roughness: 0.6, metalness: 0.2 })); m1.castShadow = true; m1.receiveShadow = true; g.add(m1);
-    const m2 = new THREE.Mesh(seat.build(), new THREE.MeshStandardMaterial({ map: plainTex('#5b82dc', 972, 0.05), roughness: 0.6 })); m2.castShadow = true; g.add(m2);
+    const m1 = new THREE.Mesh(blue.build(), new THREE.MeshStandardMaterial({ map: plainTex('#2b3b66', 971, 0.14), roughness: 0.7, metalness: 0.1 })); m1.castShadow = true; m1.receiveShadow = true; g.add(m1);
+    const m2 = new THREE.Mesh(seat.build(), new THREE.MeshStandardMaterial({ map: plainTex('#3f588e', 972, 0.14), roughness: 0.6 })); m2.castShadow = true; g.add(m2);
     // tubular railings along the back and both ends
-    const rail = new THREE.MeshStandardMaterial({ color: '#2a48a0', roughness: 0.5, metalness: 0.5 });
+    const rail = new THREE.MeshStandardMaterial({ color: '#2c3c62', roughness: 0.6, metalness: 0.3 });
     const bar = (p, q) => { const a = new THREE.Vector3(...p), b = new THREE.Vector3(...q), dd = new THREE.Vector3().subVectors(b, a), len = dd.length(); const m = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, len, 6), rail); m.position.copy(a).addScaledVector(dd, 0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dd.normalize()); g.add(m); };
     const topY = 0.9 + (TIERS - 1) * 0.42, d0 = BL.dep - 1.2 - TIERS * tierD, d1 = BL.dep - 1.2;
     for (const al of [0, BL.len]) for (const dy of [0.5, 1.0]) bar([B(al, d0)[0], topY + dy, B(al, d0)[1]], [B(al, d1)[0], 0.9 + dy, B(al, d1)[1]]);
@@ -565,7 +577,7 @@ export function buildSports(scene, height, env) {
         // lusher patches in the hollows and a drier tint on the crest
         const n = 0.9 + 0.2 * fbm(x / 7, z / 7), patch = fbm(x / 17 + 9, z / 17 + 5), y = hy;
         const dry = Math.max(0, Math.min(1, (y - 0.6) / 1.2)) * 0.25;
-        cols.push((0.86 + 0.12 * patch + dry * 0.5) * n, (0.95 + 0.08 * patch) * n, (0.8 + dry * 0.1) * n);
+        cols.push((0.9 + 0.3 * patch + dry * 0.5) * n, (0.7 + 0.12 * patch) * n, (0.7 + dry * 0.1) * n);
       }
       return idx[k];
     };
@@ -588,7 +600,7 @@ export function buildSports(scene, height, env) {
       wg.box((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, len + 0.4, 0.7, -TRACK_DEPTH - 0.3, 0.45, Math.atan2(q[1] - p[1], q[0] - p[0]), 1 / 3);
       cap.box((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, len + 0.5, 0.8, 0.45, 0.55, Math.atan2(q[1] - p[1], q[0] - p[0]), 0.4);
     }
-    const wm = new THREE.Mesh(wg.build(), new THREE.MeshStandardMaterial({ map: rubbleTex(), roughness: 1 })); wm.castShadow = true; wm.receiveShadow = true; g.add(wm);
+    const wm = new THREE.Mesh(wg.build(), new THREE.MeshStandardMaterial({ map: oldWallTex(), roughness: 1 })); wm.castShadow = true; wm.receiveShadow = true; g.add(wm);
     const cm = new THREE.Mesh(cap.build(), new THREE.MeshStandardMaterial({ map: plainTex('#a9a59c', 993, 0.14), roughness: 0.95 })); cm.receiveShadow = true; g.add(cm);
     // the field and cinder track: one painted surface in the track's own frame
     const uv = (p) => tframe(...p), inv = (u, v) => [TRACK.c[0] + TA[0] * u + TV[0] * v, TRACK.c[1] + TA[1] * u + TV[1] * v];
@@ -625,10 +637,10 @@ export function buildSports(scene, height, env) {
     }
     // scorer's shed on stilts, the striped canvas laid along the boundary, water drums
     const sh = kit.frame(517, 0, 450.5, Math.atan2(c[1] - 450.5, c[0] - 517)), sAng = Math.atan2(c[1] - 450.5, c[0] - 517), shed = new Geo(), p = sh(0, 0, 0);
-    shed.box(p[0], p[2], 2.6, 4.2, 1.3, 3.5, sAng, 0.5); const roof = sh(0.2, 0, 0); shed.box(roof[0], roof[2], 3.4, 4.9, 3.5, 3.62, sAng, 0.5); add(shed, new THREE.MeshStandardMaterial({ map: plainTex('#5d4c3d', 961, 0.2), roughness: 0.95 }), true);
-    for (const a of [-1.1, 1.1]) for (const b of [-1.9, 1.9]) kit.tube('rust', sh(a, 0, b), sh(a, 1.4, b), 0.06);
+    shed.box(p[0], p[2], 2.8, 5, 2.1, 4.6, sAng, 0.5); const roof = sh(0.2, 0, 0); shed.box(roof[0], roof[2], 3.8, 5.8, 4.6, 4.72, sAng, 0.5); add(shed, new THREE.MeshStandardMaterial({ map: plainTex('#5d4c3d', 961, 0.2), roughness: 0.95 }), true);
+    for (const a of [-1.1, 1.1]) for (const b of [-1.9, 1.9]) kit.tube('rust', sh(a, 0, b), sh(a, 2.2, b), 0.07);
     const t0 = out([522.5, 440.5], -1.2), ta = Math.atan2(22, -10), stripe = canvasTex(64, 64, (q) => { ['#a8353b', '#d8d3c4', '#c9a43c', '#d8d3c4'].forEach((col, i) => { q.fillStyle = col; q.fillRect(0, i * 16, 64, 16); }); }), sg = new Geo(), f = kit.frame(t0[0], 0, t0[1], ta);
-    sg.quad(f(-5, 0.95, 0.9), f(5, 0.95, 0.9), f(5, 0.06, -0.5), f(-5, 0.06, -0.5), [0, 0.8, 0.5], [0, 0], [1, 0], [1, 1], [0, 1]); add(sg, new THREE.MeshStandardMaterial({ map: stripe, roughness: 0.8, side: THREE.DoubleSide }), true);
+    sg.quad(f(-6.5, 1.5, 0.9), f(6.5, 1.5, 0.9), f(6.5, 0.06, -0.8), f(-6.5, 0.06, -0.8), [0, 0.8, 0.5], [0, 0], [1, 0], [1, 1], [0, 1]); add(sg, new THREE.MeshStandardMaterial({ map: stripe, roughness: 0.8, side: THREE.DoubleSide }), true);
     for (const d of [4.6, 5.4]) { const q = sh(1.5, 0, d); kit.tube('blue', [q[0], 0, q[2]], [q[0], 0.9, q[2]], 0.29, 0.29, 12); kit.tube('blue', [q[0], 0.9, q[2]], [q[0], 0.92, q[2]], 0.29, 0.02, 12); }
     // climbing dome by the pool: a two-frequency geodesic frame
     const ico = new THREE.IcosahedronGeometry(5.2, 1).attributes.position, seen = new Set(), key = (v) => v.map((q) => q.toFixed(2)).join();

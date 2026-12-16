@@ -41,7 +41,7 @@ let earth = null, turf = null;
 const PX = SZ / TILE;             // pixels per metre
 function earthTex() {
   // trodden laterite: fine grit, crumbs, smoothed crust, scuffs and shoe prints
-  return earth ||= closeUp(301, (n, h) => 0.5 + (n[0] - 0.5) * 0.2 + (n[1] - 0.5) * 0.26 + (n[2] - 0.5) * 0.2 + (n[3] - 0.5) * 0.2 + (n[4] - 0.5) * 0.12 + (h - 0.5) * 0.1
+  return earth ||= closeUp(301, (n, h) => 0.5 + (n[0] - 0.5) * 0.07 + (n[1] - 0.5) * 0.13 + (n[2] - 0.5) * 0.26 + (n[3] - 0.5) * 0.26 + (n[4] - 0.5) * 0.12 + (h - 0.5) * 0.1
     - (n[3] > 0.8 ? 0.1 : 0), (at, r) => {
     for (let k = 0; k < 190; k++) {            // shoe prints, in loose pairs
       const a = r() * 6.28, L = (0.24 + r() * 0.07) * PX, w = 0.085 * PX, al = 0.05 + r() * 0.13;
@@ -77,7 +77,7 @@ function earthTex() {
 }
 function turfTex() {
   // short dry grass: blades in clumps, with the soil showing between them
-  return turf ||= closeUp(401, (n, h) => 0.4 + (n[0] - 0.5) * 0.16 + (n[1] - 0.5) * 0.3 + (n[2] - 0.5) * 0.28 + (n[3] - 0.5) * 0.16 + (h - 0.5) * 0.08, (at, r) => {
+  return turf ||= closeUp(401, (n, h) => 0.4 + (n[0] - 0.5) * 0.06 + (n[1] - 0.5) * 0.17 + (n[2] - 0.5) * 0.28 + (n[3] - 0.5) * 0.16 + (h - 0.5) * 0.08, (at, r) => {
     for (let k = 0; k < 15000; k++) {
       const a = r() * 6.28, L = 4 + r() * 11, v = r() < 0.36 ? 20 + r() * 40 : 170 + r() * 85, al = 0.12 + r() * 0.3;
       at(r() * SZ, r() * SZ, 18, (g) => { g.rotate(a); g.strokeStyle = `rgba(${v | 0},${v | 0},${v | 0},${al})`; g.lineWidth = 0.8 + r() * 1.1; g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(L * 0.5, 2, L, r() * 5); g.stroke(); });
@@ -103,6 +103,12 @@ export class Macro {
     this.g.imageSmoothingEnabled = true; this.g.imageSmoothingQuality = 'high';
     this.g.drawImage(c, 0, 0, w * cell, h * cell);
   }
+  // crisp mottling at the map's own resolution, so the ground keeps its grain from the air
+  grain(seed, al) {
+    const r = rng(seed), c = document.createElement('canvas'); c.width = c.height = 512; const q = c.getContext('2d');
+    for (let k = 0; k < 15000; k++) { const v = r() < 0.5 ? 0 : 255, s = 0.7 + r() * r() * 4.5; q.fillStyle = `rgba(${v},${v},${v},${al * r()})`; q.beginPath(); q.ellipse(r() * 512, r() * 512, s, s * (0.4 + r() * 0.5), r() * 3, 0, 7); q.fill(); }
+    const g = this.g; g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = g.createPattern(c, 'repeat'); g.fillRect(0, 0, this.c.width, this.c.height); g.restore();
+  }
   blob(x, y, rx, ry, a, rgb, al) {
     const g = this.g; g.save(); g.translate(x, y); g.rotate(a); g.scale(rx, ry);
     const q = g.createRadialGradient(0, 0, 0, 0, 0, 1); q.addColorStop(0, `rgba(${rgb},${al})`); q.addColorStop(0.55, `rgba(${rgb},${al * 0.6})`); q.addColorStop(1, `rgba(${rgb},0)`);
@@ -118,15 +124,15 @@ export class Macro {
       path(); g.strokeStyle = `rgba(${rgb},${al})`; g.lineWidth = w; g.setLineDash([2.6, 0.5, 5, 0.9]); g.stroke(); g.setLineDash([]);
     }
   }
-  // lime powder line: broken, uneven, trodden into the soil
+  // lime powder line: uneven, trodden into the soil, thin in places
   chalk(pts, w, al, r, closed = false) {
-    const g = this.g, P = closed ? [...pts, pts[0]] : pts;
+    const g = this.g, P = closed ? [...pts, pts[0]] : pts; g.lineCap = 'round';
     for (let i = 0; i < P.length - 1; i++) {
-      const a = P[i], b = P[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / 0.16));
-      for (let k = 0; k < n; k++) {
-        const t = (k + r() * 0.8) / n, f = 0.45 + 0.55 * fbm(a[0] + t * 9 + i * 3, a[1] + k * 0.11);
-        g.fillStyle = `rgba(238,232,222,${al * f * (0.4 + r() * 0.6)})`;
-        g.beginPath(); g.ellipse(a[0] + (b[0] - a[0]) * t + (r() - 0.5) * w * 0.5, a[1] + (b[1] - a[1]) * t + (r() - 0.5) * w * 0.5, w * (0.5 + r() * 0.5), w * (0.35 + r() * 0.3), r() * 3, 0, 7); g.fill();
+      const a = P[i], b = P[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / 0.3)); let x = a[0], y = a[1];
+      for (let k = 1; k <= n; k++) {
+        const t = k / n, f = 0.25 + 0.75 * fbm(k * 0.21 + i * 7, al * 31 + i), x1 = a[0] + (b[0] - a[0]) * t + (r() - 0.5) * w * 0.35, y1 = a[1] + (b[1] - a[1]) * t + (r() - 0.5) * w * 0.35;
+        for (const [k2, a2] of [[2.1, 0.28], [1, 0.95]]) { g.strokeStyle = `rgba(234,228,218,${al * f * a2})`; g.lineWidth = w * k2 * (0.75 + r() * 0.5); g.beginPath(); g.moveTo(x, y); g.lineTo(x1, y1); g.stroke(); }
+        x = x1; y = y1;
       }
     }
   }
@@ -181,8 +187,8 @@ export function fieldMaterial(map, { detail = 1, bump = 0.012, roughness = 1, fl
         // between bare soil and grass the turf breaks up into tufts
         float tuft = smoothstep(0.3, 0.7, fg + (t1 * 0.9 + t2 * 0.8) * 4.0 * fg * (1.0 - fg));
         float eg = fg * (1.0 - fg) * 4.0 * fmid;
-        vec3 soil = fc * mix(vec3(1.0), vec3(1.16, 0.93, 0.84), eg) * (1.0 + (e1 * 1.15 * fieldNear + e2 * 0.95 * fmid) * uFieldK.x);
-        vec3 sward = fc * mix(vec3(1.0), vec3(0.80, 1.03, 0.78), eg) * (1.0 + (t1 * 1.5 * fieldNear + t2 * 0.95 * fmid) * uFieldK.x);
+        vec3 soil = fc * mix(vec3(1.0), vec3(1.16, 0.93, 0.84), eg) * (1.0 + (e1 * 1.15 * fieldNear + e2 * 0.75 * fmid) * uFieldK.x);
+        vec3 sward = fc * mix(vec3(1.0), vec3(0.80, 1.03, 0.78), eg) * (1.0 + (t1 * 1.5 * fieldNear + t2 * 0.8 * fmid) * uFieldK.x);
         diffuseColor.rgb = max(mix(soil, sward, tuft), vec3(0.012));
         fieldRelief = mix(e1 + e2 * 0.7, t1 * 1.4, tuft);
       }`)
@@ -204,8 +210,8 @@ export function fieldMaterial(map, { detail = 1, bump = 0.012, roughness = 1, fl
 
 // ---------------------------------------------------------------- paintings
 const C = {
-  upper: [190, 119, 70], upperHi: [207, 142, 92], upperLo: [167, 96, 55],
-  hockey: [172, 88, 50], hockeyHi: [198, 121, 76], hockeyLo: [139, 66, 38],
+  upper: [192, 130, 84], upperHi: [207, 151, 106], upperLo: [171, 108, 68],
+  hockey: [178, 104, 68], hockeyHi: [198, 132, 92], hockeyLo: [152, 84, 55],
   plot: [156, 122, 78], plotGrass: [124, 118, 62], plotBare: [172, 112, 68],
 };
 const speck = (m, r, n, rgb, al, s0, s1) => { const g = m.g; for (let k = 0; k < n; k++) { g.fillStyle = `rgba(${rgb},${al * (0.3 + r() * 0.7)})`; const s = s0 + r() * (s1 - s0); g.beginPath(); g.ellipse(r() * m.w, r() * m.h, s, s * (0.4 + r() * 0.6), r() * 3, 0, 7); g.fill(); } };
@@ -244,7 +250,7 @@ export function paintOldGround(W, H, L1, L2) {
   T([[90, 77], [92, 66], [84, 48], [60, 34], [38, 31], [30, 38]], 0.22); T([[104, 14], [80, 12], [52, 17], [34, 26]], 0.15); T([[200, 64], [170, 66], [140, 60], [118, 50], [112, 34]], 0.2);
   T([[198, 12], [172, 11], [146, 16], [124, 25], [115, 40]], 0.13); T([[86, 76], [72, 60], [46, 52], [32, 46]], 0.12, '226,172,124'); T([[208, 58], [222, 46], [236, 34], [244, 22]], 0.16, '120,84,50');
   for (let k = 0; k < 5; k++) { const v = 12 + k * 13 + r() * 5; m.tyres([[28, v], [60, v + r() * 2], [100, v + 1]], 2.6, '206,146,96', 0.07, 1.1); }
-  speck(m, r, 900, '92,44,24', 0.3, 0.04, 0.22); speck(m, r, 900, '226,178,132', 0.28, 0.05, 0.3);
+  m.grain(11, 0.16); speck(m, r, 900, '92,44,24', 0.3, 0.04, 0.22); speck(m, r, 900, '226,178,132', 0.28, 0.05, 0.3);
   // what is left of the lime: the goal line, the circle in front of it, a side line
   m.chalk([[L1(42) + 4, 30], [L1(42) + 4, 66]], 0.07, 0.5, r); m.chalk([[L2(42) - 4.5, 24], [L2(42) - 4.5, 60]], 0.07, 0.3, r);
   m.chalk([[112, 70], [146, 70.5]], 0.07, 0.25, r); m.chalk([[L2(42) - 10, 37], [L2(42) - 10, 47]], 0.07, 0.3, r);
@@ -263,8 +269,8 @@ export function paintTrack(W, H, u0, v0, track, infield, goals) {
     const mid = sst(34, 12, Math.abs(v - vm) + (a - 0.5) * 22) * sst(62, 34, Math.abs(u - 1) + (b - 0.5) * 22);
     q = mix3(q, mix3([150, 112, 84], [134, 108, 72], b), mid * (0.45 + 0.5 * sst(0.35, 0.65, b * 0.5 + a * 0.5)));
     for (const [gu, k] of [[goals[0][0], 1], [goals[1][0], 0.62]]) {
-      const du = (Math.abs(u - gu) - 13) / 13, dv = (v - vm + (a - 0.5) * 8) / 12, d = Math.hypot(du, dv) + (b - 0.5) * 0.9 + (c - 0.5) * 0.4;
-      q = mix3(q, mix3([178, 92, 58], [160, 98, 66], c), sst(1.0, 0.35, d) * k);
+      const du = (Math.abs(u - gu) - 13) / 13, dv = (v - vm + (a - 0.5) * 8) / 12, d = Math.hypot(du, dv) + (b - 0.5) * 1.5 + (c - 0.5) * 1.1;
+      q = mix3(q, mix3([176, 108, 76], [158, 106, 76], c), sst(0.95, 0.5, d) * k);
     }
     return q;
   });
@@ -286,6 +292,7 @@ export function paintTrack(W, H, u0, v0, track, infield, goals) {
   for (let k = 0; k < 7; k++) { poly(g, off(1.1 + k * 1.22)); g.strokeStyle = 'rgba(132,96,74,0.16)'; g.lineWidth = 0.6; g.setLineDash([11 + k * 2, 5]); g.stroke(); }
   g.setLineDash([]); g.restore();
   poly(g, infield); g.strokeStyle = 'rgba(92,74,48,0.4)'; g.lineWidth = 0.7; g.stroke(); poly(g, off(0.15)); g.strokeStyle = 'rgba(206,198,182,0.8)'; g.lineWidth = 0.14; g.stroke();
+  m.grain(12, 0.17);
   // lime on the pitch
   const ch = (pts, al, closed) => m.chalk(pts.map(loc), 0.07, al, r, closed), [a, b] = [goals[0][0], goals[1][0]], hw = 29;
   ch([[a, vm - hw], [a, vm + hw], [b, vm + hw], [b, vm - hw]], 0.3, true); ch([[1, vm - hw], [1, vm + hw]], 0.26);
@@ -322,6 +329,7 @@ export function paintCricket(x0, z0, W, H, oval, strip) {
   g.restore();
   for (const t of [L / 2 - 10, L / 2 + 10]) { const q = at(t, 0); m.blob(q[0], q[1], 3.2, 1.9, an, '176,104,74', 0.75); }
   for (let i = 1; i < 3; i++) { const q = at(L / 2 + i * 1.2, 7.5); m.blob(q[0] + 4, q[1], 9, 2.6, an + 0.12, '176,148,110', 0.4); }
+  m.grain(13, 0.17);
   const pathTo = (P) => { g.lineCap = 'round'; g.lineJoin = 'round'; for (const [w, al] of [[2.2, 0.16], [1.0, 0.3]]) { g.strokeStyle = `rgba(168,122,90,${al})`; g.lineWidth = w; g.beginPath(); P.forEach((p, i) => (i ? g.lineTo(...p) : g.moveTo(...p))); g.stroke(); } };
   pathTo([at(L - 2, 0), at(L + 12, 0.8), at(L + 24, -1)]); pathTo([at(3, 0), at(-10, 1.5), at(-24, 4)]);
   pathTo([[427 - x0, 386 - z0], [412 - x0, 389 - z0], [398 - x0, 383 - z0]]); pathTo([[427 - x0, 386 - z0], [418 - x0, 398 - z0], [408 - x0, 409 - z0]]);
@@ -337,7 +345,7 @@ export function paintCourtYard(W, H, { throwball, kho, tennis, basket }) {
   const out = (b, x, y) => Math.max(Math.abs(x - b[0]) - b[2], Math.abs(y - b[1]) - b[3]);
   m.pass(0.33, (x, y) => {
     const a = fbm(x / 14 + 1, y / 14 + 3), b = fbm(x / 4 + 8, y / 4), c = fbm(x / 1.3, y / 1.3 + 22);
-    let q = mix3([168, 92, 62], [186, 112, 78], sst(0.3, 0.7, b * 0.6 + a * 0.4)); q = mix3(q, [142, 76, 52], sst(0.55, 0.8, c * 0.6 + b * 0.4) * 0.6);
+    let q = mix3([170, 106, 76], [186, 124, 92], sst(0.3, 0.7, b * 0.6 + a * 0.4)); q = mix3(q, [146, 88, 64], sst(0.55, 0.8, c * 0.6 + b * 0.4) * 0.6);
     const courts = Math.min(out(tennis, x, y), out(basket, x, y)), play = Math.min(out(throwball, x, y), out(kho, x, y));
     // dusty, littered ground beside the fences and at the far end; only the courts stay red
     q = mix3(q, mix3([162, 130, 98], [140, 112, 84], b), sst(6.5, 1.5, courts + (b - 0.5) * 5) * 0.85);
@@ -350,6 +358,7 @@ export function paintCourtYard(W, H, { throwball, kho, tennis, basket }) {
   for (let k = 0; k < 6; k++) { const x = kho[0] - 6 + k * 2.3; m.tyres([[x, kho[1] + 24], [x + 0.6, kho[1]], [x + 1.6, throwball[1] + 3]], 1.5, k % 2 ? '204,136,100' : '128,66,44', 0.2); }
   for (let k = 0; k < 40; k++) m.blob(r() * W, r() * H, 1 + r() * 4, 0.6 + r() * 2, r() * 3, k % 2 ? '122,66,46' : '204,146,110', 0.12 + r() * 0.2);
   for (const b of [tennis, basket]) for (let k = 0; k < 900; k++) { const x = b[0] + b[2] + r() * 5, y = b[1] + (r() - 0.5) * 2.2 * b[3]; m.g.fillStyle = r() < 0.6 ? `rgba(72,56,42,${0.2 + r() * 0.3})` : `rgba(206,196,178,${0.2 + r() * 0.3})`; m.g.fillRect(x, y, 0.06 + r() * 0.14, 0.05 + r() * 0.1); }
+  m.grain(14, 0.16);
   const box = ([x, y, hx, hy], al) => m.chalk([[x - hx, y - hy], [x + hx, y - hy], [x + hx, y + hy], [x - hx, y + hy]], 0.085, al, r, true);
   box(throwball, 0.95);
   { const [x, y, hx, hy] = throwball; for (const s of [-1, 1]) { m.chalk([[x - hx, y + s * 1.6], [x + hx, y + s * 1.6]], 0.085, 0.9, r); m.chalk([[x - 1.2, y + s * hy * 0.62], [x + 1.2, y + s * hy * 0.62]], 0.07, 0.5, r); m.chalk([[x + s * (hx - 1.5), y - hy], [x + s * (hx - 1.5), y - hy + 1.4]], 0.07, 0.6, r); } }
@@ -362,15 +371,19 @@ export function paintCourtYard(W, H, { throwball, kho, tennis, basket }) {
 // acrylic surfaces: sun-faded, scuffed, patched where the top coat has worn through
 function acrylic(g, w, h, rgb, seed, k = 1) {
   const r = rng(seed); g.fillStyle = `rgb(${rgb})`; g.fillRect(0, 0, w, h);
-  for (let i = 0; i < 260; i++) { const v = r() < 0.5; g.fillStyle = v ? `rgba(255,250,235,${r() * 0.045 * k})` : `rgba(20,24,30,${r() * 0.05 * k})`; g.beginPath(); g.ellipse(r() * w, r() * h, 0.3 + r() * 2.6, 0.2 + r() * 1.6, r() * 3, 0, 7); g.fill(); }
-  for (let i = 0; i < 420; i++) { g.strokeStyle = `rgba(${r() < 0.5 ? '235,235,225' : '25,28,34'},${0.03 + r() * 0.08})`; g.lineWidth = 0.02 + r() * 0.03; const x = r() * w, y = r() * h, a = r() * 6.28, l = 0.2 + r() * 0.9; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); }
+  for (let i = 0; i < 150; i++) {
+    const v = r() < 0.55 ? '255,250,235' : '20,24,30', rad = 0.4 + r() * 2.8, al = r() * 0.085 * k; g.save(); g.translate(r() * w, r() * h); g.rotate(r() * 3); g.scale(rad, rad * (0.35 + r() * 0.6));
+    const q = g.createRadialGradient(0, 0, 0, 0, 0, 1); q.addColorStop(0, `rgba(${v},${al})`); q.addColorStop(0.6, `rgba(${v},${al * 0.5})`); q.addColorStop(1, `rgba(${v},0)`); g.fillStyle = q; g.fillRect(-1, -1, 2, 2); g.restore();
+  }
+  for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(${r() < 0.5 ? '240,238,225' : '22,26,32'},${r() * 0.12})`; const q = 0.02 + r() * 0.07; g.fillRect(r() * w, r() * h, q, q); }
+  for (let i = 0; i < 420; i++) { g.strokeStyle = `rgba(${r() < 0.5 ? '235,235,225' : '25,28,34'},${0.02 + r() * 0.05})`; g.lineWidth = 0.015 + r() * 0.02; const x = r() * w, y = r() * h, a = r() * 6.28, l = 0.2 + r() * 0.9; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); }
 }
 const LINE = 'rgba(232,232,224,0.92)';
 const courtCanvas = (w, h, px, draw) => canvasTex(Math.round(w * px), Math.round(h * px), (g) => { g.scale(px, px); draw(g); }, { repeat: false });
 export function basketballTex(W, H) {       // 15 x 28 m court with a 0.05 m margin of line
   return courtCanvas(W, H, 52, (g) => {
-    acrylic(g, W, H, '58,108,146', 81); const cx = W / 2; g.strokeStyle = LINE; g.lineWidth = 0.06;
-    const red = '166,92,74', disc = (x, y, rad, a0, a1) => { g.save(); g.beginPath(); g.arc(x, y, rad, a0, a1); g.clip(); acrylic(g, W, H, red, 82); g.restore(); g.beginPath(); g.arc(x, y, rad, a0, a1); g.stroke(); };
+    acrylic(g, W, H, '70,112,144', 81); const cx = W / 2; g.strokeStyle = LINE; g.lineWidth = 0.06;
+    const red = '164,100,84', disc = (x, y, rad, a0, a1) => { g.save(); g.beginPath(); g.arc(x, y, rad, a0, a1); g.clip(); acrylic(g, W, H, red, 82); g.restore(); g.beginPath(); g.arc(x, y, rad, a0, a1); g.stroke(); };
     disc(cx, H / 2, 1.8, 0, 7); g.beginPath(); g.moveTo(0, H / 2); g.lineTo(W, H / 2); g.stroke(); g.strokeRect(0.04, 0.04, W - 0.08, H - 0.08);
     for (const s of [1, -1]) {
       g.save(); if (s < 0) { g.translate(W, H); g.scale(-1, -1); }
@@ -386,7 +399,7 @@ export function basketballTex(W, H) {       // 15 x 28 m court with a 0.05 m mar
 }
 export function tennisTex(W, H) {
   return courtCanvas(W, H, 58, (g) => {
-    acrylic(g, W, H, '82,112,146', 85); const cx = W / 2, cy = H / 2, w = 10.97, h = 23.77; g.strokeStyle = LINE; g.lineWidth = 0.06;
+    acrylic(g, W, H, '92,118,146', 85); const cx = W / 2, cy = H / 2, w = 10.97, h = 23.77; g.strokeStyle = LINE; g.lineWidth = 0.06;
     g.strokeRect(cx - w / 2, cy - h / 2, w, h); g.strokeRect(cx - 4.115, cy - h / 2, 8.23, h); g.strokeRect(cx - 4.115, cy - 6.4, 8.23, 12.8);
     g.beginPath(); g.moveTo(cx, cy - 6.4); g.lineTo(cx, cy + 6.4); for (const s of [-1, 1]) { g.moveTo(cx, cy + s * h / 2); g.lineTo(cx, cy + s * (h / 2 - 0.2)); } g.stroke();
   });
@@ -394,9 +407,9 @@ export function tennisTex(W, H) {
 // the whole volleyball enclosure: two artificial-turf courts either side of an acrylic strip
 export function volleyTex(W, H, courts, strip) {
   return courtCanvas(W, H, 2048 / W, (g) => {
-    const r = rng(86); acrylic(g, W, H, '70,104,54', 87, 1.6);
+    const r = rng(86); acrylic(g, W, H, '86,116,66', 87, 1.6);
     for (let i = 0; i < 18; i++) { g.fillStyle = `rgba(${i % 2 ? '120,140,70' : '30,60,30'},0.07)`; g.fillRect(0, (i * H) / 18, W, H / 18); }
-    g.save(); g.beginPath(); g.rect(strip[0], 0, strip[1], H); g.clip(); acrylic(g, W, H, '78,132,98', 88, 1.8); g.restore();
+    g.save(); g.beginPath(); g.rect(strip[0], 0, strip[1], H); g.clip(); acrylic(g, W, H, '98,146,116', 88, 1.8); g.restore();
     for (const x of [strip[0], strip[0] + strip[1]]) { g.fillStyle = 'rgba(34,44,28,0.8)'; g.fillRect(x - 0.13, 0, 0.26, H); }
     g.lineWidth = 0.055;
     for (const [x, y] of courts) { g.strokeStyle = 'rgba(222,226,206,0.62)'; g.strokeRect(x - 4.5, y - 9, 9, 18); g.beginPath(); for (const o of [-3, 0, 3]) { g.moveTo(x - 4.5, y + o); g.lineTo(x + 4.5, y + o); } g.stroke(); }
@@ -405,8 +418,8 @@ export function volleyTex(W, H, courts, strip) {
 }
 export function kabaddiTex(W, H) {        // interlocking mats: red, blue lobbies, yellow edging
   return courtCanvas(W, H, 60, (g) => {
-    const r = rng(89); g.fillStyle = 'rgb(168,44,58)'; g.fillRect(0, 0, W, H);
-    g.fillStyle = 'rgb(54,88,158)'; for (const x of [1.1, W - 2.1]) g.fillRect(x, 1, 1, H - 2);
+    const r = rng(89); g.fillStyle = 'rgb(158,58,64)'; g.fillRect(0, 0, W, H);
+    g.fillStyle = 'rgb(64,94,148)'; for (const x of [1.1, W - 2.1]) g.fillRect(x, 1, 1, H - 2);
     g.strokeStyle = 'rgba(224,214,170,0.9)'; g.lineWidth = 0.05; g.strokeRect(1.1, 1, W - 2.2, H - 2); g.strokeRect(2.1, 1, W - 4.2, H - 2);
     g.beginPath(); for (const o of [0, -3.75, 3.75, -4.75, 4.75]) { g.moveTo(1.1, H / 2 + o); g.lineTo(W - 1.1, H / 2 + o); } g.stroke();
     g.strokeStyle = 'rgba(40,10,16,0.35)'; g.lineWidth = 0.018; for (let x = 0; x <= W; x++) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); } for (let y = 0; y <= H; y++) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
