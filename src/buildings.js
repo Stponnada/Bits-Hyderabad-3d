@@ -1,10 +1,12 @@
 import { createAcademicDetails, academicHeight, MAIN_ACADEMIC_ID, AUDITORIUM_ID } from './academic-buildings.js';
-import { surfaceMaps, facadeRoughness } from './surfaces.js';
+import { surfaceMaps } from './surfaces.js';
 import * as THREE from 'three';
 import { Geo, polyArea, centroid, pip, bbox, addFlatPoly } from './geo.js';
+import { hostelFamily, hostelWalls } from './hostel-blocks.js';
 import { messMaterials, buildMess } from './mess.js';
 import { layoutRoof, buildRoofProps } from './rooftops.js';
-import { STYLES, facade, plainTex, rng, curtainTex } from './textures.js';
+import { STYLES, facadeMaterial } from './facades.js';
+import { plainTex, rng, curtainTex } from './textures.js';
 
 const KIND_STYLE = {
   academic: 'academic', auditorium: 'auditorium', hostel: 'hostel', housing: 'housing', apartment: 'apartment',
@@ -25,13 +27,8 @@ export function buildBuildings(data, scene) {
   const wallMat = (style, levels, windows) => {
     const key = `w_${style}_${levels}_${windows ? 1 : 0}`;
     if (!mats.has(key)) {
-      const map = facade(style, levels, { windows });
-      const m = new THREE.MeshStandardMaterial({ map, roughnessMap: facadeRoughness(map), roughness: 1, metalness: 0 });
-      if (windows) {
-        m.emissiveMap = facade(style, levels, { windows, emissive: true });
-        m.emissive = new THREE.Color('#ffffff'); m.emissiveIntensity = 0;
-        nightMats.push(m);
-      }
+      const m = facadeMaterial(style, levels, windows);
+      if (windows) nightMats.push(m);
       mats.set(key, m);
     }
     return key;
@@ -70,8 +67,8 @@ export function buildBuildings(data, scene) {
   const roofProps = { tables: [], tanks: [], heads: [] };
   const r = rng(99);
 
-  function walls(pts, y0, H, par, isHole, style, levels, allowWin = true) {
-    const st = STYLES[style];
+  // `pick(p1, p2, len)` may give individual walls their own style (stair corners, balcony fronts)
+  function walls(pts, y0, H, par, isHole, baseStyle, levels, allowWin = true, pick = null) {
     const n = pts.length;
     const top = H + par;
     for (let i = 0; i < n; i++) {
@@ -79,12 +76,13 @@ export function buildBuildings(data, scene) {
       const dx = p2[0] - p1[0], dz = p2[1] - p1[1];
       const len = Math.hypot(dx, dz);
       if (len < 0.05) continue;
+      const style = (pick && pick(p1, p2, len, isHole)) || baseStyle, st = STYLES[style];
       let nx = dz / len, nz = -dx / len;
       if (isHole) { nx = -nx; nz = -nz; }
       const win = allowWin && len >= st.bayW * 0.62;
       const geo = G(wallMat(style, levels, win));
       const bays = Math.max(1, Math.round(len / st.bayW));
-      const u0 = win ? Math.floor(r() * 4) / 4 : 0;
+      const u0 = win ? Math.floor(r() * 4) / 4 + Math.floor(r() * 60) : 0;
       const u1 = win ? u0 + bays / 4 : len / st.bayW;
       const v0 = y0 / top;
       const a = [p1[0], y0, p1[1]], b = [p1[0], top, p1[1]], c = [p2[0], top, p2[1]], d = [p2[0], y0, p2[1]];
@@ -153,7 +151,7 @@ export function buildBuildings(data, scene) {
     const bc = centroid(b.outer);
     // the food kiosks under the trees by Shankar Bhavan are dark timber huts
     const hut = b.kind === 'kiosk' && bc[0] > 180 && bc[0] < 245 && bc[1] > -120 && bc[1] < -55;
-    const style = hut ? 'hut' : KIND_STYLE[b.kind] || 'civic';
+    const style = hut ? 'hut' : b.kind === 'hostel' ? hostelFamily(b) : KIND_STYLE[b.kind] || 'civic';
     const st = STYLES[style];
 
     if (b.kind === 'library') {
@@ -202,8 +200,9 @@ export function buildBuildings(data, scene) {
     }
     const hip = (b.kind === 'mess' || b.kind === 'auditorium') && b.holes.length === 0;
     const par = hip ? 0 : st.parapet;
-    walls(b.outer, 0, H, par, false, style, b.levels, b.kind !== 'utility' && !hut);
-    for (const h of b.holes) walls(h, 0, H, par, true, style, b.levels);
+    const pick = b.kind === 'hostel' ? hostelWalls(b) : null;
+    walls(b.outer, 0, H, par, false, style, b.levels, b.kind !== 'utility' && !hut, pick);
+    for (const h of b.holes) walls(h, 0, H, par, true, style, b.levels, true, pick);
     if (hip) {
       hipRoof(b.outer, H, b.kind === 'auditorium' ? 7.5 : 3.6, b.kind === 'auditorium' ? 'metal_pink' : 'metal_lilac');
     } else {
