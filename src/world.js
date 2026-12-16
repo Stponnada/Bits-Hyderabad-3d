@@ -1,6 +1,8 @@
 import { marineReserved } from './marine-drive-layout.js';
 import { groundMaterial } from './ground-detail.js';
 import { surfaceMaterial } from './surfaces.js';
+import { buildGateScene } from './gate.js';
+import { stoneTex } from './site-kit.js';
 import * as THREE from 'three';
 import { Geo, polyArea, centroid, pip, bbox, distToPoly, addFlatPoly, addRibbon } from './geo.js';
 import { rng, noiseTex, roadTex, kerbTex, paverTex, plainTex, grassTex, courtTex, signTex, canvasTex } from './textures.js';
@@ -532,21 +534,24 @@ export const GATE = { x: -55.5, z: -407, ang: Math.atan2(7, 21) };
 const GC = Math.cos(GATE.ang), GS = Math.sin(GATE.ang);
 export const gateLocal = (x, z) => { const dx = x - GATE.x, dz = z - GATE.z; return [dx * GC + dz * GS, -dx * GS + dz * GC]; };
 export const gateWorld = (u, v) => [GATE.x + u * GC - v * GS, GATE.z + u * GS + v * GC];
-const SIGN_END = 28.5;           // the blue sign walls run from the outer pillars (|u| = 15) to here
 const APRON_V = 0.8;             // campus paths and kerbs start just inside the gate line
-// asphalt apron joining the two gate lanes to the outside road junction (gate frame)
+// asphalt apron joining the two gate lanes to the outside road junction (gate frame); gate.js paints
+// the junction's real surfaces over it
 const APRON = [[-13.9, 1.1], [13.9, 1.1], [14.3, -3], [15.6, -7.4], [18, -10.3], [4, -10.8], [-3.8, -11.6],
   [-6.4, -14.6], [-8, -17.5], [-10.2, -14.5], [-12.4, -10.5], [-13.6, -6.5], [-13.9, -3]];
-// the bus stop in the wall notch right of the gate (mapped as a shelter), and the walk from the apron to it
-const STOP = { u: -26.1, v: -11.3, ang: Math.atan2(0.984, 0.178) };
 let gateBoundary = null;
-export function prepareGate(data) { gateBoundary = data.boundary; }
-// Places kept free of trees: the gate mouth (Marine Drive palms used to stand in the lanes), the line of
-// the sign walls, and the open verge between the wall and the westbound road where the bus stop is.
+export function prepareGate(data) {
+  gateBoundary = data.boundary;
+  // the roadside shrine is modelled with the gate (gate.js)
+  for (let i = data.buildings.length - 1; i >= 0; i--) if (data.buildings[i].id === 1462868035) data.buildings.splice(i, 1);
+}
+// Places kept free of scattered trees: the gate mouth (Marine Drive palms used to stand in the lanes), the
+// sign walls and rooms, the junction with its shelter, and the eucalyptus plantation planted by gate.js.
 export function gateClear(x, z) {
   const [u, v] = gateLocal(x, z);
   if (Math.hypot(u, v) < 17) return true;
-  if (Math.abs(v) < 2.4 && Math.abs(u) > 13 && Math.abs(u) < 52) return true;
+  if (Math.abs(u) < 30 && v < 6 && v > -18) return true;
+  if (u > -8 && u < 132 && v < -5 && v > -50 && gateBoundary && !pip(x, z, gateBoundary)) return true;
   if (u < -2 && u > -52 && v < 1 && v > -60 && gateBoundary && !pip(x, z, gateBoundary)) {
     // which side of the westbound road (junction (-3.8,-13.2) to (-42.7,-53.2)), and how far
     const side = (40 * (u + 3.8) - 38.9 * (v + 13.2)) / 55.8;
@@ -557,112 +562,33 @@ export function gateClear(x, z) {
 
 export function buildGate(data, scene) {
   const g = new THREE.Group();
-  const cream = surfaceMaterial('concrete', '#dfd4bf');
-  const W = 30, Hh = 9.2, beam = 1.7;
-  const box = (w, h, dd, x, y, z, m = cream) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, dd), m); b.position.set(x, y, z); b.castShadow = true; b.receiveShadow = true; g.add(b); return b; };
-  box(W, beam, 1.1, 0, Hh - beam / 2, 0);
-  for (const x of [-W / 2 + 0.6, W / 2 - 0.6]) box(1.2, Hh - beam, 1.1, x, (Hh - beam) / 2, 0);
-  for (const x of [-3.1, 3.1]) box(0.9, Hh - beam, 1.0, x, (Hh - beam) / 2, 0);
-  // guard cabin between the centre pillars
-  box(5.4, 3.3, 3.2, 0, 1.65, 0.6);
-  box(6.0, 0.25, 3.8, 0, 3.4, 0.6);
-  const glass = new THREE.MeshStandardMaterial({ color: '#1d2a30', roughness: 0.2, metalness: 0.5 });
-  box(3.6, 1.5, 0.08, 0, 1.9, -1.02, glass); box(3.6, 1.5, 0.08, 0, 1.9, 2.22, glass);
-  // lettering on both faces
-  const sign = canvasTex(1024, 176, (c, w) => {
-    const F = '"Helvetica Neue", Helvetica, Arial, sans-serif';
-    c.fillStyle = '#ead9bf'; c.fillRect(0, 0, w, 176);
-    c.fillStyle = '#6f6b64'; c.textBaseline = 'alphabetic';
-    c.font = `700 112px ${F}`; const wa = c.measureText('BITS ').width;
-    c.font = `300 112px ${F}`; const wb = c.measureText('Pilani').width;
-    const x = (w - wa - wb) / 2;
-    c.font = `700 112px ${F}`; c.fillText('BITS ', x, 108);
-    c.font = `300 112px ${F}`; c.fillText('Pilani', x + wa, 108);
-    c.font = `300 38px ${F}`; c.textAlign = 'center'; c.letterSpacing = '4px';
-    c.fillText('Hyderabad Campus', w / 2 + 2, 158);
-  }, { repeat: false });
-  const sm = new THREE.MeshStandardMaterial({ map: sign, roughness: 0.9 });
-  for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(9.4, 1.62), sm); p.position.set(0, Hh - beam / 2, s * 0.56); if (s < 0) p.rotation.y = Math.PI; g.add(p); }
-  // maroon gate leaves, swung open
-  const bars = canvasTex(256, 256, (c) => {
-    c.clearRect(0, 0, 256, 256); c.fillStyle = '#7d2634';
-    for (let x = 0; x < 256; x += 22) c.fillRect(x, 0, 6, 256);
-    c.fillRect(0, 0, 256, 10); c.fillRect(0, 150, 256, 10); c.fillRect(0, 246, 256, 10);
-  }, { repeat: false });
-  const gm = new THREE.MeshStandardMaterial({ map: bars, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.6, metalness: 0.4 });
-  const leaf = (px, dir, swing) => {
-    const piv = new THREE.Group(); piv.position.set(px, 0, 0);
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 3.6), gm); m.position.set(dir * 2.6, 1.8, 0); m.castShadow = true;
-    piv.add(m); piv.rotation.y = swing; g.add(piv);
-  };
-  leaf(-W / 2 + 1.2, 1, -1.25); leaf(-3.55, -1, 1.25); leaf(3.55, 1, -1.25); leaf(W / 2 - 1.2, -1, 1.25);
-  // blue institute sign walls either side, running from the outer pillars into the boundary wall;
-  // the lettering faces the road, the campus side is plain blue
-  // same pattern as the beam: the institute name bold, 'Pilani' and the campus line light
-  const blue = canvasTex(1280, 256, (c, w) => {
-    const F = '"Helvetica Neue", Helvetica, Arial, sans-serif';
-    c.fillStyle = '#27348b'; c.fillRect(0, 0, w, 256);
-    c.fillStyle = '#ffffff'; c.textBaseline = 'alphabetic';
-    const A = 'Birla Institute of Technology & Science, ', B = 'Pilani';
-    c.font = `700 52px ${F}`; const wa = c.measureText(A).width;
-    c.font = `300 52px ${F}`; const wb = c.measureText(B).width;
-    const x = (w - wa - wb) / 2;
-    c.font = `700 52px ${F}`; c.fillText(A, x, 124);
-    c.font = `300 52px ${F}`; c.fillText(B, x + wa, 124);
-    c.font = `300 40px ${F}`; c.textAlign = 'center'; c.letterSpacing = '3px';
-    c.fillText('Hyderabad Campus', w / 2 + 1.5, 196);
-  }, { repeat: false });
-  const blueFace = new THREE.MeshStandardMaterial({ map: blue, roughness: 0.8 });
-  const bluePlain = new THREE.MeshStandardMaterial({ color: '#27348b', roughness: 0.8 });
-  const signLen = SIGN_END - W / 2;
-  for (const s of [-1, 1]) box(signLen, 2.6, 0.4, s * (W / 2 + signLen / 2), 1.3, 0, [bluePlain, bluePlain, bluePlain, bluePlain, bluePlain, blueFace]);
-  buildBusStop(g);
+  g.name = 'Main gate';
+  buildGateScene(g, { wallMat: wallMaterial() });
   g.position.set(GATE.x, 0, GATE.z);
   g.rotation.y = -GATE.ang;
   scene.add(g);
   return g;
 }
 
-// A small bus stop in the wall notch right of the gate: concrete pad, steel posts, a white roof with a
-// glass side screens and a bench, with a concrete walk back to the gate apron.
-function buildBusStop(parent) {
-  const s = new THREE.Group();
-  s.position.set(STOP.u, 0, STOP.v); s.rotation.y = STOP.ang;      // local x along the stop, +z faces out
-  const concrete = surfaceMaterial('concrete', '#bdb8ae');
-  const steel = new THREE.MeshStandardMaterial({ color: '#5d646b', roughness: 0.45, metalness: 0.6 });
-  const white = new THREE.MeshStandardMaterial({ color: '#eceae4', roughness: 0.7 });
-  const glass = new THREE.MeshStandardMaterial({ color: '#b9d3da', roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide });
-  const wood = new THREE.MeshStandardMaterial({ color: '#8a6a4a', roughness: 0.8 });
-  const B = (w, h, d, x, y, z, m, grp = s) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = m !== glass; b.receiveShadow = true; grp.add(b); return b; };
-  B(10.4, 0.16, 4.4, 0, 0.08, 0.2, concrete);                                   // pad
-  for (const x of [-4.6, -2.3, 0, 2.3, 4.6]) B(0.12, 2.6, 0.12, x, 1.46, -1.55, steel);     // back posts
-  for (const x of [-4.6, 4.6]) B(0.12, 2.5, 0.12, x, 1.41, 1.45, steel);                 // front posts
-  B(9.3, 0.9, 0.08, 0, 0.62, -1.55, white);                                     // low back panel
-  B(9.3, 1.3, 0.03, 0, 1.72, -1.55, glass);                                     // glazed upper back
-  for (const x of [-4.62, 4.62]) B(0.03, 1.9, 2.4, x, 1.2, -0.35, glass);       // side screens
-  const roof = B(10.6, 0.16, 4.3, 0, 2.86, 0, white); roof.rotation.x = -0.04;  // falls gently to the back
-  B(7.2, 0.06, 0.46, 0, 0.5, -1.15, wood);                                      // bench
-  for (const x of [-3.3, 0, 3.3]) B(0.08, 0.34, 0.4, x, 0.33, -1.15, steel);
-  parent.add(s);
-  // concrete walk from the apron's edge to the front of the stop (gate frame)
-  const walk = new THREE.Mesh(new THREE.BoxGeometry(1, 0.12, 2.4), concrete);
-  const a = [-12.8, -10.4], b = [STOP.u + 0.984 * 2.3, STOP.v + 0.178 * 2.3];
-  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-  walk.scale.x = len; walk.position.set((a[0] + b[0]) / 2, 0.06, (a[1] + b[1]) / 2);
-  walk.rotation.y = -Math.atan2(b[1] - a[1], b[0] - a[0]); walk.receiveShadow = true;
-  parent.add(walk);
-}
-
 // boundary wall pieces replaced by the gate, its sign walls and their connections
-const JOIN_U = 50;
 function gateSkip(x, z) {
   const [u, v] = gateLocal(x, z);
-  return (u > -28.6 && u <= 0 && v > -6.7 && v < 6) || (u >= 0 && u < JOIN_U && v > -12 && v < 6);
+  return u > -30.5 && u < 27.6 && v > -16.2 && v < 8;
 }
 
+// Dressed granite blocks in courses under a concrete coping, as seen beside the gate.
+let WALL = null;
+const wallMaterial = () => (WALL ||= new THREE.MeshStandardMaterial({ map: wallTile(), roughness: 0.95 }));
+const wallTile = () => { const t = stoneTex().clone(); t.repeat.set(0.5, 0.5); t.needsUpdate = true; return t; };
+
 export function buildBoundaryWall(data, scene, height) {
-  const geo = new Geo();
+  const geo = new Geo(), cope = new Geo();
   const b = data.boundary;
+  const piece = (mx, mz, l, ang) => {
+    const y = height(mx, mz);
+    geo.box(mx, mz, l, 0.35, y - 0.3, y + 1.95, ang, 1);
+    cope.box(mx, mz, l, 0.44, y + 1.95, y + 2.07, ang, 0.25);
+  };
   for (let i = 0; i < b.length; i++) {
     const p = b[i], q = b[(i + 1) % b.length];
     const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
@@ -682,22 +608,14 @@ export function buildBoundaryWall(data, scene, height) {
       }
       if (crossing) continue;
       const l = len / k;
-      geo.box(mx, mz, l + 0.05, 0.35, height(mx, mz) - 0.3, height(mx, mz) + 2.3, Math.atan2(c[1] - a[1], c[0] - a[0]), 0.25);
+      piece(mx, mz, l + 0.05, Math.atan2(c[1] - a[1], c[0] - a[0]));
     }
   }
-  // the wall meets the ends of the blue sign walls: straight back into the notch on the right,
-  // and on a slight angle on the left to where the mapped wall line resumes
-  let left = null;
-  for (let i = 0; i < b.length && !left; i++) {
-    const [pu, pv] = gateLocal(...b[i]), [qu, qv] = gateLocal(...b[(i + 1) % b.length]);
-    if ((pu - JOIN_U) * (qu - JOIN_U) <= 0 && Math.abs(pv) < 15 && pu !== qu) left = [JOIN_U, pv + ((qv - pv) * (JOIN_U - pu)) / (qu - pu)];
+  const g = new THREE.Group(); g.name = 'Boundary wall';
+  for (const [k, mat] of [[geo, wallMaterial()], [cope, surfaceMaterial('concrete', '#a8a192')]]) {
+    const m = new THREE.Mesh(k.build(), mat);
+    m.castShadow = true; m.receiveShadow = true; g.add(m);
   }
-  for (const [a, c] of [[[-SIGN_END, 0], [-28.7, -6.8]], [[SIGN_END, 0], left || [JOIN_U, -6]]]) {
-    const A = gateWorld(...a), C = gateWorld(...c), mx = (A[0] + C[0]) / 2, mz = (A[1] + C[1]) / 2;
-    geo.box(mx, mz, Math.hypot(C[0] - A[0], C[1] - A[1]) + 0.3, 0.35, height(mx, mz) - 0.3, height(mx, mz) + 2.3, Math.atan2(C[1] - A[1], C[0] - A[0]), 0.25);
-  }
-  const m = new THREE.Mesh(geo.build(), surfaceMaterial('concrete', '#cec6b5'));
-  m.castShadow = true; m.receiveShadow = true;
-  scene.add(m);
-  return m;
+  scene.add(g);
+  return g;
 }
