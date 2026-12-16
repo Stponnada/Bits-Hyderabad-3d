@@ -11,8 +11,6 @@ import { BAND } from './barrier.js';
 
 const CX = 60, CZ = -40, OUTER = 11000, MAP = 3600, SECTORS = 8;
 const DRONE = [87.5, -56.4];
-// Lambert materials get no light from the sky environment map; this makes up for it, slightly blue.
-const SKYLIT = new THREE.Color(1.5, 1.62, 1.66);
 const sst = THREE.MathUtils.smoothstep;
 
 // Young eucalyptus plantation, planted after the satellite image was taken.
@@ -125,7 +123,7 @@ export function buildSurroundings(scene, data, env) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
   const map = landTexture(); map.wrapS = map.wrapT = THREE.MirroredRepeatWrapping; map.anisotropy = 8;
-  const landMesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map, color: SKYLIT, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }));
+  const landMesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }));
   landMesh.name = 'Land to the horizon'; group.add(landMesh);
 
   // --- crowns, as camera-facing quads: [x, z, width, height, atlas cell, colour]
@@ -152,7 +150,7 @@ export function buildSurroundings(scene, data, env) {
     crowns.push([x, z, 60 * s, 11 * s, 3, pick('scrub')]);
   }
   const sector = (x, z) => Math.min(SECTORS - 1, Math.floor(((Math.atan2(z - DRONE[1], x - DRONE[0]) / (2 * Math.PI)) + 0.5) * SECTORS));
-  const crownMat = new THREE.MeshLambertMaterial({ map: crownTexture(), alphaTest: 0.4, color: SKYLIT });
+  const crownMat = new THREE.MeshLambertMaterial({ map: crownTexture(), alphaTest: 0.4 });
   crownMat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aPlace; attribute vec2 aCell;')
       .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = vec2((uv.x + aCell.x) * 0.25, uv.y);')
@@ -193,7 +191,7 @@ export function buildSurroundings(scene, data, env) {
   }
   for (let i = 0; i < 13; i++) blocks.push([-330 + i * 38 + (i > 5 ? 26 : 0), 2790 + (i % 3) * 16, 27, 62 + (i * 37 % 5) * 3, 24, 0.1, '#8b8f96']);      // the row of high-rises to the south
   for (const [x, z, w, h, d, c] of [[60, -2650, 60, 46, 22, '#d8d6d0'], [940, -2300, 34, 40, 20, '#cfcdc6'], [1500, -930, 80, 12, 30, '#b5766a'], [1010, -640, 9, 22, 9, '#b8b2a4'], [1040, -655, 12, 18, 12, '#c4beb0'], [-760, -1130, 60, 9, 26, '#ded9ca']]) blocks.push([x, z, w, h, d, 0.3, c]);
-  const boxGeo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), boxMat = new THREE.MeshLambertMaterial({ color: new THREE.Color(1.9, 1.95, 2.0) }), o = new THREE.Object3D();
+  const boxGeo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), boxMat = new THREE.MeshLambertMaterial({ color: '#ffffff' }), o = new THREE.Object3D();
   for (let s = 0; s < SECTORS; s += 2) {
     const list = blocks.filter((b) => sector(b[0], b[1]) >> 1 === s >> 1); if (!list.length) continue;
     const m = new THREE.InstancedMesh(boxGeo, boxMat, list.length); m.name = 'Distant towns';
@@ -201,8 +199,7 @@ export function buildSurroundings(scene, data, env) {
     m.computeBoundingSphere(); group.add(m);
   }
 
-  // --- night: lamps and windows scattered to the horizon
-  for (let i = 0; i < 1500; i++) { const a = r() * 6.283, d = 900 + Math.sqrt(r()) * 6800, x = CX + Math.cos(a) * d, z = CZ + Math.sin(a) * d; if (!pip(x, z, PLANTATION)) lights.push([x, 6 + r() * 10, z, r()]); }
+  // --- night: lamps and windows of those towns (main.js scatters the wider city lights)
   const lp = [], lc = [];
   for (const [x, y, z, k] of lights) { lp.push(x, land(x, z) + y, z); col.set(k < 0.55 ? '#e8ecff' : k < 0.9 ? '#ffc98a' : '#ff9a4a').multiplyScalar(0.35 + r() * 0.65); lc.push(col.r, col.g, col.b); }
   const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3)); lg.setAttribute('color', new THREE.Float32BufferAttribute(lc, 3));
