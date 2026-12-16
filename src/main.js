@@ -44,6 +44,7 @@ if (import.meta.env.DEV) { addEventListener('beforeunload', saveDevView); import
 const $ = (id) => document.getElementById(id);
 
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: qs.has('shot') });
+renderer.debug.checkShaderErrors = import.meta.env.DEV;      // reading the logs stalls the page until each shader is built
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
@@ -246,7 +247,7 @@ function lightTheLamps() {
 // Loading screen: each stage names what is being built and advances the bar by its share of the
 // total build time (weights measured on a typical laptop). Yielding a frame between stages lets
 // the page repaint, since the builders themselves are synchronous.
-const STAGE_TOTAL = 100.5;
+const STAGE_TOTAL = 43.7;      // seconds on a 2018 Intel laptop
 let stageDone = 0;
 const stageLog = [];
 function stage(text, weight) {
@@ -256,17 +257,55 @@ function stage(text, weight) {
   // glide toward the end of this stage over its expected time; a transform keeps animating on the
   // compositor even while the builder blocks the main thread
   const bar = $('bar');
-  if (bar) { bar.style.transitionDuration = weight * 270 + 'ms'; bar.style.transform = `scaleX(${Math.min(0.995, stageDone / STAGE_TOTAL)})`; }
+  if (bar) { bar.style.transitionDuration = weight * 1000 + 'ms'; bar.style.transform = `scaleX(${Math.min(0.995, stageDone / STAGE_TOTAL)})`; }
   const num = $('pct'); if (num) num.textContent = String(pct).padStart(2, '0') + '%';
   const log = $('log');
   if (log) log.innerHTML = stageLog.slice(-5).map((s, i, a) => `<li class="${i === a.length - 1 ? 'now' : ''}">${s.text}</li>`).join('');
   return new Promise((r) => { const t = setTimeout(r, 60); requestAnimationFrame(() => setTimeout(() => { clearTimeout(t); r(); }, 0)); });
 }
 
+/** Live progress within the current stage (0..1), for stages that can measure it. */
+function progress(f, text) {
+  const { weight } = stageLog.at(-1), done = stageDone - weight * (1 - f), bar = $('bar');
+  if (bar) { bar.style.transitionDuration = '150ms'; bar.style.transform = `scaleX(${Math.min(0.995, done / STAGE_TOTAL)})`; }
+  if ($('pct')) $('pct').textContent = String(Math.min(99, Math.floor((done / STAGE_TOTAL) * 100))).padStart(2, '0') + '%';
+  const now = document.querySelector('#log .now'); if (now && text) now.textContent = stageLog.at(-1).text = text;
+}
+
+// Build every shader and send every texture and mesh to the graphics card behind the loading screen, so
+// that nothing has to be prepared (and nothing freezes) while walking around.
+async function warmUp() {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  await stage('Compiling shaders', 14);
+  camera.updateMatrixWorld();
+  contactShading.compile();
+  const ready = () => renderer.info.programs.reduce((n, p) => n + (p.isReady() ? 1 : 0), 0);
+  for (let n = 0, all; ;) {
+    all = renderer.info.programs.length; n = ready();
+    progress(n / all, `Compiling shaders (${n} of ${all})`);
+    if (n >= all) break;
+    await wait(60);
+  }
+  await stage('Sending the campus to the graphics card', 6);
+  const groups = scene.children.filter((o) => !o.isLight && !o.isLightProbe && o !== sun.target && o !== sunNear.target), was = groups.map((o) => o.visible);
+  groups.forEach((o) => { o.visible = false; });
+  for (let i = 0, t = performance.now(); i < groups.length; i++) {
+    const g = groups[i], undo = [];
+    g.traverse((o) => { undo.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
+    shadowDirty = true; sun.shadow.needsUpdate = true; sunNear.shadow.needsUpdate = true;
+    contactShading.render();
+    for (const [o, v, c] of undo) { o.visible = v; o.frustumCulled = c; }
+    g.visible = false;
+    if (performance.now() - t > 120) { progress((i + 1) / groups.length); await wait(0); t = performance.now(); }
+  }
+  groups.forEach((o, i) => { o.visible = was[i]; });
+  shadowDirty = true;
+}
+
 async function init() {
-  await stage('Downloading the campus survey', 1);
+  await stage('Downloading the campus survey', 0.5);
   data = await (await fetch('campus.json')).json();
-  await stage('Surveying ' + data.areas.length + ' grounds, gardens and courts', 5);
+  await stage('Surveying ' + data.areas.length + ' grounds, gardens and courts', 1);
   // the mapped guard booths are replaced by the modelled gate
   data.buildings = data.buildings.filter((b) => { const c = centroid(b.outer); return !(b.kind === 'kiosk' && Math.hypot(c[0] - GATE.x, c[1] - GATE.z) < 26); });
   prepareGate(data);
@@ -284,50 +323,50 @@ async function init() {
   preparePool(data);
   prepareAcademicWalk();
   prepareNab(data);
-  await stage('Clearing everything beyond the walls', 0.5);
+  await stage('Clearing everything beyond the walls', 0.1);
   cullOutside(data);
-  await stage('Shaping the terrain', 2);
+  await stage('Shaping the terrain', 1.4);
   height = makeHeight(data.boundary);
   buildGround(data, scene, height, GARDEN.poly, FIELD, TRACK.cut, NAB_RECT);
-  await stage('Paving ' + data.roads.length + ' roads and footpaths', 1);
+  await stage('Paving ' + data.roads.length + ' roads and footpaths', 0.6);
   buildRoads(data, scene, height);
-  await stage('Raising ' + data.buildings.length + ' buildings', 7);
+  await stage('Raising ' + data.buildings.length + ' buildings', 2.5);
   const B = buildBuildings(data, scene);
   footprints = B.footprints; nightMats = B.nightMats;
-  await stage('Laying lawns, pitches and car parks', 2);
+  await stage('Laying lawns, pitches and car parks', 0.2);
   const A = buildAreas(data, scene, env, height);
-  await stage('Planting trees', 8);
+  await stage('Planting trees', 1);
   const trees = buildTrees(data, scene, height);
   treePopulation = { original: trees.original, added: trees.added, total: trees.count };
-  await stage('Growing the woodland', 8);
+  await stage('Growing the woodland', 3.8);
   await buildForest(scene, height, trees.forestTrees, trees.forestOriginals, renderer);
-  await stage('Placing ' + data.rocks.length + ' boulders and wiring the street lamps', 0.5);
+  await stage('Placing ' + data.rocks.length + ' boulders and wiring the street lamps', 0.8);
   buildRocks(data, scene, height);
   buildLamps(data, scene, env);
-  await stage('Building the main gate and roundabout', 1);
+  await stage('Building the main gate and roundabout', 0.3);
   buildGate(data, scene);
   buildRoundabout(scene, env);
-  await stage('Lining Marine Drive with palms', 1);
+  await stage('Lining Marine Drive with palms', 0.3);
   buildMarineDrive(scene);
-  await stage('Landscaping the Rock Garden', 2);
+  await stage('Landscaping the Rock Garden', 2.1);
   buildGarden(scene, height, env);
-  await stage('Detailing the hostels', 0.5);
+  await stage('Detailing the hostels', 0.2);
   buildHostels(scene, data, height, env);
   await stage('Marking out the sports fields', 2.5);
   buildSports(scene, height, env);
   buildPool(scene, height, env);
-  await stage('Finishing the academic blocks', 1);
+  await stage('Finishing the academic blocks', 1.8);
   buildAcademicWalk(scene, height, env);
   buildNab(scene, height, env);
-  await stage('Walling the campus and roofing the bike sheds', 1);
+  await stage('Walling the campus and roofing the bike sheds', 2.4);
   buildBoundaryWall(data, scene, height);
   buildBikeParks(data, scene, height);
   buildBackdrop(scene, data, height);
   buildSurroundings(scene, data, env);
-  await stage('Scattering grass and ground cover', 23);
+  await stage('Scattering grass and ground cover', 0.7);
   buildGroundCover(scene, height, data);
   footprints.push(...buildTown(scene, data, height, env).footprints);
-  await stage('Naming every place', 3);
+  await stage('Naming every place', 1.5);
   await document.fonts.load('600 40px Satoshi').catch(() => {});
 
   // labels
@@ -359,8 +398,7 @@ async function init() {
   if (qs.get('mode') === 'walk') setMode('walk');
   if (qs.has('ui')) document.body.classList.add('noui');
   $('stats').textContent = `${data.buildings.length} buildings · ${trees.count.toLocaleString()} trees · ${data.roads.length} road segments`;
-  await stage('Compiling shaders', 31);
-  await renderer.compileAsync(scene, camera).catch(() => {});
+  await warmUp();
   await stage('Ready', 0);
   $('bar').style.transitionDuration = '200ms'; $('bar').style.transform = 'scaleX(1)'; $('pct').textContent = '100%';
   $('boot').classList.add('ready');

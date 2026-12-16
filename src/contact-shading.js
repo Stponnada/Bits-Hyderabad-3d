@@ -32,6 +32,7 @@ function createBloom() {
   };
   return {
     texture: chain[0].texture, setThreshold(v) { first.uniforms.threshold.value = v; },
+    dispose() { chain.forEach((t) => t.dispose()); for (const m of [first, down, up]) m.dispose(); quad.dispose(); },
     resize(w, h) { chain.forEach((t, i) => t.setSize(Math.max(1, w >> (i + 2)), Math.max(1, h >> (i + 2)))); },
     render(renderer, source) {
       const auto = renderer.autoClear; renderer.autoClear = false;
@@ -123,6 +124,12 @@ export function createContactShading(renderer, scene, camera) {
       const scale = Math.min(0.5, 960 / w);
       ao.setSize(Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale)));
     },
+    // Shaders differ between drawing to the screen and to this pass's target, so they have to be compiled
+    // with the target bound: otherwise every one is built again, blocking, the first time it is seen.
+    compile(from = scene) {
+      renderer.setRenderTarget(target); renderer.compile(from, camera, scene); renderer.setRenderTarget(null);
+    },
+    dispose() { target.depthTexture.dispose(); target.dispose(); finished.dispose(); ao.dispose(); output.dispose(); bloom.dispose(); fxaa.material.dispose(); fxaa.dispose(); },
     render() {
       renderer.info.reset();
       renderer.setRenderTarget(target);

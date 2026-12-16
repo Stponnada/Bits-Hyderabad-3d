@@ -44,8 +44,21 @@ export function createStage({ renderer, camera, player, keys, quality = () => ({
   }
   function relight() { cur.light?.dispose?.(); cur.light = cur.room.selfLit ? { exposure: 1 } : lightRoom(renderer, cur.scene, cur.room, time()); cur.time = time(); }
 
+  // one set of screen buffers, belonging to the room you are in
+  function fitPost(q) {
+    if (!post || post.scene !== cur.scene) { post?.dispose(); post = createContactShading(renderer, cur.scene, camera); post.scene = cur.scene; size = ''; qSeen = ''; }
+    const k = `${innerWidth}|${innerHeight}|${renderer.getPixelRatio()}`, qk = `${q.ao}|${q.samples}`;
+    if (k !== size) { post.resize(innerWidth, innerHeight); size = k; }
+    if (qk !== qSeen) { post.setAO(q.ao && !cur.room.selfLit); post.setSamples(q.samples); qSeen = qk; }
+  }
+
   return {
     get room() { return cur; },
+    /** Build the open room's shaders on the driver's own threads, so the first look round does not stall. */
+    async prepare() {
+      fitPost(quality()); camera.updateMatrixWorld(); post.compile();
+      while (renderer.info.programs.some((p) => !p.isReady())) await new Promise((r) => setTimeout(r, 40));
+    },
     open(id, spawn) {
       cur = load(id); if (!cur.light || cur.time !== time()) relight(); else cur.light.use?.();
       const s = spawn || cur.room.spawn; vel.set(0, 0, 0);
@@ -81,11 +94,7 @@ export function createStage({ renderer, camera, player, keys, quality = () => ({
       camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
       room.update?.(now / 1000);
 
-      if (!post) post = createContactShading(renderer, cur.scene, camera), post.scene = cur.scene;
-      if (post.scene !== cur.scene) { post = createContactShading(renderer, cur.scene, camera); post.scene = cur.scene; size = ''; qSeen = ''; }
-      const q = quality(), k = `${innerWidth}|${innerHeight}|${renderer.getPixelRatio()}`, qk = `${q.ao}|${q.samples}`;
-      if (k !== size) { post.resize(innerWidth, innerHeight); size = k; }
-      if (qk !== qSeen) { post.setAO(q.ao && !room.selfLit); post.setSamples(q.samples); qSeen = qk; }
+      const q = quality(); fitPost(q);
       const e = renderer.toneMappingExposure;
       renderer.toneMappingExposure = (cur.light.exposure || 1) * (room.exposure || 1);
       if (!room.selfLit) { camera.updateMatrixWorld(); mirror.render(cur.scene, camera, room, renderer.toneMappingExposure, q.ao); }
@@ -104,7 +113,7 @@ export function createInteriors(g) {
 
   const css = document.createElement('style');
   css.textContent = `#door{left:50%;bottom:12vh;transform:translateX(-50%);padding:12px 18px;font-weight:700;font-size:15px;display:flex;gap:12px;align-items:center;cursor:pointer;color:var(--ink);z-index:2}
-#door[hidden]{display:none}body.inside #mapWrap,body.inside #labelHint{display:none}#veil{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .25s;z-index:2}#veil.on{opacity:1}
+#door[hidden]{display:none}body.inside #mapWrap,body.inside #labelHint{display:none}#veil{position:fixed;inset:0;background:#000;color:#fff;display:grid;place-items:center;font:600 18px Satoshi,system-ui,sans-serif;opacity:0;pointer-events:none;transition:opacity .25s;z-index:2}#veil.on{opacity:1}
 #rooms{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}#rooms button{text-align:left;cursor:pointer;border:1px solid var(--line);background:none;color:var(--ink);padding:18px;font:700 15px/1.2 var(--font)}#rooms button:hover{background:var(--ink);color:#000}`;
   document.head.appendChild(css);
   const prompt = document.createElement('button'); prompt.id = 'door'; prompt.className = 'panel'; prompt.hidden = true; document.body.appendChild(prompt);
@@ -138,10 +147,11 @@ export function createInteriors(g) {
       const was = inside ? back : { mode: player.mode, near: camera.near, far: camera.far, fov: camera.fov };
       say(''); await fade();
       camera.near = 0.04; camera.far = 160; camera.fov = 68; camera.updateProjectionMatrix();
-      stage.open(id, spawn); back = was; inside = true;
+      veil.textContent = 'Opening ' + (roomById(id)?.name || 'room') + '\u2026'; await new Promise((r) => setTimeout(r, 30));
+      stage.open(id, spawn); await stage.prepare(); back = was; inside = true;
       document.body.classList.add('inside'); keys.clear();
       document.getElementById('where').textContent = stage.room.def.name;
-    } catch (e) { console.error(e); } finally { busy = false; setTimeout(() => veil.classList.remove('on'), 60); }
+    } catch (e) { console.error(e); } finally { busy = false; setTimeout(() => { veil.classList.remove('on'); veil.textContent = ''; }, 60); }
   }
   /** Step out of the same door, facing away from it. */
   function leave() {
