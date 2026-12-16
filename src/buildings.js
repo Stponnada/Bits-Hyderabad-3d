@@ -1,8 +1,12 @@
 import { createAcademicDetails, academicHeight, MAIN_ACADEMIC_ID, AUDITORIUM_ID } from './academic-buildings.js';
-import { surfaceMaps, facadeRoughness } from './surfaces.js';
+import { surfaceMaps } from './surfaces.js';
 import * as THREE from 'three';
 import { Geo, polyArea, centroid, pip, bbox, addFlatPoly } from './geo.js';
-import { STYLES, facade, plainTex, rng, curtainTex } from './textures.js';
+import { hostelFamily, hostelWalls, hostelMaterials, buildHostelBlock, finishHostelBlocks } from './hostel-blocks.js';
+import { messMaterials, buildMess } from './mess.js';
+import { layoutRoof, buildRoofProps } from './rooftops.js';
+import { STYLES, facadeMaterial, roofMaterial } from './facades.js';
+import { plainTex, rng, curtainTex } from './textures.js';
 
 const KIND_STYLE = {
   academic: 'academic', auditorium: 'auditorium', hostel: 'hostel', housing: 'housing', apartment: 'apartment',
@@ -23,13 +27,8 @@ export function buildBuildings(data, scene) {
   const wallMat = (style, levels, windows) => {
     const key = `w_${style}_${levels}_${windows ? 1 : 0}`;
     if (!mats.has(key)) {
-      const map = facade(style, levels, { windows });
-      const m = new THREE.MeshStandardMaterial({ map, roughnessMap: facadeRoughness(map), roughness: 1, metalness: 0 });
-      if (windows) {
-        m.emissiveMap = facade(style, levels, { windows, emissive: true });
-        m.emissive = new THREE.Color('#ffffff'); m.emissiveIntensity = 0;
-        nightMats.push(m);
-      }
+      const m = facadeMaterial(style, levels, windows);
+      if (windows) nightMats.push(m);
       mats.set(key, m);
     }
     return key;
@@ -38,7 +37,7 @@ export function buildBuildings(data, scene) {
     if (!mats.has(key)) mats.set(key, new THREE.MeshStandardMaterial({ map: tex(), roughness: 0.9, metalness: 0, ...opts }));
     return key;
   };
-  simple('roof_concrete', () => plainTex('#b4afa3', 5, 0.1), surfaceMaps('concrete', '#b4afa3'));
+  mats.set('roof_concrete', roofMaterial(surfaceMaps('concrete', '#a5a29b').map));
   simple('roof_white', () => plainTex('#d9d7d0', 6, 0.08), surfaceMaps('concrete', '#d3d0c5'));
   simple('roof_blue', () => plainTex('#6f95c4', 7, 0.05, 8), { roughness: 0.55, metalness: 0.3 });
   simple('roof_pink', () => plainTex('#c79a98', 8, 0.05, 8), { roughness: 0.6, metalness: 0.2 });
@@ -48,6 +47,8 @@ export function buildBuildings(data, scene) {
   simple('glass', () => plainTex('#2f5560', 12, 0.03, 4), { roughness: 0.15, metalness: 0.6 });
   simple('orange', () => plainTex('#d2622c', 13, 0.04));
   if (!mats.has('curtain')) mats.set('curtain', new THREE.MeshStandardMaterial({ map: curtainTex(), roughness: 0.18, metalness: 0.55 }));
+
+  messMaterials(mats); hostelMaterials(mats);
 
   const academicDetails = createAcademicDetails({ G, mats, nightMats });
   const byId = new Map(data.buildings.map((b) => [b.id, b]));
@@ -63,10 +64,11 @@ export function buildBuildings(data, scene) {
   const footprints = [];
   const labels = [];
   const props = { panels: [], tanks: [], heads: [] };
+  const roofProps = { tables: [], tanks: [], heads: [] };
   const r = rng(99);
 
-  function walls(pts, y0, H, par, isHole, style, levels, allowWin = true) {
-    const st = STYLES[style];
+  // `pick(p1, p2, len)` may give individual walls their own style (stair corners, balcony fronts)
+  function walls(pts, y0, H, par, isHole, baseStyle, levels, allowWin = true, pick = null) {
     const n = pts.length;
     const top = H + par;
     for (let i = 0; i < n; i++) {
@@ -74,17 +76,24 @@ export function buildBuildings(data, scene) {
       const dx = p2[0] - p1[0], dz = p2[1] - p1[1];
       const len = Math.hypot(dx, dz);
       if (len < 0.05) continue;
+      const style = (pick && pick(p1, p2, len, isHole)) || baseStyle, st = STYLES[style];
       let nx = dz / len, nz = -dx / len;
       if (isHole) { nx = -nx; nz = -nz; }
       const win = allowWin && len >= st.bayW * 0.62;
       const geo = G(wallMat(style, levels, win));
       const bays = Math.max(1, Math.round(len / st.bayW));
-      const u0 = win ? Math.floor(r() * 4) / 4 : 0;
+      const u0 = win ? Math.floor(r() * 4) / 4 + Math.floor(r() * 60) : 0;
       const u1 = win ? u0 + bays / 4 : len / st.bayW;
-      const v0 = y0 / top;
-      const a = [p1[0], y0, p1[1]], b = [p1[0], top, p1[1]], c = [p2[0], top, p2[1]], d = [p2[0], y0, p2[1]];
-      if (!isHole) geo.quad(a, b, c, d, [nx, 0, nz], [u0, v0], [u0, 1], [u1, 1], [u1, v0]);
-      else geo.quad(d, c, b, a, [nx, 0, nz], [u1, v0], [u1, 1], [u0, 1], [u0, v0]);
+      const piece = (s0, s1, ya, yb) => {
+        const P = (s) => [p1[0] + (dx * s) / len, p1[1] + (dz * s) / len], [q1, q2] = [P(s0), P(s1)], ua = u0 + ((u1 - u0) * s0) / len, ub = u0 + ((u1 - u0) * s1) / len, va = ya / top, vb = yb / top;
+        const a = [q1[0], ya, q1[1]], b = [q1[0], yb, q1[1]], c = [q2[0], yb, q2[1]], d = [q2[0], ya, q2[1]];
+        if (!isHole) geo.quad(a, b, c, d, [nx, 0, nz], [ua, va], [ua, vb], [ub, vb], [ub, va]);
+        else geo.quad(d, c, b, a, [nx, 0, nz], [ub, va], [ub, vb], [ua, vb], [ua, va]);
+      };
+      const open = y0 === 0 && !isHole && pick?.opening?.(p1, p2);      // an entrance cut through the wall
+      if (open) { piece(0, open[0], 0, top); piece(open[1], len, 0, top); piece(open[0], open[1], open[2], top); }
+      else piece(0, len, y0, top);
+      const b = [p1[0], top, p1[1]], c = [p2[0], top, p2[1]];
       // parapet inner face
       if (par > 0.25) {
         const pg = G('roof_concrete');
@@ -135,6 +144,8 @@ export function buildBuildings(data, scene) {
   }
 
   for (const b of data.buildings) {
+    // modelled elsewhere (academic-buildings.js / nab.js): keep collision and label, draw nothing here
+    if (b.customModel) { const c = centroid(b.outer), H = b.customModel.height; if (!b.customModel.noFootprint) footprints.push({ outer: b.outer, bb: bbox(b.outer), holes: b.holes, h: H }); if (b.name) labels.push({ name: b.customModel.label || b.name, at: [c[0], H + 9, c[1]], major: true }); continue; }
     // TEMP diagnostic (revert after user confirms sheds 1/2/3): render the
     // washroom guess (id 360815486) as a solid blue box instead of kiosk style
     if (b.id === 360815486) {
@@ -146,7 +157,7 @@ export function buildBuildings(data, scene) {
     const bc = centroid(b.outer);
     // the food kiosks under the trees by Shankar Bhavan are dark timber huts
     const hut = b.kind === 'kiosk' && bc[0] > 180 && bc[0] < 245 && bc[1] > -120 && bc[1] < -55;
-    const style = hut ? 'hut' : KIND_STYLE[b.kind] || 'civic';
+    const style = hut ? 'hut' : b.kind === 'hostel' ? hostelFamily(b) : KIND_STYLE[b.kind] || 'civic';
     const st = STYLES[style];
 
     if (b.kind === 'library') {
@@ -187,10 +198,18 @@ export function buildBuildings(data, scene) {
       if (b.name) { const c = centroid(b.outer); labels.push({ name: b.name, at: [c[0], H + 9, c[1]], major: true }); }
       continue;
     }
+    const messH = b.kind === 'mess' ? buildMess(b, { G, walls }) : null;
+    if (messH) {
+      footprints.push({ outer: b.outer, bb: bbox(b.outer), holes: b.holes, h: messH });
+      const c = centroid(b.outer); labels.push({ name: b.name, at: [c[0], messH + 6, c[1]], major: true });
+      continue;
+    }
     const hip = (b.kind === 'mess' || b.kind === 'auditorium') && b.holes.length === 0;
     const par = hip ? 0 : st.parapet;
-    walls(b.outer, 0, H, par, false, style, b.levels, b.kind !== 'utility' && !hut);
-    for (const h of b.holes) walls(h, 0, H, par, true, style, b.levels);
+    const pick = b.kind === 'hostel' ? hostelWalls(b) : null;
+    walls(b.outer, 0, H, par, false, style, b.levels, b.kind !== 'utility' && !hut, pick);
+    for (const h of b.holes) walls(h, 0, H, par, true, style, b.levels, true, pick);
+    if (pick) buildHostelBlock(b, H, { G, walls, pick });
     if (hip) {
       hipRoof(b.outer, H, b.kind === 'auditorium' ? 7.5 : 3.6, b.kind === 'auditorium' ? 'metal_pink' : 'metal_lilac');
     } else {
@@ -201,7 +220,8 @@ export function buildBuildings(data, scene) {
 
     // rooftop clutter
     const area = Math.abs(polyArea(b.outer));
-    if (!hip && area > 500 && ['academic', 'hostel', 'apartment', 'housing', 'retail', 'medical'].includes(b.kind)) {
+    if (b.kind === 'hostel') layoutRoof(b, H, roofProps);
+    else if (!hip && area > 500 && ['academic', 'apartment', 'housing', 'retail', 'medical'].includes(b.kind)) {
       const bb = bbox(b.outer);
       const inside = (x, z) => pip(x, z, b.outer) && !b.holes.some((h) => pip(x, z, h));
       const place = (count, w, d, list, extra) => {
@@ -217,7 +237,6 @@ export function buildBuildings(data, scene) {
         }
       };
       if (b.kind === 'academic') place(Math.round(area / 260), 6, 4, props.panels);
-      if (b.kind === 'hostel') place(Math.round(area / 700), 6, 4, props.panels);
       place(Math.max(1, Math.round(area / 1100)), 2, 2, props.tanks);
       place(Math.max(1, Math.round(area / (b.kind === 'academic' ? 900 : 1600))), b.kind === 'academic' ? 6.6 : 4.5, b.kind === 'academic' ? 6.6 : 5.5, props.heads, { style });
     }
@@ -235,7 +254,13 @@ export function buildBuildings(data, scene) {
     G(key).box(h.x, h.z, 4.5, 5.5, h.y, h.y + 2.9, h.ang, 0.2);
   }
 
+  for (const h of roofProps.heads) {
+    G(wallMat('hostel', 1, false)).box(h.x, h.z, h.w, h.d, h.y, h.y + 2.7, h.ang, 0.2);
+    G('roof_concrete').box(h.x, h.z, h.w + 0.5, h.d + 0.5, h.y + 2.7, h.y + 2.88, h.ang, 0.12);
+  }
+
   const group = new THREE.Group();
+  buildRoofProps(group, roofProps); finishHostelBlocks(group);
   for (const [key, geo] of batches) {
     const mesh = new THREE.Mesh(geo.build(), mats.get(key));
     mesh.castShadow = true; mesh.receiveShadow = true;
