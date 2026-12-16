@@ -161,7 +161,7 @@ export function prepareHostelGrounds(data) {
         data.areas.push(red ? { kind: 'plaza', surface: 'dirt', name: '', pts: rect(m + 2.2, a1 - 4, c0 + 3.5, c1 - 3.5) } : { kind: 'pooldeck', name: '', pts: rect(m + 3, m + 3 + Math.min(10, a1 - m - 6), c0 + 4, c1 - 4) });
       }
       state.courts.push({ lines: [[a0 + 2, c0 + 1.6, m - 2.4, c0 + 1.6], [m + 2.4, c0 + 1.6, a1 - 2, c0 + 1.6], [a0 + 2, c1 - 1.6, m - 2.4, c1 - 1.6], [m + 2.4, c1 - 1.6, a1 - 2, c1 - 1.6], [a0 + 1.6, c0 + 2, a0 + 1.6, c1 - 2]].map((l) => [at(l[0], l[1]), at(l[2], l[3])]), inH, yellow: fam === 'hostelB' });
-      if (fam === 'hostelB') for (let i = 0; i < 9; i++) { const p = at(a0 + 5 + ((a1 - a0 - 10) * i) / 8, c1 - 3.6); if (inH(p) && i !== 4) extraPlants.push({ x: p[0], z: p[1], kind: 'bush', s: 0.9 }); }
+      if (fam === 'hostelB') for (let i = 0; i < 9; i++) { const p = at(a0 + 5 + ((a1 - a0 - 10) * i) / 8, c1 - 3.6); if (inH(p) && i !== 4) extraPlants.push({ x: p[0], z: p[1], kind: 'scrub', s: 0.6 }); }
     });
   }
   // forecourts
