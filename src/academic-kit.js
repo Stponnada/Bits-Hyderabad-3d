@@ -203,8 +203,8 @@ let shared = null;
 export function academicMaterials(nightMats) {
   if (shared) { if (nightMats) shared.night.forEach((m) => nightMats.includes(m) || nightMats.push(m)); return shared.mats; }
   const S = (o) => new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0, ...o });
-  const stone = metres(slabTex(['#c4b093', '#cbb698', '#bfa88d', '#c6a48f', '#b89a88', '#ad9f90', '#a08f82'], 8, 12, 718), 7.2);
-  const red = metres(slabTex(['#a65341', '#ad5946', '#9f4d3d', '#a4503f', '#93463a', '#b56450', '#87443b'], 8, 12, 730, { joint: 'rgba(70,30,24,.45)' }), 6.4);
+  const stone = metres(slabTex(['#c3af95', '#c8b499', '#bda991', '#c2a994', '#b9a28f', '#b4a594'], 8, 12, 718, { spread: 7, joint: 'rgba(70,58,48,.38)' }), 7.2);
+  const red = metres(slabTex(['#a85a48', '#ac5f4c', '#a35544', '#a65846', '#9b5143', '#b0664f'], 8, 12, 730, { spread: 7, joint: 'rgba(70,30,24,.36)' }), 6.4);
   const solar = canvasTex(256, 512, (g, w, h) => {                   // one 1.1 x 2.1 m module
     g.fillStyle = '#c3c9cc'; g.fillRect(0, 0, w, h); const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#2c5484'); gr.addColorStop(1, '#234671'); g.fillStyle = gr; g.fillRect(7, 7, w - 14, h - 14);
     g.strokeStyle = 'rgba(190,208,224,.4)'; g.lineWidth = 2; for (let i = 1; i < 6; i++) { g.beginPath(); g.moveTo(7 + i * 40.3, 7); g.lineTo(7 + i * 40.3, h - 7); g.stroke(); } for (let i = 1; i < 12; i++) { g.beginPath(); g.moveTo(7, 7 + i * 41.5); g.lineTo(w - 7, 7 + i * 41.5); g.stroke(); }

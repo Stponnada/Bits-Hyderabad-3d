@@ -299,7 +299,7 @@ export function createAcademicDetails({ mats: buildingMats, nightMats }) {
     const P = b.outer.map((p) => acadLocal(...p)), H = 17;
     // the lawn front: giant red piers over three open galleries with a glazed centre bay
     const F = k.face([-283.4, -63.4], [1, 0], 33.4, H), top = 14.7, L = F.len, c = L / 2, dp = 3;
-    const E = [[c - 2.9, c + 2.9]]; for (const s of [-1, 1]) { let x = c + s * (2.9 + 1.85); for (let i = 0; i < 4; i++) { const w = 2.15; E.push(s > 0 ? [x, x + w] : [x - w, x]); x += s * (w + 1.15); } } E.sort((p, q) => p[0] - q[0]);
+    const E = [[c - 2.9, c + 2.9]]; for (const s of [-1, 1]) { let x = c + s * (2.9 + 1.85); for (let i = 0; i < 4; i++) { const w = 1.85; E.push(s > 0 ? [x, x + w] : [x - w, x]); x += s * (w + 1.15); } } E.sort((p, q) => p[0] - q[0]);
     F.q('red', 0, L, top, H); F.row('red', 0, top, E, 1, null); F.q('cream', 0, L, 0.4, top, -dp); F.under('cream', 0, L, top, -dp, 0); F.top('granite', -3, L + 3, 0.42, -dp, 2.2);
     F.box('granite', -3, L + 3, 0, 0.42, 2.2, 2.6); F.box('granite', -3, L + 3, 0, 0.21, 2.6, 3);
     for (const [a, e] of E) { F.box('red', a - 1.5 < 0 ? 0 : a - 0.95, a - 0, 0.4, 1.4, 0, 0.12); F.box('red', e, Math.min(L, e + 0.95), 0.4, 1.4, 0, 0.12); }
