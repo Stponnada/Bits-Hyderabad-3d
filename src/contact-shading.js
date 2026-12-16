@@ -21,12 +21,13 @@ export function createContactShading(renderer, scene, camera) {
   Object.assign(output.uniforms, {
     tAO: { value: ao.gtaoMap }, tDepth: { value: target.depthTexture },
     contactStrength: { value: 0.38 },
+    grade: { value: new THREE.Vector4(1, 1, 0, 0) }, aspect: { value: 1 },
     clipNear: { value: camera.near }, clipFar: { value: camera.far },
   });
   output.material.fragmentShader = output.material.fragmentShader
     .replace('uniform sampler2D tDiffuse;', `uniform sampler2D tDiffuse;
       uniform sampler2D tAO; uniform sampler2D tDepth;
-      uniform float contactStrength; uniform float clipNear; uniform float clipFar;`)
+      uniform vec4 grade; uniform float aspect; uniform float contactStrength; uniform float clipNear; uniform float clipFar;`)
     .replace('gl_FragColor = texture2D( tDiffuse, vUv );', `
       gl_FragColor = texture2D(tDiffuse, vUv);
       float depth = texture2D(tDepth, vUv).r;
@@ -34,6 +35,19 @@ export function createContactShading(renderer, scene, camera) {
       float strength = contactStrength * (1.0 - smoothstep(100.0, 350.0, distance));
       gl_FragColor.rgb *= mix(1.0, clamp(texture2D(tAO, vUv).r, 0.0, 1.0), strength);
     `);
+  // Grade on the finished sRGB image: grade = (contrast, saturation, split tone, unused). The dither
+  // hides 8-bit banding in the sky.
+  output.material.fragmentShader = output.material.fragmentShader.replace(/}\s*$/, `
+      vec3 c = gl_FragColor.rgb;
+      float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      c = mix(vec3(luma), c, grade.y);
+      c = mix(c, c * c * (3.0 - 2.0 * c), (grade.x - 1.0) * 2.0);
+      c += grade.z * mix(vec3(-0.5, 0.0, 0.8), vec3(0.7, 0.2, -0.6), smoothstep(0.15, 0.75, luma));
+      vec2 q = (vUv - 0.5) * vec2(aspect, 1.0);
+      c *= 1.0 - 0.10 * smoothstep(0.35, 1.2, length(q));
+      float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+      gl_FragColor.rgb = c + (n - 0.5) / 255.0;
+    }`);
   output.renderToScreen = true;
   renderer.info.autoReset = false;
 
@@ -41,13 +55,14 @@ export function createContactShading(renderer, scene, camera) {
   const strength = () => { output.uniforms.contactStrength.value = aoOn ? (isNight ? 0.22 : 0.38) : 0; };
   return {
     setNight(night) { isNight = night; strength(); },
+    setGrade(...g) { output.uniforms.grade.value.set(...g); },
     // quality controls: ambient occlusion can be skipped and the multisample count lowered
     setAO(on) { aoOn = on; strength(); },
     setSamples(n) { const v = Math.min(n, renderer.capabilities.maxSamples); if (target.samples !== v) { target.samples = v; target.dispose(); } },
     resize(width, height) {
       const ratio = renderer.getPixelRatio();
       const w = Math.round(width * ratio), h = Math.round(height * ratio);
-      target.setSize(w, h);
+      target.setSize(w, h); output.uniforms.aspect.value = w / h;
       // Keep the contact pass light on retina displays; the main image remains
       // full resolution and multisampled for the foliage and building edges.
       const scale = Math.min(0.5, 960 / w);

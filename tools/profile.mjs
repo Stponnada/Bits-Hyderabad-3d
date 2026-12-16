@@ -6,8 +6,8 @@ const browser = await puppeteer.launch({ executablePath: '/Applications/Google C
 const page = await browser.newPage();
 await page.setViewport({ width: 1400, height: 820, deviceScaleFactor: +(process.env.DPR || 1) });
 page.on('pageerror', (e) => console.log('[pageerror]', e.message));
-await page.goto('http://localhost:5173/?shot=1&ui=0' + (process.env.Q || ''), { waitUntil: 'load' });
-await page.waitForFunction('window.__ready === true', { timeout: 120000 });
+await page.goto((process.env.URL || 'http://localhost:5173') + '/?shot=1&ui=0' + (process.env.Q || ''), { waitUntil: 'load' });
+await page.waitForFunction('window.__ready === true', { timeout: 400000 });
 for (const v of views) {
   const a = v.split(',').map(Number);
   const out = await page.evaluate(async (a) => {
