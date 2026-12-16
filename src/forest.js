@@ -43,6 +43,12 @@ function makeTrail(trees) {
     }
     pathPoints.push(best); previous = best;
   }
+  let clearest = -1;
+  for (let z = FOREST.z - 52; z < FOREST.z + 30; z += 2) {
+    let room = 9;
+    for (let a = 0; a <= 12; a += 2) for (const t of trees) room = Math.min(room, Math.hypot(trailX(z + a) - t.x, z + a - t.z) + a * 0.22);
+    if (room > clearest) { clearest = room; forestView.z = z; }
+  }
   forestView.x = trailX(forestView.z);
   forestView.yaw = THREE.MathUtils.radToDeg(Math.atan2(forestView.x - trailX(forestView.z + 10), -10));
   const bytes = new Uint8Array(64 * 4);
@@ -124,9 +130,6 @@ async function groundCanopy(data) {
 
 export async function buildForest(scene, height, allTrees, allOriginals, renderer) {
   const { trees: planted, data } = plantedTrees();
-  const country = createCountry(data, height, await groundCanopy(data), BAND + 10);
-  buildCanopy(scene, renderer, [...planted, ...country]);
-  if (!allTrees.length) return;
   const inPilot = (x, z) => pilotForestDistance(x, z) < 1;
   const trees = allTrees.filter((t) => inPilot(t.x, t.z));
   const originals = allOriginals.filter((t) => inPilot(t.x, t.z));
@@ -142,6 +145,8 @@ export async function buildForest(scene, height, allTrees, allOriginals, rendere
     load('ash.png', true), load('oak-color.jpg', true), load('oak-normal.jpg'),
     load('floor-color.jpg', true), load('floor-normal.jpg'), new GLTFLoader().loadAsync('/forest/grass.glb'),
   ]);
+  buildCanopy(scene, renderer, [...planted, ...createCountry(data, height, await groundCanopy(data), BAND + 10)], { bark: bark.image });
+  if (!allTrees.length) return;
   ash.wrapS = ash.wrapT = THREE.ClampToEdgeWrapping;
   root = new THREE.Group(); root.name = 'Woodland trail'; scene.add(root);
   const trail = makeTrail([...originals, ...trees]);

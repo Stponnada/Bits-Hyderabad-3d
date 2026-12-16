@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { leafAtlas } from './atlas.js';
 import { SPECIES, treeGeometry, groveGeometry } from './species.js';
-import { bakeImpostors, impostorMaterials, leafLight, ditherGLSL } from './impostor.js';
+import { bakeImpostors, impostorMaterials, leafLight, softShadow, ditherGLSL } from './impostor.js';
 
 const GROVES = {
   groveEuca: grid('euca', 'euca2', 4, 4.1, 0.94), groveMix: scatter([['round', 1], ['thorn', 1.2], ['scrub', 1.3], ['euca', 0.7], ['pongam', 0.9], ['thorn', 1.1], ['bare', 0.9], ['scrub', 1.5], ['round', 0.8], ['thorn', 1]], 17),
@@ -47,15 +47,16 @@ function meshMaterial(map, shared, own) {
       .replace('#include <map_fragment>', `float fn = floraNoise(); if (fn >= smoothstep(uLodIn.x, uLodIn.y, vDist) || fn < smoothstep(uLodOut.x, uLodOut.y, vDist)) discard;\n#include <map_fragment>`)
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
       .replace('#include <lights_lambert_pars_fragment>', leafLight('vLeaf'))
+      .replace('#include <lights_fragment_begin>', softShadow(THREE.ShaderChunk.lights_fragment_begin, 'vLeaf'))
       .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n irradiance *= uAmbient;');
   };
-  m.customProgramCacheKey = () => 'flora-mesh-v1';
+  m.customProgramCacheKey = () => 'flora-mesh-v2';
   return m;
 }
 
 // trees: { x, y, z, s, w, rot, species, color }
-export function buildCanopy(scene, renderer, trees) {
-  const atlas = leafAtlas();
+export function buildCanopy(scene, renderer, trees, photos) {
+  const atlas = leafAtlas(photos);
   const near = VARIANTS.map((v) => (SPECIES[v] ? treeGeometry(v, 'near') : groveGeometry(GROVES[v])));
   const baked = bakeImpostors(renderer, near, atlas);
   const shared = { uCam: { value: new THREE.Vector3() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uFloraTime: { value: 0 }, uAmbient: { value: 1 }, uRange: { value: 1e5 }, uLod: { value: new THREE.Vector2() } };
@@ -115,7 +116,7 @@ export function updateCanopy(camera, now) {
   state.sun ||= state.scene.children.find((c) => c.isDirectionalLight);
   if (state.sun) u.uSun.value.copy(state.sun.position).sub(state.sun.target.position).normalize();
   // Lambert foliage takes no image-based light, so let the hemisphere stand in for the sky it misses
-  u.uAmbient.value = 1 + (state.scene.environmentIntensity ?? 0) * 3.4;
+  u.uAmbient.value = 1 + (state.scene.environmentIntensity ?? 0) * 4.2;
   camera.updateMatrixWorld(); camera.getWorldDirection(dir);
   const stamp = `${Math.round(p.x * 1.5)}|${Math.round(p.y * 1.5)}|${Math.round(p.z * 1.5)}|${Math.round(dir.x * 24)}|${Math.round(dir.y * 24)}|${Math.round(dir.z * 24)}|${camera.aspect.toFixed(2)}|${camera.fov}`;
   if (stamp === state.stamp) return;

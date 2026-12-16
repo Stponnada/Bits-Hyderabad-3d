@@ -120,6 +120,8 @@ const sample = (shadow) => `
   fB /= fA.a; float fOff = fB.a * 2.0 - 1.0;
   diffuseColor.a = min(1.0, fA.a * (1.0 + fLod * 0.12));
 `;
+// Light scattered between leaves keeps a shaded crown well above black.
+export const softShadow = (chunk, leaf) => chunk.replace(/\? (getShadow\( directionalShadowMap[^;]*?\)) : 1\.0;/, `? mix(0.16 + 0.14 * ${leaf}, 1.0, $1) : 1.0;`);
 export const ditherGLSL = `
   float floraNoise() { return fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))); }
 `;
@@ -130,7 +132,7 @@ export const leafLight = (leaf) => `
   void RE_Direct_Flora(const in IncidentLight light, const in vec3 p, const in vec3 n, const in vec3 view, const in vec3 cn, const in LambertMaterial mat, inout ReflectedLight reflected) {
     float nl = dot(n, light.direction), leaf = ${leaf};
     float front = saturate((nl + 0.3 * leaf) / (1.0 + 0.3 * leaf));
-    float back = leaf * (1.0 - front) * (0.14 + 0.6 * pow(saturate(dot(view, -light.direction)), 4.0));
+    float back = leaf * (1.0 - front) * (0.24 + 0.7 * pow(saturate(dot(view, -light.direction)), 4.0));
     reflected.directDiffuse += light.color * BRDF_Lambert(mat.diffuseColor) * (front + back * vec3(1.35, 1.25, 0.45));
   }
   #undef RE_Direct
@@ -163,10 +165,10 @@ export function impostorMaterials(baked, shared) {
         #endif`)
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize((viewMatrix * vec4(fNw, 0.0)).xyz); vec3 nonPerturbedNormal = normal;')
       .replace('#include <lights_lambert_pars_fragment>', leafLight('1.0'))
-      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('vDirectionalShadowCoord[ i ]', 'fShadow'))
+      .replace('#include <lights_fragment_begin>', softShadow(THREE.ShaderChunk.lights_fragment_begin, '1.0').replace('vDirectionalShadowCoord[ i ]', 'fShadow'))
       .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n irradiance *= uAmbient;');
   };
-  material.customProgramCacheKey = () => 'flora-impostor-v1';
+  material.customProgramCacheKey = () => 'flora-impostor-v2';
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, alphaTest: 0.5, side: THREE.DoubleSide });
   depth.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);

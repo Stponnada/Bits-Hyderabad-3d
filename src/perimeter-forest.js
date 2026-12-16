@@ -83,7 +83,7 @@ function populate(cell) {
     const px = x + random() * 0.59, pz = z + random() * 0.59;
     if (shared.inPilot(px, pz)) continue;
     const coverage = forestGroundCover(px, pz);
-    if (coverage < 0.08 || random() > coverage * 0.55) continue;
+    if (coverage < 0.3 || random() > coverage * 0.55) continue;
     let occupied = false;
     for (let tx = Math.floor(px / 8) - 1; tx <= Math.floor(px / 8) + 1 && !occupied; tx++) {
       for (let tz = Math.floor(pz / 8) - 1; tz <= Math.floor(pz / 8) + 1 && !occupied; tz++) {

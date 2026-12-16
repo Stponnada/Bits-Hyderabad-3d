@@ -69,12 +69,25 @@ function crowned(o, level) {
     B.limb(pts, o.trunk, o.trunk * 0.72, mid ? 4 : 8, o.bark, bottom + 0.6);
     stems.push(tip);
   }
+  // A few heavy limbs divide the crown between them; smaller branches leave them at staggered heights.
+  const mains = [];
+  if (!o.leader) {
+    const m = Math.max(stems.length, o.mains ?? 4);
+    for (let k = 0; k < m; k++) mains.push({ a: (k / m) * 6.283 + r() * 0.5, stem: stems[k % stems.length], x: 0, y: 0, z: 0, n: 0 });
+    const turn = (p, q) => Math.abs(((p - q + 9.4248) % 6.2832) - 3.1416);
+    for (const l of lobes) { const a = Math.atan2(l.z, l.x); l.main = mains.reduce((p, q) => (turn(a, q.a) < turn(a, p.a) ? q : p)); const w = l.main; w.x += l.x; w.y += l.y; w.z += l.z; w.n++; }
+    for (const w of mains) if (w.n) {
+      const e = V(w.x / w.n * 0.85, w.y / w.n, w.z / w.n * 0.85), s0 = w.stem, low = V(s0.x * 0.92, s0.y * (0.82 + r() * 0.18), s0.z * 0.92);
+      w.pts = bez(low, V(low.x + (e.x - low.x) * 0.5 + (r() - 0.5) * 0.5, low.y + (e.y - low.y) * 0.4, low.z + (e.z - low.z) * 0.5 + (r() - 0.5) * 0.5), e, mid ? 2 : 5);
+      B.limb(w.pts, o.trunk * 0.6, o.trunk * 0.24, mid ? 3 : 6, o.bark, bottom + 0.4);
+    }
+  }
   lobes.forEach((l, li) => {
     const c = V(l.x, l.y, l.z), from = stems[li % stems.length];
-    const join = o.leader ? V(from.x * 0.6, Math.min(from.y, Math.max(o.fork * 0.35, l.y - l.r * 1.1)), from.z * 0.6) : from;
+    const join = o.leader ? V(from.x * 0.6, Math.min(from.y, Math.max(o.fork * 0.35, l.y - l.r * 1.1)), from.z * 0.6) : l.main.pts[mid ? 1 : 2 + (li % 3)];
     const d = c.distanceTo(join);
     const limb = bez(join, V(join.x + (c.x - join.x) * 0.42, join.y + (c.y - join.y) * 0.62 + (r() - 0.5) * 0.5, join.z + (c.z - join.z) * 0.42), c, mid ? 2 : 4);
-    const lr = Math.min(o.trunk * 0.5, 0.035 + d * 0.022);
+    const lr = Math.min(o.trunk * 0.4, 0.025 + d * 0.018);
     if (!mid || li % 2 === 0 || lobes.length < 7) B.limb(limb, lr, lr * 0.35, mid ? 3 : 5, o.bark, bottom + 0.4);
     const twigs = mid ? 0 : o.twigs ?? 4;
     for (let t = 0; t < twigs; t++) {
@@ -175,18 +188,18 @@ const tiers = (n, y0, y1, R) => (r) => {
 // ashoka columns round the playing fields, slender eucalyptus, thorny dry-season scrub, leafless
 // trees, bougainvillea and yellow tecoma, royal and fan palms, cycads.
 export const SPECIES = {
-  round: { seed: 11, lobes: dome(9, 2.5, 4.6, 1.45, 0.82), fork: 2.6, trunk: 0.2, bark: 'bark', tile: 'broad', cards: 300, card: 1.25, midStride: 3, midScale: 1.55 },
-  flame: { seed: 23, lobes: dome(8, 2.2, 4.9, 1.45, 0.95, 0.85), fork: 2.4, trunk: 0.19, bark: 'bark', tile: 'broad', accent: 'flame', accentShare: 0.2, cards: 280, card: 1.25, midStride: 3, midScale: 1.55 },
-  pongam: { seed: 37, lobes: dome(8, 2.1, 4.2, 1.4, 0.88), fork: 1.9, trunk: 0.17, bark: 'bark', tile: 'glossy', cards: 290, card: 1.15, midStride: 3, midScale: 1.55 },
-  rain: { seed: 41, lobes: dome(13, 4.0, 5.7, 1.35, 0.5, 0.34), fork: 2.5, trunk: 0.24, lean: 0.5, bark: 'bark', tile: 'feather', cards: 330, card: 1.45, under: -0.3, midStride: 3, midScale: 1.5, twigs: 5 },
-  pelto: { seed: 59, stems: 2, lobes: dome(10, 3.1, 5.6, 1.3, 0.62, 0.45), fork: 2.9, trunk: 0.16, bark: 'bark', tile: 'feather', tile2: 'glossy', share2: 0.35, cards: 280, card: 1.35, under: -0.3, midStride: 3, midScale: 1.55, twigs: 5 },
+  round: { seed: 11, lobes: dome(13, 2.45, 3.5, 1.25, 0.86, 1.15), fork: 2.0, trunk: 0.2, bark: 'bark', tile: 'broad', cards: 470, card: 1.0, midStride: 4, midScale: 1.75 },
+  flame: { seed: 23, lobes: dome(12, 2.15, 3.7, 1.25, 0.95, 1.4), fork: 2.1, trunk: 0.19, bark: 'bark', tile: 'broad', accent: 'flame', accentShare: 0.16, cards: 440, card: 1.0, midStride: 4, midScale: 1.75 },
+  pongam: { seed: 37, lobes: dome(12, 2.1, 3.1, 1.2, 0.92, 1.2), fork: 1.6, trunk: 0.17, bark: 'bark', tile: 'glossy', cards: 450, card: 0.95, midStride: 4, midScale: 1.75 },
+  rain: { seed: 41, lobes: dome(18, 3.9, 4.6, 1.2, 0.66, 0.6), fork: 2.3, trunk: 0.24, lean: 0.5, bark: 'bark', tile: 'feather', cards: 560, card: 1.1, under: -0.6, midStride: 4, midScale: 1.75, twigs: 5 },
+  pelto: { seed: 59, stems: 2, lobes: dome(14, 3.0, 4.5, 1.1, 0.8, 0.9), fork: 2.6, trunk: 0.16, bark: 'bark', tile: 'feather', tile2: 'glossy', share2: 0.35, cards: 470, card: 1.05, under: -0.6, midStride: 4, midScale: 1.75, twigs: 5 },
   terminalia: { seed: 67, leader: true, lobes: tiers(5, 3.1, 7.6, 3.6), fork: 7.6, trunk: 0.15, lean: 0.05, bark: 'bark', tile: 'small', tile2: 'glossy', share2: 0.3, cards: 380, card: 1.1, under: -2, lift: 0, midStride: 3, midScale: 1.5, twigs: 2 },
   ashoka: { seed: 71, leader: true, lobes: column(7, 1.7, 8.2, 1.0, 0.42, 0.14, 1.15), fork: 8, trunk: 0.11, lean: 0.05, bark: 'bark', tile: 'ashoka', hang: true, cards: 190, card: 1.15, under: -2, midStride: 3, midScale: 1.5, twigs: 0 },
-  euca: { seed: 83, leader: true, lobes: column(9, 5.2, 12.4, 1.55, 0.9, 1.25, 0.85), fork: 12, trunk: 0.13, lean: 0.5, bark: 'pale', tile: 'euca', hang: true, cards: 230, card: 1.5, under: -2, midStride: 3, midScale: 1.5, twigs: 2 },
-  euca2: { seed: 97, leader: true, stems: 2, lobes: column(8, 4.6, 11.2, 1.45, 0.8, 1.5, 0.85), fork: 10.8, trunk: 0.1, lean: 0.6, bark: 'pale', tile: 'euca', hang: true, cards: 200, card: 1.5, under: -2, midStride: 3, midScale: 1.5, twigs: 2 },
-  thorn: { seed: 103, stems: 3, lobes: dome(8, 2.3, 2.5, 1.0, 0.58, 0.4), fork: 1.3, trunk: 0.085, bark: 'bark', tile: 'feather', tile2: 'twig', share2: 0.35, cards: 150, card: 1.25, under: -0.5, midStride: 3, midScale: 1.5, twigs: 4 },
-  scrub: { seed: 113, stems: 3, lobes: dome(7, 1.7, 1.5, 0.95, 0.75, 0.5), fork: 0.8, trunk: 0.06, bark: 'bark', tile: 'dry', tile2: 'small', share2: 0.35, cards: 130, card: 1.1, midStride: 3, midScale: 1.5, twigs: 2 },
-  bare: { seed: 127, stems: 2, lobes: dome(9, 2.4, 4.2, 1.15, 0.8, 0.6), fork: 2.0, trunk: 0.12, bark: 'pale', tile: 'twig', tile2: 'dry', share2: 0.3, cards: 130, card: 1.5, lift: 0.5, midStride: 2, midScale: 1.25, twigs: 5 },
+  euca: { seed: 83, leader: true, lobes: column(15, 4.4, 12.6, 1.2, 0.75, 1.3, 0.8), fork: 12, trunk: 0.13, lean: 0.5, bark: 'pale', tile: 'euca', hang: true, cards: 260, card: 1.3, under: -2, midStride: 3, midScale: 1.5, twigs: 2 },
+  euca2: { seed: 97, leader: true, stems: 2, lobes: column(13, 3.9, 11.4, 1.15, 0.7, 1.6, 0.8), fork: 10.8, trunk: 0.1, lean: 0.6, bark: 'pale', tile: 'euca', hang: true, cards: 230, card: 1.3, under: -2, midStride: 3, midScale: 1.5, twigs: 2 },
+  thorn: { seed: 103, stems: 3, lobes: dome(10, 2.2, 1.9, 0.95, 0.66, 0.75), fork: 1.0, trunk: 0.085, bark: 'bark', tile: 'feather', tile2: 'twig', share2: 0.35, cards: 230, card: 1.0, under: -0.5, midStride: 3, midScale: 1.5, twigs: 4 },
+  scrub: { seed: 113, stems: 3, lobes: dome(7, 1.7, 1.5, 0.95, 0.75, 0.5), fork: 0.8, trunk: 0.06, bark: 'bark', tile: 'dry', tile2: 'small', share2: 0.35, cards: 190, card: 0.9, midStride: 3, midScale: 1.5, twigs: 2 },
+  bare: { seed: 127, stems: 2, lobes: dome(10, 2.3, 3.6, 1.1, 0.8, 0.9), fork: 1.8, trunk: 0.12, bark: 'pale', tile: 'twig', tile2: 'dry', share2: 0.3, cards: 130, card: 1.5, lift: 0.5, midStride: 2, midScale: 1.25, twigs: 5 },
   bougain: { seed: 131, stems: 3, lobes: dome(7, 1.5, 1.3, 0.85, 0.75, 0.55), fork: 0.7, trunk: 0.05, bark: 'bark', tile: 'bougain', tile2: 'small', share2: 0.3, cards: 130, card: 1.0, midStride: 3, midScale: 1.5, twigs: 0 },
   tecoma: { seed: 139, stems: 3, lobes: dome(7, 1.5, 1.7, 0.95, 0.85, 0.6), fork: 0.9, trunk: 0.06, bark: 'bark', tile: 'yellow', tile2: 'small', share2: 0.35, cards: 140, card: 1.05, midStride: 3, midScale: 1.5, twigs: 0 },
   palm: { palm: true, seed: 149, trunk: [6.6, 0.25], shaft: 1.2, fronds: 17, length: 3.5, width: 0.95, rise: [-0.25, 1.35], droop: 0.95 },

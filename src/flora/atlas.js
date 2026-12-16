@@ -60,7 +60,7 @@ function spray(g, r, o) {
 // doubly pinnate foliage (rain tree, gulmohar, prosopis): feathers of tiny leaflets
 function feather(g, r, { fronds, hue, sat, lum, dry = 0.08 }) {
   const list = [];
-  for (let k = 0; k < fronds; k++) list.push({ a: -Math.PI / 2 + (r() - 0.5) * 2.5, d: r(), x: 256 + (r() - 0.5) * 90, y: 480 - r() * 190, L: 170 + r() * 130 });
+  for (let k = 0; k < fronds; k++) list.push({ a: -Math.PI / 2 + (r() - 0.5) * 2.5, d: r(), x: 256 + (r() - 0.5) * 190, y: 470 - r() * 270, L: 120 + r() * 120 });
   for (let k = 0; k < 6; k++) { const a = -Math.PI / 2 + (k - 2.5) * 0.42; twigLine(g, [[256, 500], [256 + Math.cos(a) * 130, 500 + Math.sin(a) * 130], [256 + Math.cos(a * 1.03) * 290, 500 + Math.sin(a) * 290]], 5, hsl(34, 16, 30)); }
   list.sort((p, q) => p.d - q.d);
   for (const f of list) {
@@ -70,11 +70,11 @@ function feather(g, r, { fronds, hue, sat, lum, dry = 0.08 }) {
     g.strokeStyle = hsl(h, s * 0.8, l * 0.75); g.lineWidth = 1.6; g.beginPath(); g.moveTo(0, 0); g.lineTo(f.L, 0); g.stroke();
     const pairs = 9;
     for (let i = 1; i <= pairs; i++) for (const side of [-1, 1]) {
-      const t = i / pairs, pl = f.L * 0.36 * Math.sin(Math.PI * (0.18 + t * 0.72));
+      const t = i / pairs, pl = f.L * 0.33 * Math.sin(Math.PI * (0.18 + t * 0.72));
       g.save(); g.translate(f.L * t * 0.96, 0); g.rotate(side * 1.05);
       for (let q = 0; q < 8; q++) {
         g.fillStyle = hsl(h, s, l * (0.82 + r() * 0.36));
-        for (const e of [-1, 1]) { g.save(); g.translate(((q + 0.6) / 8) * pl, 0); g.rotate(e * 1.1); g.beginPath(); g.ellipse(5, 0, 6.2, 2.5, 0, 0, 7); g.fill(); g.restore(); }
+        for (const e of [-1, 1]) { g.save(); g.translate(((q + 0.6) / 8) * pl, 0); g.rotate(e * 1.1); g.beginPath(); g.ellipse(4, 0, 4.6, 1.9, 0, 0, 7); g.fill(); g.restore(); }
       }
       g.restore();
     }
@@ -117,9 +117,9 @@ function barkTile(g, r, { base, dark, light, ridges, rings, patches }) {
 }
 
 const PAINT = {
-  broad: (g, r) => spray(g, r, { shoots: 9, leaves: 22, len: 74, wid: 0.27, hue: 88, sat: 25, lum: 37, reach: 400, old: 0.04 }),
+  broad: (g, r) => spray(g, r, { shoots: 9, leaves: 22, len: 74, wid: 0.27, hue: 86, sat: 24, lum: 41, reach: 400, old: 0.04 }),
   glossy: (g, r) => spray(g, r, { shoots: 9, leaves: 22, len: 66, wid: 0.33, hue: 82, sat: 33, lum: 44, reach: 405, old: 0.03 }),
-  feather: (g, r) => feather(g, r, { fronds: 44, hue: 78, sat: 25, lum: 43 }),
+  feather: (g, r) => feather(g, r, { fronds: 34, hue: 80, sat: 24, lum: 46, dry: 0.03 }),
   euca: (g, r) => spray(g, r, { shoots: 7, leaves: 22, len: 104, wid: 0.085, hue: 82, sat: 21, lum: 50, reach: 360, droop: 1, hang: true, spread: 1.15, hueVar: 8, old: 0.07 }),
   ashoka: (g, r) => spray(g, r, { shoots: 8, leaves: 22, len: 112, wid: 0.13, hue: 94, sat: 27, lum: 34, reach: 380, hang: true, hueVar: 8 }),
   small: (g, r) => spray(g, r, { shoots: 13, leaves: 24, len: 36, wid: 0.36, hue: 79, sat: 32, lum: 43, reach: 440, old: 0.05 }),
@@ -154,7 +154,8 @@ const PAINT = {
 const SOLID = new Set(['bark', 'pale', 'palmbark']);
 
 let texture = null;
-export function leafAtlas() {
+// photos: { bark } image elements already loaded for the woodland, used for the rough bark tile
+export function leafAtlas(photos = {}) {
   if (texture) return texture;
   const c = document.createElement('canvas'); c.width = c.height = TILE;
   const g = c.getContext('2d', { willReadFrequently: true });
@@ -163,6 +164,13 @@ export function leafAtlas() {
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, TILE, TILE);
     if (!SOLID.has(name)) { g.beginPath(); }
     g.save(); PAINT[name](g, rng(5201 + i * 97)); g.restore();
+    if (name === 'bark' && photos.bark) {
+      // photographed ridges, bleached towards the grey-brown of sun-dried avenue trunks
+      g.drawImage(photos.bark, 0, 0, TILE, TILE);
+      const q = g.getImageData(0, 0, TILE, TILE), d = q.data;
+      for (let k = 0; k < d.length; k += 4) { const l = d[k] * 0.35 + d[k + 1] * 0.45 + d[k + 2] * 0.2, v = 38 + l * 1.18; d[k] = v * 1.05; d[k + 1] = v * 0.97; d[k + 2] = v * 0.86; }
+      g.putImageData(q, 0, 0);
+    }
     const p = g.getImageData(0, 0, TILE, TILE).data;
     let n = 0, sr = 0, sg = 0, sb = 0;
     for (let k = 0; k < p.length; k += 4) if (p[k + 3] > 128) { n++; sr += p[k]; sg += p[k + 1]; sb += p[k + 2]; }
