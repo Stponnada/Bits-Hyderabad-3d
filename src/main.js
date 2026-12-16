@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { prepareMarineDrive } from './marine-drive-layout.js';
 import { buildMarineDrive } from './marine-drive.js';
-import { Sky } from 'three/addons/objects/Sky.js';
+import { createAtmosphere, bakeLamps, AIR } from './atmosphere.js';
 import { buildBuildings } from './buildings.js';
-import { makeHeight, buildGround, buildRoads, buildAreas, buildRocks, buildLamps, buildGate, buildBoundaryWall, GATE, prepareGate, fbm } from './world.js';
+import { makeHeight, buildGround, buildRoads, buildAreas, buildRocks, buildLamps, buildGate, buildBoundaryWall, GATE, prepareGate } from './world.js';
 import { buildTrees, updatePlantLOD, foliageGlow, setTreeRanges } from './plants.js';
 import { setDetailScale } from './detailed-trees.js';
 import { prepareRoundabout, buildRoundabout, RB } from './roundabout.js';
@@ -14,7 +14,7 @@ import { prepareNab, buildNab, NAB_RECT } from './nab.js';
 import { prepareSports, buildSports, FIELD, TRACK } from './sports.js';
 import { preparePool, buildPool } from './pool.js';
 import { prepareAcademicWalk, buildAcademicWalk } from './academic-walk.js';
-import { textSprite, canvasTex } from './textures.js';
+import { textSprite } from './textures.js';
 import { pip, centroid, distToPoly } from './geo.js';
 import { createContactShading } from './contact-shading.js';
 import { prepareGroundDetail, buildGroundCover, updateGroundCover } from './ground-detail.js';
@@ -40,12 +40,12 @@ function saveDevView() {
 if (import.meta.env.DEV) { addEventListener('beforeunload', saveDevView); import.meta.hot?.on('vite:beforeFullReload', saveDevView); }
 const $ = (id) => document.getElementById(id);
 
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: qs.has('shot') });
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: qs.has('shot') });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 document.body.prepend(renderer.domElement);
 
@@ -56,9 +56,7 @@ const contactShading = createContactShading(renderer, scene, camera);
 contactShading.resize(innerWidth, innerHeight);
 
 // ------------------------------------------------------------- sky + lights
-const sky = new Sky();
-sky.scale.setScalar(10000);
-scene.add(sky);
+const atmosphere = createAtmosphere(renderer, scene);
 const sun = new THREE.DirectionalLight('#fff1dc', 3);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
@@ -67,12 +65,6 @@ let SH = 192;
 Object.assign(sun.shadow.camera, { left: -SH, right: SH, top: SH, bottom: -SH, near: 10, far: 2200 });
 sun.shadow.bias = -0.00002; sun.shadow.normalBias = 0.055;
 scene.add(sun, sun.target);
-const hemi = new THREE.HemisphereLight('#cfe2ff', '#8d7a5a', 0.7);
-scene.add(hemi);
-const pmrem = new THREE.PMREMGenerator(renderer);
-const envScene = new THREE.Scene();
-const envSky = new Sky(); envSky.scale.setScalar(10000); envScene.add(envSky);
-
 const starGeo = new THREE.BufferGeometry();
 {
   const p = [];
@@ -82,34 +74,24 @@ const starGeo = new THREE.BufferGeometry();
   }
   starGeo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
 }
-const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: '#dfe6ff', size: 2.2, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.85 }));
+const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: '#dfe6ff', size: 1.3, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.4 }));
 stars.visible = false; scene.add(stars);
-
-// cloud deck: one large soft-edged sheet that drifts slowly overhead
-const clouds = new THREE.Mesh(new THREE.PlaneGeometry(17000, 17000).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({
-  map: canvasTex(1024, 1024, (g, w, h) => {
-    const id = g.createImageData(w, h);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const u = x / w * 9, v = y / h * 9;
-      let n = fbm(u, v) * 0.6 + fbm(u * 2.7 + 3, v * 2.7 + 8) * 0.28 + fbm(u * 7 + 1, v * 7 + 5) * 0.12;
-      const big = fbm(u * 0.35 + 9, v * 0.35 + 4);
-      let a = THREE.MathUtils.smoothstep(n * 0.75 + big * 0.35, 0.5, 0.68);
-      const rr = Math.hypot(x / w - 0.5, y / h - 0.5) * 2;
-      a *= 1 - THREE.MathUtils.smoothstep(rr, 0.55, 0.98);
-      const o = (y * w + x) * 4, sh = 228 + 27 * THREE.MathUtils.smoothstep(n, 0.45, 0.7);
-      id.data[o] = sh; id.data[o + 1] = sh; id.data[o + 2] = sh + 4; id.data[o + 3] = a * 255;
-    }
-    g.putImageData(id, 0, 0);
-  }, { repeat: false }), transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide }));
-clouds.renderOrder = -1;
-scene.add(clouds);
 
 const env = { nightEmissive: [], nightVisible: [] };
 const sunDir = new THREE.Vector3();
+// Colours are what the camera would see (the tone curve is close to neutral below the highlights).
+// sky: zenith / mid / horizon (the horizon is `fog`), tint = how much the haze brightens toward the sun,
+// glow = halo round the sun, cloud = [colour, brightness, amount]. air = [extinction per metre rgb, scale height].
 const TIMES = {
-  day: { label: 'Midday', el: 54, az: 145, col: '#fff4e5', int: 2.9, hemi: ['#cbdfff', '#7d7059', 0.55], envI: 0.45, exp: 0.62, fog: '#c7d6e2', dens: 0.00028, turb: 4.5, ray: 1.1, win: 0, lamps: false, glow: 0.10, cloud: ['#ffffff', 0.9] },
-  evening: { label: 'Golden hour', el: 11, az: 258, col: '#ffb070', int: 3.4, hemi: ['#f2c9a8', '#6d5c4a', 0.6], envI: 0.55, exp: 0.8, fog: '#e0b693', dens: 0.00034, turb: 8, ray: 2.4, win: 0.55, lamps: true, glow: 0.24, cloud: ['#ffd2b0', 0.85] },
-  night: { label: 'Night', el: 46, az: 205, col: '#9fb6ea', int: 0.55, hemi: ['#44558a', '#15161c', 0.55], envI: 0.06, exp: 0.85, fog: '#080d19', dens: 0.0004, turb: 4, ray: 1, win: 1.5, lamps: true, night: true, glow: 0.02, cloud: ['#2a3350', 0.5] },
+  day: { label: 'Midday', el: 54, az: 145, col: '#fff1dd', int: 3.7, skyLight: 0.8, envI: 0.9, exp: 1, fog: '#bccfde', dens: 0.00013,
+    sky: { zenith: '#1c70cf', mid: '#86c0ee', gain: 1, tint: [0.35, 0.28, 0.2], glow: ['#fff3dd', 0.5], disc: ['#fff6e6', 40], cloud: ['#f4f8ff', 0.95, 0.8] },
+    air: [[0.00010, 0.00014, 0.00021], 600], win: 0, lamps: false, glow: 0.10, grade: [1.06, 1.06, 0.015, 0] },
+  evening: { label: 'Golden hour', el: 11, az: 258, col: '#ffa45c', int: 3.6, skyLight: 1, envI: 0.9, exp: 1, fog: '#c9a79c', dens: 0.00018,
+    sky: { zenith: '#3f6396', mid: '#a9a9b8', gain: 1, tint: [1.1, 0.5, 0.0], glow: ['#ffb066', 1.6], disc: ['#ffd9a0', 30], cloud: ['#ffc7a4', 0.9, 0.85] },
+    air: [[0.00016, 0.00021, 0.00029], 450], win: 0.55, lamps: true, lampE: 0.25, glow: 0.10, grade: [1.05, 1.08, 0.03, 0] },
+  night: { label: 'Night', el: 46, az: 205, col: '#a9bfee', int: 0.07, skyLight: 1, envI: 1, exp: 1, fog: '#1b1c20', dens: 0.00016,
+    sky: { zenith: '#03050d', mid: '#0b1018', gain: 1, tint: [0, 0, 0], glow: ['#6b7690', 0.1], disc: ['#fff3d0', 5], cloud: ['#1d222c', 1, 0.35] },
+    air: [[0.0002, 0.00022, 0.00025], 300], win: 1.5, lamps: true, lampE: 4, night: true, glow: 0.01, grade: [1.04, 1.05, 0, 0] },
 };
 let timeKey = TIMES[qs.get('time')] ? qs.get('time') : TIMES[devView?.time] ? devView.time : 'day';
 let nightMats = [];
@@ -118,28 +100,20 @@ function applyTime(key) {
   const t = TIMES[key];
   const el = THREE.MathUtils.degToRad(t.el), az = THREE.MathUtils.degToRad(t.az);
   sunDir.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
-  for (const s of [sky, envSky]) {
-    const u = s.material.uniforms;
-    u.turbidity.value = t.turb; u.rayleigh.value = t.ray; u.mieCoefficient.value = 0.005; u.mieDirectionalG.value = 0.8;
-    u.sunPosition.value.copy(sunDir);
-  }
-  sky.visible = !t.night; stars.visible = !!t.night;
-  scene.background = t.night ? new THREE.Color('#060a15') : null;
+  stars.visible = !!t.night;
+  scene.background = null;
+  atmosphere.apply(t, sunDir);
   sun.color.set(t.col); sun.intensity = t.int;
   shadowDirty = true;
-  hemi.color.set(t.hemi[0]); hemi.groundColor.set(t.hemi[1]); hemi.intensity = t.hemi[2];
   scene.fog.color.set(t.fog); scene.fog.density = t.dens;
   renderer.toneMappingExposure = t.exp;
-  if (scene.environment) scene.environment.dispose();
-  scene.environment = pmrem.fromScene(envScene, 0, 1, 20000).texture;
   scene.environmentIntensity = t.envI;
   for (const m of nightMats) m.emissiveIntensity = t.win;
   for (const e of env.nightEmissive) e.mat.emissiveIntensity = t.lamps ? e.on : 0;
   for (const o of env.nightVisible) o.visible = t.lamps;
   for (const o of env.nightOnly || []) o.visible = !!t.night;
   foliageGlow.value = t.glow;
-  contactShading.setNight(!!t.night);
-  clouds.material.color.set(t.cloud[0]); clouds.material.opacity = t.cloud[1];
+  contactShading.setNight(!!t.night); contactShading.setGrade(...t.grade);
   syncUI();
 }
 
@@ -637,8 +611,7 @@ function frame(now) {
     sun.position.copy(sun.target.position).addScaledVector(sunDir, 1100);
     sun.shadow.needsUpdate = true; shadowDirty = false;
   }
-  sky.position.copy(camera.position); stars.position.copy(camera.position);
-  clouds.position.set(camera.position.x, 2400, camera.position.z); clouds.rotation.y = now * 0.000004;
+  stars.position.copy(camera.position); atmosphere.update(now);
   updatePlantLOD(camera.position, now, 2.8 / Math.max(scene.fog.density, 0.0001));
   updateGroundCover(camera.position, now);
   updateForest(camera, now, scene, TIMES[timeKey]);
@@ -653,6 +626,7 @@ addEventListener('resize', () => {
 window.__where = () => { const p = camera.position; return { x: Math.round(p.x * 10) / 10, z: Math.round(p.z * 10) / 10, mode: player.mode, outsideWall: pip(p.x, p.z, data.boundary) ? 0 : Math.round(distToPoly(p.x, p.z, data.boundary) * 10) / 10 }; };
 window.__go = (x, y, z, yaw, pitch) => { camera.position.set(x, y, z); player.yaw = THREE.MathUtils.degToRad(yaw); player.pitch = THREE.MathUtils.degToRad(pitch); };
 window.__time = applyTime;
+window.__TIMES = TIMES; window.__AIR = AIR; window.THREE = THREE;
 window.__scene = scene; window.__renderer = renderer; window.__sun = sun;
 window.__quality = applyQuality;
 // GPU-synchronised frame cost in ms (median and best of n), for tools/bench.mjs
