@@ -131,20 +131,7 @@ export function createAcademicDetails({ mats: buildingMats, nightMats }) {
     for (let i = 0; i < 3; i++) { const w = (s - i * 1.55) / 2, a = y + i * 0.78; k.box('red', u - w, u + w, v - w, v + w, a, a + 0.56, { wear: 0 }); const q = w - 0.42; k.box('coping', u - q, u + q, v - q, v + q, a + 0.56, a + 0.78); }
   }
   // solar rows run true east-west and tilt south, so they cross the roofs at an angle as on site
-  const mod = { w: 1.1, d: 2.1 };
-  function solar(u0, u1, v0, v1, y, { pitch = 2.75, tilt = 0.24 } = {}) {
-    const cs = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].map((p) => acadWorld(...p)), z0 = Math.min(...cs.map((c) => c[1])), z1 = Math.max(...cs.map((c) => c[1]));
-    const dz = mod.d * Math.cos(tilt), dy = mod.d * Math.sin(tilt), B = k.B('solar'), M = k.B('metal');
-    const spanAt = (z) => { let a = Infinity, b = -Infinity; for (let i = 0; i < 4; i++) { const p = cs[i], q = cs[(i + 1) % 4]; if ((p[1] <= z) !== (q[1] <= z)) { const x = p[0] + (z - p[1]) / (q[1] - p[1]) * (q[0] - p[0]); a = Math.min(a, x); b = Math.max(b, x); } } return [a, b]; };
-    for (let z = z0 + 0.4; z + dz < z1; z += pitch) {
-      const [a1, b1] = spanAt(z), [a2, b2] = spanAt(z + dz), a = Math.max(a1, a2), b = Math.min(b1, b2), n = Math.floor((b - a) / mod.w); if (n < 2 || !isFinite(n)) continue;
-      const xa = a + (b - a - n * mod.w) / 2, xb = xa + n * mod.w, yl = y + 0.42, yh = yl + dy; stats.solarModules += n;
-      B.quad([xa, yl, z + dz], [xb, yl, z + dz], [xb, yh, z], [xa, yh, z], [0, Math.cos(tilt), Math.sin(tilt)], 0, 0, n, 1);
-      M.quad([xb, yh - 0.05, z], [xa, yh - 0.05, z], [xa, yl - 0.05, z + dz], [xb, yl - 0.05, z + dz], [0, -1, 0], 0, 0, n, 1);
-      M.quad([xb, yl - 0.02, z], [xa, yl - 0.02, z], [xa, yh, z], [xb, yh, z], [0, 0, -1], 0, 0, n, 1);
-      for (let x = xa + 0.3; x < xb; x += 3.3) M.quad([x + 0.08, y, z + 0.1], [x, y, z + 0.1], [x, yh, z + 0.1], [x + 0.08, yh, z + 0.1], [0, 0, -1], 0, 0, 1, 1);
-    }
-  }
+  const solar = (...q) => { stats.solarModules += k.solar(...q); };
   const ac = (u, v, y, n = 1, dir = 0) => { for (let i = 0; i < n; i++) props.ac.push([u + (dir ? 0 : i * 1.15), v + (dir ? i * 1.15 : 0), y, dir]); };
   const tank = (u, v, y) => props.tank.push([u, v, y]);
 

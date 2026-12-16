@@ -1,8 +1,11 @@
 import * as THREE from 'three';
 import { Geo, pip } from './geo.js';
 import { rng, plainTex, canvasTex } from './textures.js';
+import { Kit, academicMaterials } from './academic-kit.js';
+import { nabWorld, GATES } from './nab.js';
+import { hedgeLine, hedgeMesh } from './garden.js';
 import { buildAcademicGrounds } from './academic-grounds.js';
-import { blob, merge, plantMaterials, noTreeZones, extraPlants } from './plants.js';
+import { noTreeZones, extraPlants } from './plants.js';
 
 // The covered approach to the New Academic Block, from the Academic complex (SE) across the
 // open gap south of the Auditorium. Surveyed from memory of the real campus (no 360 tour here):
@@ -29,6 +32,8 @@ const ang = Math.atan2(U[1], U[0]);
 const P = (s, t, y = 0) => [A[0] + U[0] * s + Rt[0] * t, y, A[1] + U[1] * s + Rt[1] * t];
 
 export function prepareAcademicWalk() {
+  for (let a = 60; a < 122; a += 5) { const p = nabWorld(a, GATES[0]); noTreeZones.push([p[0], p[1], 4.2]); }
+  for (const p of [[-209, -264.6, 6.5], [-217, -255, 4], [-222, -249, 4], [-275, -153, 6], [-267, -157, 4], [-280, -142, 4.5]]) noTreeZones.push(p);
   // keep scattered trees off the deck, the stair aprons and the thin side lawns
   for (let s = -8; s < L + 6; s += 4) for (const t of [0, 4.5, -4.5]) noTreeZones.push([A[0] + U[0] * s + Rt[0] * t, A[1] + U[1] * s + Rt[1] * t, 3.4]);
   // a couple of shade trees just off the deck on the academic side
@@ -69,22 +74,8 @@ export function buildAcademicWalk(scene, height, env) {
   // ---- entrance steps at the academic (SE) end, descending outward (−U)
   flight(g, add, stepMat, P(-1.0, 0, y0 + DECK), [-U[0], -U[1]], DECK, DW, ang);
 
-  // ---- colonnade: paired pillars + a flat roof slab, over most of the deck
-  {
-    const pg = new Geo(), rg = new Geo();
-    const hw = DW / 2 + 0.15, roofTop = y0 + DECK + CLEAR + SLAB;
-    const n = Math.max(2, Math.round((L - 4) / 4.2));
-    for (let i = 0; i <= n; i++) {
-      const s = 2 + (L - 5) * i / n;
-      for (const t of [-hw, hw]) bx(pg, P(s, t), 0.42, 0.42, y0 + DECK, y0 + DECK + CLEAR);
-    }
-    // roof slab (width across the walk, length along it)
-    bx(rg, P(L / 2, 0), DW + 1.4, L - 4, y0 + DECK + CLEAR, roofTop, ang + Math.PI / 2, 0.25);
-    // a thin fascia beam each side just under the slab
-    for (const t of [-hw, hw]) bx(rg, P(L / 2, t), 0.3, L - 4, y0 + DECK + CLEAR - 0.35, y0 + DECK + CLEAR, ang + Math.PI / 2, 0.3);
-    add(pg, whiteMat); add(rg, slabMat);
-  }
-
+  // ---- canopy: black round posts under alternating flat panels and slatted pergola frames
+  buildCanopies(g);
   // ---- left spur with 6 steps into the Academic block (near the start, toward −Rt / south)
   {
     const sBranch = 7, spurLen = 4.5, bw = 3.6;
@@ -132,15 +123,9 @@ function flight(g, add, mat, pt, dir, rise, width, rotAng, steps = null, up = fa
 }
 
 function buildRailsAndLawn(g, add, height, r, y0) {
-  const bushGeo = merge([{ geo: blob(1, 2, 0.8, 5, '#6f9a43', '#43672c', 0.35), up: 0.8, uvWorld: true }]);
-  const mat = plantMaterials().solid;
-  const list = [];
-  const hw = DW / 2 + 0.35;
-  for (let s = 1; s < L - 1; s += 1.5) for (const t of [-hw, hw]) list.push(P(s, t, y0 + DECK));
-  const im = new THREE.InstancedMesh(bushGeo, mat, list.length);
-  const d = new THREE.Object3D(), col = new THREE.Color();
-  list.forEach((p, i) => { const sc = 0.5 + r() * 0.14; d.position.set(p[0], y0 + DECK + sc * 0.55, p[2]); d.rotation.set(0, r() * 6, 0); d.scale.set(sc, sc * 0.8, sc); d.updateMatrix(); im.setMatrixAt(i, d.matrix); im.setColorAt(i, col.set(r() < 0.5 ? '#6f9a43' : '#5c8838')); });
-  im.castShadow = true; g.add(im);
+  const hg = new Geo(), W = (s, t) => { const p = P(s, t); return [p[0], p[2]]; };
+  for (const side of [1, -1]) for (const [a, b] of side < 0 ? [[1, 4.6], [9.4, L - 1]] : [[1, L - 1]]) hedgeLine(hg, [W(a, side * (DW / 2 + 0.25)), W(b, side * (DW / 2 + 0.25))], 0.75, 0.65, '#a3ad42', '#556b2c', () => y0 + DECK - 0.05, null, 0.05);
+  const hm = hedgeMesh(hg); hm.receiveShadow = false; g.add(hm);
 
   // thin lawn strips behind the bushes, and a light steel fence on the right (north) edge
   const lawnMat = new THREE.MeshStandardMaterial({ map: plainTex('#5c7c3c', 716, 0.1), roughness: 1 });
@@ -153,4 +138,47 @@ function buildRailsAndLawn(g, add, height, r, y0) {
   const mc = P(L / 2, tF);
   for (const yy of [0.45, 0.9]) fg.box(mc[0], mc[2], 0.05, L, y0 + DECK + yy - 0.03, y0 + DECK + yy, ang + Math.PI / 2, 0.5);
   add(fg, new THREE.MeshStandardMaterial({ color: '#c7c4ba', roughness: 0.5, metalness: 0.4 }));
+}
+
+// Both covered walks between the academic complex and the New Academic Block, from the tour's "Pathway"
+// panorama and the satellite image: black posts in pairs, white flat panels alternating with raised
+// pergola frames of brown slats, clipped golden hedges, and a pavilion where each one turns.
+function buildCanopies(g) {
+  const k = new Kit((a, b) => [a, b]), mats = academicMaterials(), hg = new Geo();
+  const run = (p, q, y, { paved = true, w = 4.6, first = 0 } = {}) => {
+    const len = Math.hypot(q[0] - p[0], q[1] - p[1]), d = [(q[0] - p[0]) / len, (q[1] - p[1]) / len], F = k.face(p, [-d[1], d[0]], len, 4);   // t along the walk, off = side
+    if (paved) { F.box('pave', 0, len, 0, y, -w / 2, w / 2, { under: false }); for (const s of [-1, 1]) { const a = [p[0] - d[1] * s * (w / 2 + 0.55), p[1] + d[0] * s * (w / 2 + 0.55)]; hedgeLine(hg, [a, [a[0] + d[0] * len, a[1] + d[1] * len]], 0.8, 0.62, '#a8b046', '#556b2c', () => 0.02, null, 0.05); } }
+    const n = Math.max(1, Math.round(len / 4.6)), st = len / n;
+    for (let i = 0; i < n; i++) {
+      const a = i * st, flat = (i + first) % 2 === 0, h = flat ? 2.75 : 3.15;
+      for (const t of [a + 0.6, a + st - 0.6]) for (const o of [-1.45, 1.45]) post(F, t, o, y, y + h);
+      if (flat) { F.box('bright', a, a + st, y + h, y + h + 0.16, -1.95, 1.95); }
+      else {
+        for (const o of [-1.5, 1.5]) F.box('bright', a - 0.5, a + st + 0.5, y + h, y + h + 0.2, o - 0.06, o + 0.06);
+        for (let t = a - 0.2; t < a + st + 0.3; t += 0.62) F.box('brown', t, t + 0.07, y + h + 0.2, y + h + 0.34, -2.1, 2.1);
+      }
+    }
+  };
+  const post = (F, t, o, y0, y1) => { for (let i = 0; i < 8; i++) { const e0 = i / 8 * 6.283, e1 = (i + 1) / 8 * 6.283, A = [F.at(t + Math.cos(e0) * 0.11, o + Math.sin(e0) * 0.11, 0), F.at(t + Math.cos(e1) * 0.11, o + Math.sin(e1) * 0.11, 0)], f = k.between([A[1][0], A[1][2]], [A[0][0], A[0][2]], y1), c = F.at(t, o, 0), mid = [(A[0][0] + A[1][0]) / 2 - c[0], (A[0][2] + A[1][2]) / 2 - c[2]]; const ff = mid[0] * f.n[0] + mid[1] * f.n[1] > 0 ? f : k.between([A[0][0], A[0][2]], [A[1][0], A[1][2]], y1); ff.q('post', 0, ff.len, y0, y1); } };
+  const pavilion = (c, r, y, n = 16) => {
+    const ring = (q, h) => [...Array(n)].map((_, i) => [c[0] + Math.cos(i / n * 6.283) * q, c[1] + Math.sin(i / n * 6.283) * q]);
+    k.poly('pave', ring(r + 0.3), y); k.poly('bright', ring(r), y + 3.25); k.poly('bright', ring(r), y + 3.05, true); const R = ring(r);
+    R.forEach((p, i) => { const q = R[(i + 1) % n]; k.between(q, p, 4).q('bright', 0, Math.hypot(q[0] - p[0], q[1] - p[1]), y + 3.05, y + 3.25); if (i % 2 === 0) { const f = k.face([c[0] + (p[0] - c[0]) * 0.84, c[1] + (p[1] - c[1]) * 0.84], [0, 1], 1, 4); post(f, 0, 0, 0, y + 3.05); } });
+    const S2 = ring(r + 0.3); S2.forEach((p, i) => { const q = S2[(i + 1) % n], f = k.between(q, p, 4); f.q('pave', 0, f.len, 0, y); });
+  };
+  // north walk: raised deck (its slab, steps and spur are built above), round pavilion, leg to the lawns
+  run([A[0] + U[0] * 2.2, A[1] + U[1] * 2.2], [Bn[0], Bn[1]], DECK, { paved: false });
+  pavilion([-209, -264.6], 5, 0.16); run([-212.4, -260.4], [-221, -249.5], 0.15, { first: 1 });
+  // south walk: from the twin portal opposite the block to a star-shaped junction, then two short legs
+  const s0 = nabWorld(74.6, GATES[0]), j = [-275, -153.2];
+  run(s0, [j[0] - 3.6, j[1] - 1.6], 0.15); pavilion(j, 4.2, 0.15, 8); run([j[0] + 3.4, j[1] - 2], [-259.5, -160.6], 0.15); run([j[0] - 1.4, j[1] + 4], [-284, -132.5], 0.15, { first: 1 });
+  k.finish(g, mats); const hm = hedgeMesh(hg); hm.receiveShadow = false; g.add(hm);
+  // the free-standing portal at the start of the south walk
+  const kn = new Kit(nabWorld), c = GATES[0];
+  for (const s of ['W', 'E']) {
+    const F = kn.side([73, 74.4, c - 5.2, c + 5.2], s, 5.2), L2 = F.len, m = L2 / 2, o = 2.75;
+    F.q('rubble', 0, m - o, 0, 4.4, -0.1); F.q('rubble', m + o, L2, 0, 4.4, -0.1); F.q('rubble', m - o, m + o, 3.5, 4.4, -0.1);
+    if (s === 'W') { for (const x of [0, L2 - 1.2]) F.box('bright', x, x + 1.2, 0, 4.4, -1.8, 0.35); for (const x of [m - o - 0.5, m + o]) F.box('bright', x, x + 0.5, 0, 3.5, -1.5, 0.12); F.box('bright', m - o - 0.5, m + o + 0.5, 3.1, 3.6, -1.5, 0.12); F.box('bright', -0.6, L2 + 0.6, 4.4, 4.75, -2, 1); }
+  }
+  kn.finish(g, mats);
 }

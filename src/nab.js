@@ -4,6 +4,7 @@ import { rng, canvasTex, plainTex, grassTex, courtTex } from './textures.js';
 import { heightMods, fbm } from './world.js';
 import { noTreeZones, extraPlants } from './plants.js';
 import { prepareAcademicComplex } from './academic-grounds.js';
+import { Kit, academicMaterials } from './academic-kit.js';
 import { hedgeLine, hedgeMesh } from './garden.js';
 
 // New Academic Block: white wings on grassed mounds around a deeply sunken courtyard.
@@ -14,7 +15,7 @@ const C = [-349, -267], U = [0.466, -0.885], V = [0.885, 0.466];
 const D = 4.5, WALL_V = 15, STAIR0 = 12, STAIR_RUN = 18, NSTEP = 30;
 export const NAB_RECT = { o: [C[0] - U[0] * 62 - V[0] * 36, C[1] - U[1] * 62 - V[1] * 36], e: U, len: 124, wid: 72 };
 const NAB_ID = 20022715;
-let outer = null;
+let outer = null, source = null;
 const sstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const P = (u, v) => [C[0] + U[0] * u + V[0] * v, C[1] + U[1] * u + V[1] * v];
 const loc = (x, z) => [(x - C[0]) * U[0] + (z - C[1]) * U[1], (x - C[0]) * V[0] + (z - C[1]) * V[1]];
@@ -45,7 +46,8 @@ export function prepareNab(data) {
   if (!nab) return;
   outer = nab.outer;
   nab.kind = 'nab'; nab.levels = 3;
-  for (const b of data.buildings) if (b.on === NAB_ID) b.kind = 'nab';
+  for (const b of data.buildings) if (b.on === NAB_ID) { b.kind = 'nab'; b.customModel = { height: 9.5, noFootprint: true }; }
+  nab.customModel = { height: 9.5 }; source = nab;
   data.areas = data.areas.filter((a) => !/Chess/.test(a.name));
   // the mapped cafe kiosk and footpaths are replaced by the modelled courtyard
   data.buildings = data.buildings.filter((b) => !/Goutham/.test(b.name));
@@ -171,14 +173,76 @@ export function buildNab(scene, height, env) {
   }
   g.add(hedgeMesh(hg));
 
-  // ---- round stair towers with an open colonnade under a disc roof
-  for (const [x, z] of [[-347, -293], [-371, -247]]) {
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(4.3, 4.3, 17, 28), white); body.position.set(x, 3.5, z); body.castShadow = true; body.receiveShadow = true; g.add(body);
-    for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; const col = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 3.2, 6), white); col.position.set(x + Math.cos(a) * 4.0, 13.6, z + Math.sin(a) * 4.0); g.add(col); }
-    const roof = new THREE.Mesh(new THREE.CylinderGeometry(5.3, 5.3, 0.45, 32), white); roof.position.set(x, 15.4, z); roof.castShadow = true; g.add(roof);
-    const dark = new THREE.MeshStandardMaterial({ color: '#23272e', roughness: 0.4 });
-    for (let i = 0; i < 6; i++) { const a = i * 1.05 + 0.4, w = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.9, 0.2), dark); w.position.set(x + Math.cos(a) * 4.28, 2 + (i % 3) * 3.2, z + Math.sin(a) * 4.28); w.rotation.y = -a + Math.PI / 2; g.add(w); }
-  }
+  buildNabWings(g);
   scene.add(g);
   return g;
+}
+
+// ------------------------------------------------------------------ the wings
+// Axes: a runs out towards the auditorium, b runs south-west along the block. Two storeys stand above the
+// road (rubble stone below, jointed white render above, deep flat eaves); the court side shows one more.
+export const nabWorld = (a, b) => P(-b, a);
+export const GATES = [67.5, -62];              // centre lines (b) of the two stone portals facing the covered walks
+const EAVE = 8.35, MID = 4.15, TOP = 9.35;
+function buildNabWings(g) {
+  const k = new Kit(nabWorld), mats = academicMaterials(), q = rng(1411);
+  const L2 = ([x, z]) => { const [u, v] = loc(x, z); return [v, -u]; };
+  const rings = [source.outer, ...source.holes].map((r) => r.map(L2));
+  const area = (r) => r.reduce((s, p, i) => { const n = r[(i + 1) % r.length]; return s + p[0] * n[1] - n[0] * p[1]; }, 0);
+  const face = (F, court) => {
+    const L = F.len, base = -4.9;
+    if (L < 2.4) { F.q('rubble', 0, L, base, MID); F.q('bright', 0, L, MID, TOP); }
+    else {
+      const n = Math.max(1, Math.round(L / 4.1)), b = L / n, ww = Math.min(1.7, b * 0.42), rows = [];
+      for (let i = 0; i < n; i++) { const c = (i + 0.5) * b; rows.push([c - ww / 2, c + ww / 2]); }
+      const glass = (y0, y1, sill) => (p, r) => { F.q('spandrelT', p, r, y0, sill, -0.12); F.q('teal', p, r, sill, y1 - 0.35, -0.16, [0, 0, 1.9, 2.6]); F.q('spandrelT', p, r, y1 - 0.35, y1, -0.12); };
+      if (court) { F.q('rubble', 0, L, base, -3.9); F.row('rubble', -3.9, -0.7, rows, 0.2, glass(-3.9, -0.7, -3.2)); F.q('rubble', 0, L, -0.7, 0.35); } else F.q('rubble', 0, L, base, 0.35);
+      F.row('rubble', 0.35, 3.7, rows, 0.2, glass(0.35, 3.7, 1.15)); F.q('bright', 0, L, 3.7, MID);
+      F.row('bright', MID, 7.75, rows, 0.2, glass(MID, 7.75, 5.1)); F.q('spandrelT', 0, L, 7.75, 7.95, 0.004); F.q('bright', 0, L, 7.95, TOP);
+      F.box('bright', -0.2, L + 0.2, MID - 0.02, MID + 0.16, 0, 0.42);
+      for (let i = 0; i <= n; i += 2) { const t = Math.min(L - 0.5, Math.max(0, i * b - 0.25)); F.box('bright', t, t + 0.5, 0, EAVE, 0, 0.4, { under: false, top: false }); }
+      for (let i = 0; i < n; i++) {                                            // recessed joints in the render
+        const x = i * b + 0.1, w = (b - ww) / 2; for (const s of [0, 1]) { const x0 = s ? x + w + ww : x, y = 5.1 + q() * 1.4; F.q('joint', x0, x0 + w - 0.1, y, y + 0.035, 0.006); F.q('joint', x0 + w * (0.3 + q() * 0.4), x0 + w * 0.5 + 0.035, MID + 0.2, y, 0.006, [0, 0, 1, 1]); }
+      }
+    }
+    F.box('bright', -0.85, L + 0.85, EAVE, EAVE + 0.32, -0.1, 0.9); F.back('bright', 0, L, TOP - 0.7, TOP, -0.25); F.top('coping', 0, L, TOP, -0.25, 0.03);
+  };
+  rings.forEach((r, hole) => {
+    const ccw = area(r) > 0;
+    r.forEach((p, i) => {
+      const n = r[(i + 1) % r.length], len = Math.hypot(n[0] - p[0], n[1] - p[1]); if (len < 1.35 && Math.min(Math.hypot(p[0] + 7.2, p[1] + 21.9), Math.hypot(p[0] + 7.3, p[1] - 30.8)) < 6) return;
+      if (GATES.some((c) => p[0] > 59 && n[0] > 59 && Math.abs((p[1] + n[1]) / 2 - c) < 2)) return;
+      const F = (ccw === !hole) ? k.between(n, p, TOP) : k.between(p, n, TOP), c = [(p[0] + n[0]) / 2, (p[1] + n[1]) / 2];
+      face(F, !hole && Math.abs(c[0]) < 14 && Math.abs(c[1]) < 45);
+    });
+  });
+  k.poly('roof', rings[0], TOP - 0.7, false, rings.slice(1));
+  // raised roof volumes and solar tables, after the satellite image
+  for (const [a0, a1, b0, b1, h] of [[-42.5, -34, 50, 60, 2.6], [-40, -31.5, -29, -14, 2.2], [13.5, 20.5, -31, -14, 2.4], [31, 43, 75.5, 85, 2.2], [15, 27, -81.2, -75, 2.4], [-42, -35, -71, -60, 2.2], [33, 43.5, -54, -44, 2.2], [14, 21, 18, 27, 2.4]]) {
+    for (const s of 'EWNS') { const F = k.side([a0, a1, b0, b1], s, TOP - 0.7 + h); F.q('bright', 0, F.len, TOP - 0.7, TOP - 0.7 + h); if (F.len > 6) F.q('joint', F.len * 0.4, F.len * 0.4 + 0.04, TOP - 0.7, TOP - 0.7 + h, 0.006); } k.roof([a0, a1, b0, b1], TOP - 0.7 + h, { par: 0.3, wall: 'bright' });
+  }
+  for (const r of [[-39, -15, 76, 86], [-29.5, -8, 50.2, 60.5], [17, 28.5, 28, 35.5], [30, 43, 49.5, 56], [-40, -15, -81, -75.5], [31.5, 44, -43, -49 - 0.1], [-29, -12, -40.5, -33], [49, 59, 63.5, 72], [49, 59, -66, -58]]) k.solar(r[0], r[1], Math.min(r[2], r[3]), Math.max(r[2], r[3]), TOP - 0.7, { pitch: 2.5 });
+  // stone portals: white frame, rubble infill and a polished slate hall running through to the court
+  for (const c of GATES) {
+    const F = k.side([48, 60.3, c - 5.9, c + 5.9], 'E', TOP), L = F.len, m = L / 2, o = 2.75, FL = 0.48;
+    F.q('rubble', 0, m - o, 0, MID + 0.3, -0.35); F.q('rubble', m + o, L, 0, MID + 0.3, -0.35); F.q('rubble', m - o, m + o, 3.75, MID + 0.3, -0.35);
+    for (const x of [0, L - 1.25]) F.box('bright', x, x + 1.25, 0, MID + 0.3, -0.4, 0.35); for (const x of [1.95, L - 2.5]) F.box('bright', x, x + 0.55, 0, MID + 0.3, -0.4, -0.05);
+    for (const x of [m - o - 0.55, m + o]) F.box('bright', x, x + 0.55, FL, 3.75, -1.4, 0.12); F.box('bright', m - o - 0.55, m + o + 0.55, 3.35, 3.9, -1.4, 0.12);
+    F.box('bright', -0.4, L + 0.4, MID + 0.3, MID + 0.62, -0.4, 1.1); F.q('bright', 0, L, MID + 0.62, TOP, -0.3); F.q('spandrelT', 1.4, L - 1.4, 5.1, 7.6, -0.28); F.q('teal', 1.6, L - 1.6, 5.3, 7.4, -0.26, [0, 0, 5, 2.6]); F.q('rail', 1.2, L - 1.2, MID + 0.62, MID + 1.5, 0.95, [0, 0, 4.5, 1]);
+    F.box('bright', -0.85, L + 0.85, EAVE, EAVE + 0.32, -0.1, 1.1); F.back('bright', 0, L, TOP - 0.7, TOP, -0.55); F.top('coping', 0, L, TOP, -0.55, -0.27);
+    const D0 = -15; F.top('slatepol', m - o - 2, m + o + 2, FL, D0, 0.35); F.under('bright', m - o - 2, m + o + 2, 3.8, D0, -0.4);
+    F.right('bright', m - o - 2, FL, 3.8, D0, -0.4); F.left('bright', m + o + 2, FL, 3.8, D0, -0.4);
+    for (let i = 0; i < 3; i++) F.box('slate', 1.3, L - 1.3, 0, FL - i * 0.16, -0.4, 0.35 + (i + 1) * 0.36, { under: false });
+    F.box('blackstone', -1.5, 1.25, 0, FL + 0.05, 0.35, 2.2); F.q('cream', m - o - 2, m + o + 2, FL, FL + 1, D0 + 0.1); F.q('rail', m - o - 2, m + o + 2, FL + 1, FL + 1.8, D0 + 0.12, [0, 0, 4, 1]);
+  }
+  // round stair towers with an open colonnade under a disc roof
+  const cyl = (a, b, r, y0, y1, n, key) => { for (let i = 0; i < n; i++) { const t0 = i / n * 6.28319, t1 = (i + 1) / n * 6.28319, F = k.between([a + Math.cos(t1) * r, b + Math.sin(t1) * r], [a + Math.cos(t0) * r, b + Math.sin(t0) * r], y1); F.q(key, 0, F.len, y0, y1); } };
+  for (const [a, b] of [[-7.2, -21.9], [-7.3, 30.8]]) {
+    cyl(a, b, 3.9, -4.9, 9.2, 32, 'bright'); k.poly('cream', [...Array(32)].map((_, i) => [a + Math.cos(i / 32 * 6.283) * 3.9, b + Math.sin(i / 32 * 6.283) * 3.9]), 9.2);
+    for (let i = 0; i < 14; i++) { const t = i / 14 * 6.283; cyl(a + Math.cos(t) * 3.55, b + Math.sin(t) * 3.55, 0.19, 9.2, 13.2, 8, 'bright'); }
+    cyl(a, b, 4.6, 13.2, 13.65, 32, 'bright'); const disc = [...Array(32)].map((_, i) => [a + Math.cos(i / 32 * 6.283) * 4.6, b + Math.sin(i / 32 * 6.283) * 4.6]); k.poly('bright', disc, 13.65); k.poly('cream', disc, 13.2, true);
+    for (let i = 0; i < 9; i++) { const t = i * 0.72 + 0.4, y = 1 + (i * 1.45) % 6.5, F = k.between([a + Math.cos(t + 0.1) * 3.95, b + Math.sin(t + 0.1) * 3.95], [a + Math.cos(t - 0.1) * 3.95, b + Math.sin(t - 0.1) * 3.95], 12); F.q('dark', 0.05, F.len - 0.05, y, y + 0.85, 0.01); }
+    for (const y of [2.2, 5, 7.4]) cyl(a, b, 3.915, y, y + 0.04, 32, 'joint');
+  }
+  k.finish(g, { ...mats, slatepol: Object.assign(mats.slate.clone(), { roughness: 0.12, envMapIntensity: 1.2 }) });
 }

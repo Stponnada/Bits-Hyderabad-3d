@@ -57,8 +57,9 @@ export class Kit {
     return this.face([a0, b0], [-1, 0], b1 - b0, top);
   }
   // flat polygon (a,b points) with optional per-point height function
-  poly(key, pts, y, down = false) {
-    const V = pts.map((p) => new THREE.Vector2(p[0], p[1])), faces = THREE.ShapeUtils.triangulateShape(V, []);
+  poly(key, pts, y, down = false, holes = []) {
+    const v2 = (p) => new THREE.Vector2(p[0], p[1]), faces = THREE.ShapeUtils.triangulateShape(pts.map(v2), holes.map((h) => h.map(v2)));
+    pts = pts.concat(...holes);
     const Y = typeof y === 'function' ? y : () => y;
     for (const f of faces) {
       let [a, b, c] = f.map((i) => pts[i]);
@@ -74,6 +75,22 @@ export class Kit {
       const F = this.side([a0, a1, b0, b1], s, H);
       F.back(wall, 0, F.len, y, H, -w); F.top(coping, 0, F.len, H + 0.002, -w, 0.03);
     }
+  }
+  // solar rows run true east-west and tilt south whatever the building's own axes
+  solar(u0, u1, v0, v1, y, { pitch = 2.75, tilt = 0.24 } = {}) {
+    const mod = { w: 1.1, d: 2.1 }; let total = 0;
+    const cs = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].map((p) => this.T(...p)), z0 = Math.min(...cs.map((c) => c[1])), z1 = Math.max(...cs.map((c) => c[1]));
+    const dz = mod.d * Math.cos(tilt), dy = mod.d * Math.sin(tilt), B = this.B('solar'), M = this.B('metal');
+    const spanAt = (z) => { let a = Infinity, b = -Infinity; for (let i = 0; i < 4; i++) { const p = cs[i], q = cs[(i + 1) % 4]; if ((p[1] <= z) !== (q[1] <= z)) { const x = p[0] + (z - p[1]) / (q[1] - p[1]) * (q[0] - p[0]); a = Math.min(a, x); b = Math.max(b, x); } } return [a, b]; };
+    for (let z = z0 + 0.4; z + dz < z1; z += pitch) {
+      const [a1, b1] = spanAt(z), [a2, b2] = spanAt(z + dz), a = Math.max(a1, a2), b = Math.min(b1, b2), n = Math.floor((b - a) / mod.w); if (n < 2 || !isFinite(n)) continue;
+      const xa = a + (b - a - n * mod.w) / 2, xb = xa + n * mod.w, yl = y + 0.42, yh = yl + dy; total += n;
+      B.quad([xa, yl, z + dz], [xb, yl, z + dz], [xb, yh, z], [xa, yh, z], [0, Math.cos(tilt), Math.sin(tilt)], 0, 0, n, 1);
+      M.quad([xb, yh - 0.05, z], [xa, yh - 0.05, z], [xa, yl - 0.05, z + dz], [xb, yl - 0.05, z + dz], [0, -1, 0], 0, 0, n, 1);
+      M.quad([xb, yl - 0.02, z], [xa, yl - 0.02, z], [xa, yh, z], [xb, yh, z], [0, 0, -1], 0, 0, n, 1);
+      for (let x = xa + 0.3; x < xb; x += 3.3) M.quad([x + 0.08, y, z + 0.1], [x, y, z + 0.1], [x, yh, z + 0.1], [x + 0.08, yh, z + 0.1], [0, 0, -1], 0, 0, 1, 1);
+    }
+    return total;
   }
   // merge everything into one mesh per material
   finish(group, mats) {
@@ -246,6 +263,7 @@ export function academicMaterials(nightMats) {
     solar: S({ map: solar, roughness: 0.2, metalness: 0.25, envMapIntensity: 1.0 }),
     rail: S({ map: rail, alphaTest: 0.5, side: THREE.DoubleSide, metalness: 0.5, roughness: 0.45 }),
     metalroof: S({ map: metres(canvasTex(512, 512, (g, w, h) => { g.fillStyle = '#8d8b80'; g.fillRect(0, 0, w, h); const r = rng(751); for (let i = 0; i < 16; i++) { g.fillStyle = `rgba(${r() < 0.5 ? '60,58,50' : '210,206,192'},.10)`; g.fillRect(i * 32, 0, 32, h); g.fillStyle = 'rgba(50,48,42,.5)'; g.fillRect(i * 32, 0, 2, h); g.fillStyle = 'rgba(230,228,215,.3)'; g.fillRect(i * 32 + 2, 0, 2, h); } }), 8), roughness: 0.5, metalness: 0.35 }),
+    joint: S({ color: '#6f7478' }), spandrelT: S({ color: '#555c66', roughness: 0.6 }),
     copper: S({ color: '#8b886d', roughness: 0.6, metalness: 0.2 }),
   };
   mats.pave = S({ map: pave, roughness: 0.85 });
