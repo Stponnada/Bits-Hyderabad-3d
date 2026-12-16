@@ -121,31 +121,6 @@ export function buildHostels(scene, data, height, env) {
     s.position.set(STREET.sign[0] - N[0] * 0.25, 4.15, STREET.sign[1] - N[1] * 0.25); s.rotation.y = Math.atan2(-N[0], -N[1]); g.add(s);
   }
 
-  // kiosk plaza: steel tables with fixed seats, red umbrellas, the assembly-point board, a boulder
-  const fg = new Geo();
-  const table = (x, z, a) => {
-    fg.box(x, z, 2.4, 0.75, 0.72, 0.78, a);
-    for (const s of [-1, 1]) for (let i = -1; i <= 1; i++) { const c = Math.cos(a), si = Math.sin(a), lx = i * 0.75, lz = s * 0.75; fg.box(x + lx * c - lz * si, z + lx * si + lz * c, 0.42, 0.42, 0.42, 0.47, a); fg.box(x + lx * c - lz * si, z + lx * si + lz * c, 0.06, 0.06, 0, 0.42, a); }
-    for (const i of [-0.9, 0.9]) fg.box(x + i * Math.cos(a), z + i * Math.sin(a), 0.07, 0.07, 0, 0.72, a);
-  };
-  table(219, -99, 0.46); table(214, -103, 0.46); table(222, -93, 0.46); table(199, -93, 2.0);
-  const fm = new THREE.Mesh(fg.build(), steel); fm.castShadow = true; g.add(fm);
-  const red = new THREE.MeshStandardMaterial({ color: '#d32f2a', roughness: 0.7, side: THREE.DoubleSide });
-  for (const [x, z] of [[207, -79], [211, -76], [200, -80], [217, -103]]) {
-    const u = new THREE.Mesh(new THREE.ConeGeometry(1.7, 0.75, 8, 1, true), red); u.position.set(x, 2.5, z); u.castShadow = true; g.add(u);
-    g.add(bar(new THREE.Vector3(x, 0, z), new THREE.Vector3(x, 2.6, z), 0.03, steel));
-  }
-  {
-    const board = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.2), new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.6, map: canvasTex(256, 256, (c) => {
-      c.fillStyle = '#2f9a48'; c.fillRect(0, 0, 256, 256); c.strokeStyle = '#fff'; c.lineWidth = 6; c.strokeRect(8, 8, 240, 240);
-      c.fillStyle = '#fff'; for (const x of [96, 128, 160]) { c.beginPath(); c.arc(x, 96, 16, 0, 7); c.fill(); c.fillRect(x - 15, 114, 30, 62); }
-      c.font = '700 24px sans-serif'; c.textAlign = 'center'; c.fillText('ASSEMBLY POINT', 128, 226);
-    }, { repeat: false }) }));
-    board.position.set(224, 2.0, -109); board.rotation.y = Math.atan2(N[0], N[1]); g.add(board);
-    g.add(bar(new THREE.Vector3(224, 0, -109), new THREE.Vector3(224, 1.5, -109), 0.03, steel));
-    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.6, 1), new THREE.MeshStandardMaterial({ map: plainTex('#b0aaa0', 610, 0.14), roughness: 0.95 })); rock.position.set(226, 0.3, -106); rock.scale.set(1.3, 0.8, 1); g.add(rock);
-  }
-
   // bicycles: beside each flight of steps and along the dining hall's side wall
   {
     const wheel = new THREE.TorusGeometry(0.33, 0.028, 5, 14).rotateY(Math.PI / 2);

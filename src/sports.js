@@ -288,7 +288,6 @@ export function prepareSports(data) {
   for (let v = 6; v < 76; v += 7.5 + rr() * 3) T(...P(LEN + 2.2, v), 'broad', 0.5 + rr() * 0.3);
   // trees standing on the red earth by the throwball court and behind the football wall
   T(302.4, 214.4, 'broad', 1.15); T(313.2, 253, 'broad', 1.35); T(309.5, 261, 'broad', 0.85); T(322, 209, 'broad', 1.2); T(301, 279.5, 'broad', 1.0);
-  T(SAC.x - 9 + SAC.nx * 4, SAC.z - 4.5 + SAC.nz * 4, 'broad', 1.3); T(SAC.x + 11 + SAC.nx * 5, SAC.z + 5 + SAC.nz * 5, 'broad', 1.5);
 }
 
 function rubbleTex() {     // rough granite rubble masonry, 3 m square
@@ -421,39 +420,6 @@ export function buildSports(scene, height, env) {
     }
   }
 
-  // ---- SAC: paved forecourt, tiled steps, doors under the balcony with the name board
-  {
-    const ang = Math.atan2(-SAC.nx, SAC.nz);
-    const at = (lx, lz) => [SAC.x + lx * Math.cos(ang) - lz * Math.sin(ang), SAC.z + lx * Math.sin(ang) + lz * Math.cos(ang)];
-    const V = (lx, y, lz) => { const p = at(lx, lz); return new THREE.Vector3(p[0], y, p[1]); };
-    const cream = new THREE.MeshStandardMaterial({ map: plainTex('#eadfc8', 961, 0.05), roughness: 0.9 });
-    const cg = new Geo(), tg = new Geo(), pg = new Geo(), wg = new Geo();
-    const box = (geo, lx, lz, w, d, y0, y1, uv = 0.3) => { const p = at(lx, lz); geo.box(p[0], p[1], w, d, y0, y1, ang, uv); };
-    box(pg, 0, 5.6, 36, 11.2, 0, 0.06, 1 / 5);                                   // forecourt slab
-    box(tg, 0, 1.5, 11, 3, 0, 0.51, 0.5);                                      // landing
-    for (let k = 0; k < 3; k++) box(tg, 0, 3 + (k + 0.5) * 1.3, 11, 1.3, 0, 0.51 - (k + 1) * 0.17, 0.5);
-    box(tg, -7.4, 3.4, 3.2, 6.8, 0, 0.3, 0.5);                                 // ramp side
-    for (const s of [-1, 1]) box(cg, s * 5.9, 1.6, 0.7, 3.2, 0, 12.6);          // piers
-    box(cg, 0, 1.9, 12.6, 3.8, 3.9, 5.25);                                     // balcony
-    box(cg, 0, 2.1, 13.2, 4.2, 12.1, 12.7);                                    // roof overhang
-    for (const s of [-1, 1]) { box(wg, s * 8.6, 4.4, 5.2, 0.6, 0, 0.75, 0.5); box(wg, s * 11.0, 2.2, 0.6, 4.4, 0, 0.75, 0.5); }
-    const mk = (geo, mat) => { const m = new THREE.Mesh(geo.build(), mat); m.castShadow = true; m.receiveShadow = true; g.add(m); };
-    mk(cg, cream);
-    mk(tg, new THREE.MeshStandardMaterial({ roughness: 0.6, map: canvasTex(128, 128, (c) => { for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) { c.fillStyle = (x + y) % 2 ? '#e2d3b3' : '#8a5a48'; c.fillRect(x * 64, y * 64, 64, 64); } c.strokeStyle = 'rgba(0,0,0,0.25)'; c.strokeRect(0, 0, 128, 128); }) }));
-    mk(pg, new THREE.MeshStandardMaterial({ roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, map: canvasTex(256, 256, (c) => { const q = rng(7); c.fillStyle = '#b3b1aa'; c.fillRect(0, 0, 256, 256); for (let i = 0; i < 5000; i++) { const v = q() < 0.5 ? 70 : 230; c.fillStyle = `rgba(${v},${v},${v},${q() * 0.12})`; c.fillRect(q() * 256, q() * 256, 2, 2); } c.strokeStyle = 'rgba(60,60,55,0.5)'; c.lineWidth = 2; c.strokeRect(0, 0, 256, 256); }) }));
-    mk(wg, new THREE.MeshStandardMaterial({ roughness: 1, map: canvasTex(128, 128, (c) => { const q = rng(8); c.fillStyle = '#55524c'; c.fillRect(0, 0, 128, 128); for (let y = 0; y < 128; y += 22) for (let x = (y / 22 % 2) * 14 - 14; x < 128; x += 28) { const v = 120 + q() * 60; c.fillStyle = `rgb(${v},${v},${v * 0.96})`; c.fillRect(x + 2, y + 2, 24, 18); } }) }));
-    const doors = new THREE.Mesh(new THREE.PlaneGeometry(8, 3.3), new THREE.MeshStandardMaterial({ roughness: 0.7, map: canvasTex(512, 256, (c) => {
-      c.fillStyle = '#7a4a2c'; c.fillRect(0, 0, 512, 256);
-      const gl = c.createLinearGradient(0, 0, 0, 256); gl.addColorStop(0, '#1b2830'); gl.addColorStop(1, '#3d5563'); c.fillStyle = gl;
-      for (let i = 0; i < 8; i++) { c.fillRect(8 + i * 63, 8, 52, 44); c.fillRect(12 + i * 63, 66, 44, 80); c.fillRect(12 + i * 63, 156, 44, 60); }
-    }, { repeat: false }) }));
-    doors.position.copy(V(0, 0.51 + 1.65, 0.12)); doors.rotation.y = -ang; g.add(doors);
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(8.4, 0.8), new THREE.MeshStandardMaterial({ roughness: 0.6, map: signTex([{ text: 'STUDENTS  ACTIVITY CENTRE', size: 62, y: 0.54, color: '#2f5fae' }], { w: 1024, h: 98, bg: '#dfe6ee' }) }));
-    sign.position.copy(V(0, 4.55, 3.83)); sign.rotation.y = -ang; g.add(sign);
-    const hg = new Geo();
-    for (const s of [-1, 1]) hedgeLine(hg, [at(s * 6.4, 4.4), at(s * 10.8, 4.4)], 0.55, 0.45, '#6f9f48', '#3b5f2c', () => 0.75, null, 0.05);
-    g.add(hedgeMesh(hg));
-  }
   // ---- the blue spectator stand beside the basketball courts
   {
     const ang = Math.atan2(BL.a[1], BL.a[0]), TIERS = 9, tierD = 1.25;

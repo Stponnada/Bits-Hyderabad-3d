@@ -203,6 +203,6 @@ export function buildBackdrop(scene, data, height) {
 // and trees of surroundings.js take over.
 export function updateBackdrop(camera, groundY) {
   const alt = camera.position.y - groundY;
-  const o = 1 - THREE.MathUtils.smoothstep(alt, 24, 48);
+  const o = 1 - THREE.MathUtils.smoothstep(alt, 5, 25);
   for (const m of bands) { m.visible = o > 0.01; m.material.opacity = o; }
 }

@@ -123,17 +123,15 @@ export function assetLabels(data, { heightOf, height, gate }) {
   // ---- hand-modelled features (coordinates from each area builder's survey)
   const feat = (name, x, z, lift = 4, tier = 'detail') => add(name, x, z, ground(x, z) + lift, tier);
   // Rock Garden (garden.js)
-  feat('Waterfall Outcrop', -54, -67, 9);
-  feat('Rockery & Moat', -6, -93, 5);
+  feat('Waterfall Outcrop', -55, -66, 9);
+  feat('Rockery & Moat', -9, -90, 5);
   feat('Raised Ring Garden', -29, -67, 4);
-  feat('Rocky Hillock', -40, -128, 6);
+  feat('Rocky Hillock', -40, -128, 12);
   feat('Lotus Pond', 23.5, -87, 3);
   // things whose mapped areas the builders replace with models
   feat('Roundabout Fountain', RB.x, RB.z, 5);
   const F = (s, v) => [FIELD.o[0] + FIELD.e[0] * s + FIELD.w[0] * v, FIELD.o[1] + FIELD.e[1] * s + FIELD.w[1] * v];
-  feat('Old Football Ground', ...F(FIELD.len * 0.62, FIELD.wid / 2), 6, 'minor');
-  feat('Football Ground Steps', ...F(95, FIELD.wid / 2), 4);
-  feat('Football Ground Lawn', ...F(47, FIELD.wid / 2), 3);
+  feat('Football Ground Steps', ...F(105, FIELD.wid / 2), 4);
   feat('Practice Cricket Net', 272, 5, 6);
   feat('SAC Bleachers', 235, 230, 5);
   for (const r of SHOP_ROWS) r.names.forEach((n, i) => {

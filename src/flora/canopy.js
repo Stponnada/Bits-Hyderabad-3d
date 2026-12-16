@@ -115,8 +115,8 @@ export function updateCanopy(camera, now) {
   u.uCam.value.copy(p); u.uFloraTime.value = now * 0.001; u.uRange.value = range;
   state.sun ||= state.scene.children.find((c) => c.isDirectionalLight);
   if (state.sun) u.uSun.value.copy(state.sun.position).sub(state.sun.target.position).normalize();
-  // Lambert foliage takes no image-based light, so let the hemisphere stand in for the sky it misses
-  u.uAmbient.value = 1 + (state.scene.environmentIntensity ?? 0) * 4.2;
+  // sky light reaches foliage through the light probe (atmosphere.js), so it needs no extra ambient
+  u.uAmbient.value = 1;
   camera.updateMatrixWorld(); camera.getWorldDirection(dir);
   const stamp = `${Math.round(p.x * 1.5)}|${Math.round(p.y * 1.5)}|${Math.round(p.z * 1.5)}|${Math.round(dir.x * 24)}|${Math.round(dir.y * 24)}|${Math.round(dir.z * 24)}|${camera.aspect.toFixed(2)}|${camera.fov}`;
   if (stamp === state.stamp) return;
