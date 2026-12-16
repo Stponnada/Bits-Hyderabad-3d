@@ -41,12 +41,12 @@ export function prepareMarineDrive(data) {
   const samples=[];
   for(let s=start;s<=end;s+=2) samples.push(sampleLine(outer,s));
   samples.push(sampleLine(outer,end));
-  const garden=[...samples.map(p=>offsetPoint(p,5.1)),...samples.toReversed().map(p=>offsetPoint(p,26))];
+  const garden=[...samples.map(p=>offsetPoint(p,5.1)),...samples.toReversed().map(p=>offsetPoint(p,20.5))];
   const roadSamples=samples.filter((_,i)=>start+i*2<=treeEnd);
   roadSamples.push(sampleLine(outer,treeEnd));
-  const corridor=[...roadSamples.map(p=>offsetPoint(p,-18)),...roadSamples.toReversed().map(p=>offsetPoint(p,28))];
+  const corridor=[...roadSamples.map(p=>offsetPoint(p,-18)),...roadSamples.toReversed().map(p=>offsetPoint(p,21))];
   const palms=[];
-  for(let s=35;s<driveLength-33;s+=14){const a=sampleLine(outer,s),b=sampleLine(inner,s/driveLength*innerLength);palms.push([(a.x+b.x)/2,(a.z+b.z)/2]);}
+  for(let s=35;s<driveLength-33;s+=7.5){const a=sampleLine(outer,s),b=sampleLine(inner,s/driveLength*innerLength);palms.push([(a.x+b.x)/2,(a.z+b.z)/2]);}
   layout={outer,inner,length,start,end,treeEnd,samples,garden,corridor,palms,paving:createPavingMask(data)};
   return layout;
 }
@@ -77,7 +77,7 @@ export function arrangeMarineTrees(trees,data) {
   let i=0;
   for(const [x,z] of layout.palms) {
     const t=displaced[i++];if(!t) break;
-    Object.assign(t,{x,z,kind:'palm',s:.72+(i%4)*.035});occupied.push(t);
+    Object.assign(t,{x,z,kind:'palm',s:.5+(i%4)*.05});occupied.push(t);
   }
   // Small, regularly spaced crowns mark the academic lawn edge, leaving the
   // centre open. Reuse existing trees rather than increasing the population.
@@ -98,7 +98,7 @@ export function arrangeMarineTrees(trees,data) {
     const t=displaced[i];let placed=false;
     for(let attempt=0;attempt<2500;attempt++) {
       const n=cursor++,s=layout.start+(n*.754877666%1)*(layout.treeEnd-layout.start),p=sampleLine(layout.outer,s);
-      const [x,z]=offsetPoint(p,33+(n*.569840296%1)*91);
+      const [x,z]=offsetPoint(p,24+(n*.569840296%1)*91);
       if(!valid(x,z))continue;
       Object.assign(t,{x,z});occupied.push(t);placed=true;break;
     }

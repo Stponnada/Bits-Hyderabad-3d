@@ -1,7 +1,8 @@
 import { marineReserved } from './marine-drive-layout.js';
-import { groundMaterial } from './ground-detail.js';
-import { surfaceMaterial } from './surfaces.js';
+import { groundMaterial, setGroundImage, blockGroundCover, junctionMap } from './ground-detail.js';
+import { surfaceMaterial, roadMaterial, rockMaterial, verge } from './surfaces.js';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Geo, polyArea, centroid, pip, bbox, distToPoly, addFlatPoly, addRibbon } from './geo.js';
 import { rng, noiseTex, roadTex, kerbTex, paverTex, plainTex, grassTex, courtTex, signTex, canvasTex } from './textures.js';
 
@@ -53,6 +54,9 @@ export function buildGround(data, scene, height, hole, rect, hole2, rect2) {
   const detail = noiseTex(512, 4);
   const mat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, color: '#ffffff' });
   const e = data.extent;
+  setGroundImage(ground, e);
+  const quad = (q) => { if (!q || !(q.len > 0)) return null; const [ex, ez] = q.e, at = (u, v) => [q.o[0] + ex * u - ez * v, q.o[1] + ez * u + ex * v]; return [at(0, 0), at(q.len, 0), at(q.len, q.wid), at(0, q.wid)]; };
+  blockGroundCover([hole, hole2, quad(rect), quad(rect2), ...groundRects.map(quad)]);
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uGround = { value: ground };
     sh.uniforms.uDetail = { value: detail };
@@ -115,15 +119,11 @@ export function buildGround(data, scene, height, hole, rect, hole2, rect2) {
       vec2 guv = (vWp.xz - uExt.xy) / (uExt.zw - uExt.xy);
       vec3 gc = texture2D(uGround, vec2(guv.x, 1.0 - guv.y)).rgb;
       float ed = smoothstep(0.0, 0.05, guv.x) * smoothstep(1.0, 0.95, guv.x) * smoothstep(0.0, 0.05, guv.y) * smoothstep(1.0, 0.95, guv.y);
-      vec3 d1 = texture2D(uDetail, vWp.xz / 6.0).rgb;
       vec3 d2 = texture2D(uDetail, vWp.xz / 47.0).rgb;
       vec3 d3 = texture2D(uDetail, vWp.xz / 610.0).rgb;
-      vec3 d4 = texture2D(uDetail, vWp.xz / 2300.0 + 0.37).rgb;
+      vec3 d4 = texture2D(uDetail, vWp.zx / 2300.0 + 0.37).rgb;
       vec3 farc = mix(vec3(0.115, 0.165, 0.062), vec3(0.36, 0.25, 0.13), smoothstep(0.38, 0.62, d3.g * 0.6 + d4.r * 0.4));
-      vec3 c = mix(farc, gc, ed);
-      float dist = length(vWp.xz - cameraPosition.xz);
-      float nearF = 1.0 - smoothstep(60.0, 260.0, dist);
-      c *= mix(1.0, 0.62 + 0.8 * d1.r, nearF) * (0.82 + 0.36 * d2.g);
+      vec3 c = mix(farc, gc, ed) * (0.84 + 0.32 * d2.g);
       diffuseColor.rgb = c;`);
   };
   groundMaterial(mat, true);
@@ -151,13 +151,24 @@ function clipRuns(pts, cut) {
   return runs.filter((r) => r.length > 1);
 }
 
+// The ring round the Rock Garden and the gate forecourt are broom-finished concrete; every other
+// carriageway is worn asphalt. [x, z, radius]
+const CONCRETE = [[-8, -105, 100], [-58, -414, 24]];
+
 export function buildRoads(data, scene, height) {
   const layers = {
     kerb: { geo: new Geo(), y: 0.035, mat: surfaceMaterial('pavers', '#a66b55') },
     foot: { geo: new Geo(), y: 0.05, mat: surfaceMaterial('pavers', '#ad9275') },
-    path: { geo: new Geo(), y: 0.03, mat: new THREE.MeshStandardMaterial({ map: plainTex('#a98a63', 51, 0.1), roughness: 1 }) },
-    main: { geo: new Geo(), y: 0.085, mat: surfaceMaterial('asphalt', '#4d4b47') },
-    service: { geo: new Geo(), y: 0.07, mat: surfaceMaterial('asphalt', '#4d4b47') },
+    path: { geo: new Geo(), y: 0.03, mat: groundMaterial(new THREE.MeshStandardMaterial({ color: '#c09468', roughness: 1 }), true, { bare: 0.45, pale: 0.4 }) },
+    main: { geo: new Geo(), y: 0.085, mat: roadMaterial({ concrete: CONCRETE, junctions: junctionMap() }) },
+    service: { geo: new Geo(), y: 0.07, mat: roadMaterial({ concrete: CONCRETE, junctions: junctionMap() }) },
+  };
+  verge(layers.kerb.mat); verge(layers.foot.mat);
+  // Every carriageway and pavement vertex also knows where it sits across and along its road,
+  // which is what puts wheel tracks, joints, drifted dust and creeping soil in the right place.
+  const across = new Map(), record = (geo, half, scale) => {
+    const list = across.get(geo) || across.set(geo, []).get(geo), n = geo.p.length / 3, from = list.length / 3;
+    for (let i = from; i < n; i++) list.push(half ? ((i - from) % 2 ? -half : half) : 0, half || 99, half ? geo.uv[i * 2 + 1] * scale : 0);
   };
   const yf = (off) => (x, z) => { const h = height(x, z); return h + off + (h > 0.01 ? 0.35 : 0); };
   const inside = (p) => pip(p[0], p[1], data.boundary);
@@ -174,14 +185,15 @@ export function buildRoads(data, scene, height) {
   for (const { r, pts, closed, full } of pieces) {
     const opt = { closed, vScale: 1 / 8 };
     if (pts.length < 2 || r.garden) continue;
-    if (r.kind === 'foot') addRibbon(layers.foot.geo, pts, r.w, yf(layers.foot.y), { ...opt, vScale: 1 / 1.6, uRep: r.w / 1.6 });
+    if (r.kind === 'foot') { addRibbon(layers.foot.geo, pts, r.w, yf(layers.foot.y), { ...opt, vScale: 1 / 1.6, uRep: r.w / 1.6 }); record(layers.foot.geo, r.w / 2, 1.6); }
     else if (r.kind === 'path' || r.kind === 'track') addRibbon(layers.path.geo, pts, r.w, yf(layers.path.y), { ...opt, vScale: 1 / 6 });
     else {
       const w = r.kind === 'service' ? 5.6 : r.w;
       const mid = pts[pts.length >> 1];
       if (!inside(mid) && r.kind !== 'main' && Math.hypot(mid[0] - GATE.x, mid[1] - GATE.z) > 90 && distToPoly(mid[0], mid[1], data.boundary) > 40) { addRibbon(layers.path.geo, pts, 4, yf(layers.path.y), { ...opt, vScale: 1 / 6 }); continue; }
-      if (inside(mid)) { addRibbon(layers.kerb.geo, pts, w + 4.4, yf(layers.kerb.y), { ...opt, vScale: 1 / 1.6, uRep: (w + 4.4) / 1.6 }); carriage.push({ pts: full, hw: w / 2 }); }
-      addRibbon((r.kind === 'service' ? layers.service : layers.main).geo, pts, w, yf(r.kind === 'service' ? layers.service.y : layers.main.y), opt);
+      if (inside(mid)) { addRibbon(layers.kerb.geo, pts, w + 4.4, yf(layers.kerb.y), { ...opt, vScale: 1 / 1.6, uRep: (w + 4.4) / 1.6 }); record(layers.kerb.geo, (w + 4.4) / 2, 1.6); carriage.push({ pts: full, hw: w / 2 }); }
+      const L = r.kind === 'service' ? layers.service : layers.main;
+      addRibbon(L.geo, pts, w, yf(L.y), opt); record(L.geo, w / 2, 8);
     }
   }
   {
@@ -189,13 +201,16 @@ export function buildRoads(data, scene, height) {
     addFlatPoly(layers.main.geo, APRON.map(([u, v]) => gateWorld(u, v)), [], y, 1 / 8);
     // round off the outside junction, where the two road ribbons meet with square ends
     addFlatPoly(layers.main.geo, Array.from({ length: 12 }, (_, i) => gateWorld(-3.8 + 3.4 * Math.cos(-i * Math.PI / 6), -13.2 + 3.4 * Math.sin(-i * Math.PI / 6))), [], y, 1 / 8);
+    record(layers.main.geo, 0, 8);
   }
   const group = new THREE.Group();
   let order = 1;
   for (const k of ['path', 'kerb', 'foot', 'service', 'main']) {
     const L = layers[k];
     L.mat.polygonOffset = true; L.mat.polygonOffsetFactor = -order; L.mat.polygonOffsetUnits = -order * 2;
-    const m = new THREE.Mesh(L.geo.build(), L.mat);
+    const built = L.geo.build();
+    if (across.has(L.geo)) built.setAttribute('aRoad', new THREE.Float32BufferAttribute(across.get(L.geo), 3));
+    const m = new THREE.Mesh(built, L.mat);
     m.receiveShadow = true; m.renderOrder = order++;
     group.add(m);
   }
@@ -224,35 +239,49 @@ export function buildRoads(data, scene, height) {
     return Math.hypot(x - GATE.x, z - GATE.z) < 17;
   };
   const kg = new Geo();
-  const KH = 0.17, KW = 0.3, STEP = 1.2;
+  const KH = 0.17, KW = 0.3, STEP = 1.2, RUN = 6;
+  const offsetLine = (pts, off) => {            // mitred parallel of a polyline, so kerbs never overlap at bends
+    const n = pts.length, loop = Math.hypot(pts[0][0] - pts[n - 1][0], pts[0][1] - pts[n - 1][1]) < 0.01;
+    const dir = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+    return pts.map((p, i) => {
+      const before = i ? pts[i - 1] : loop ? pts[n - 2] : null, after = i < n - 1 ? pts[i + 1] : loop ? pts[1] : null;
+      const d1 = before ? dir(before, p) : dir(p, after), d2 = after ? dir(p, after) : d1;
+      let tx = d1[0] + d2[0], tz = d1[1] + d2[1]; const l = Math.hypot(tx, tz); if (l < 0.2) { tx = d2[0]; tz = d2[1]; } else { tx /= l; tz /= l; }
+      const k = off / Math.max(0.5, tx * d2[0] + tz * d2[1]);
+      return [p[0] - tz * k, p[1] + tx * k];
+    });
+  };
   carriage.forEach((c, id) => {
+    const pts = c.pts.filter((p, i) => !i || Math.hypot(p[0] - c.pts[i - 1][0], p[1] - c.pts[i - 1][1]) > 0.01);
+    if (pts.length < 2) return;
     for (const side of [-1, 1]) {
-      let prev = null, dist = 0;
-      for (let i = 0; i < c.pts.length - 1; i++) {
-        const a = c.pts[i], b = c.pts[i + 1];
-        const len = Math.hypot(b[0] - a[0], b[1] - a[1]); if (len < 0.01) continue;
-        const tx = (b[0] - a[0]) / len, tz = (b[1] - a[1]) / len, nx = -tz * side, nz = tx * side;
-        const n = Math.max(1, Math.round(len / STEP));
-        for (let j = 0; j <= n; j++) {
-          const x = a[0] + tx * (len * j) / n, z = a[1] + tz * (len * j) / n;
-          const ix = x + nx * (c.hw + 0.02), iz = z + nz * (c.hw + 0.02), ox = x + nx * (c.hw + 0.02 + KW), oz = z + nz * (c.hw + 0.02 + KW);
-          const cur = blockedBy((ix + ox) / 2, (iz + oz) / 2, id) ? null : { ix, iz, ox, oz, nx, nz };
-          if (cur && prev && (j > 0 || Math.hypot(cur.ix - prev.ix, cur.iz - prev.iz) < 1.5)) {
-            const seg = Math.hypot(cur.ix - prev.ix, cur.iz - prev.iz); if (seg > 0.01) {
-              const v0 = dist / 2, v1 = (dist + seg) / 2; dist += seg;
-              const A = [prev.ix, 0.06, prev.iz], B = [cur.ix, 0.06, cur.iz], At = [prev.ix, KH, prev.iz], Bt = [cur.ix, KH, cur.iz];
-              const Ao = [prev.ox, KH, prev.oz], Bo = [cur.ox, KH, cur.oz], Ag = [prev.ox, 0.03, prev.oz], Bg = [cur.ox, 0.03, cur.oz];
-              kg.quad(A, At, Bt, B, [-cur.nx, 0, -cur.nz], [0.1, v0], [0.3, v0], [0.3, v1], [0.1, v1]);
-              kg.quad(At, Ao, Bo, Bt, [0, 1, 0], [0.3, v0], [0.7, v0], [0.7, v1], [0.3, v1]);
-              kg.quad(Ao, Ag, Bg, Bo, [cur.nx, 0, cur.nz], [0.7, v0], [0.9, v0], [0.9, v1], [0.7, v1]);
-            }
-          }
-          prev = cur;
+      const face = offsetLine(pts, side * (c.hw + 0.02)), lip = offsetLine(pts, side * (c.hw + 0.055)), back = offsetLine(pts, side * (c.hw + 0.02 + KW));
+      let dist = 0;
+      const emit = (i, t0, t1, n) => {
+        const at = (line, t, y) => [line[i][0] + (line[i + 1][0] - line[i][0]) * t, y, line[i][1] + (line[i + 1][1] - line[i][1]) * t];
+        const A = at(face, t0, 0.06), B = at(face, t1, 0.06), len = Math.hypot(B[0] - A[0], B[2] - A[2]); if (len < 0.01) return;
+        const v0 = dist / 2, v1 = (dist + len) / 2; dist += len;
+        const row = [[face, 0.06, 0.02], [face, KH - 0.035, 0.26], [lip, KH, 0.32], [back, KH, 0.8], [back, 0.03, 1]];
+        const normal = [[-n[0], 0, -n[1]], [-n[0] * 0.7, 0.7, -n[1] * 0.7], [0, 1, 0], [n[0], 0, n[1]]];
+        for (let k = 0; k < 4; k++) {
+          const [la, ya, ua] = row[k], [lb, yb, ub] = row[k + 1];
+          kg.quad(at(la, t0, ya), at(lb, t0, yb), at(lb, t1, yb), at(la, t1, ya), normal[k], [ua, v0], [ub, v0], [ub, v1], [ua, v1]);
+        }
+      };
+      for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i], b = pts[i + 1], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const out = [-(b[1] - a[1]) / len * side, (b[0] - a[0]) / len * side], n = Math.max(1, Math.round(len / STEP));
+        let from = null;
+        for (let k = 0; k <= n; k++) {
+          const t = k / n, x = (face[i][0] + back[i][0]) / 2 * (1 - t) + (face[i + 1][0] + back[i + 1][0]) / 2 * t, z = (face[i][1] + back[i][1]) / 2 * (1 - t) + (face[i + 1][1] + back[i + 1][1]) / 2 * t;
+          if (blockedBy(x, z, id)) { if (from != null && k - 1 > from) emit(i, from / n, (k - 1) / n, out); from = null; continue; }
+          if (from == null) { from = k; continue; }
+          if (k === n || (k - from) * len / n >= RUN) { emit(i, from / n, t, out); from = k; }
         }
       }
     }
   });
-  const km = new THREE.Mesh(kg.build(), new THREE.MeshStandardMaterial({ map: kerbTex(), roughness: 0.85, side: THREE.DoubleSide }));
+  const km = new THREE.Mesh(kg.build(), new THREE.MeshStandardMaterial({ map: kerbTex(), roughness: 0.92, side: THREE.DoubleSide }));
   km.castShadow = true; km.receiveShadow = true; group.add(km);
   scene.add(group);
   return group;
@@ -274,13 +303,13 @@ export function buildAreas(data, scene, env, height = () => 0) {
   const F = (key, mat) => { if (!flat[key]) flat[key] = { geo: new Geo(), mat }; return flat[key].geo; };
   const std = (tex, o = {}) => new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, ...o });
   const mats = {
-    lawn: groundMaterial(std(grassTex())),
-    asphalt: surfaceMaterial('asphalt', '#64625c', { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+    lawn: groundMaterial(std(null)),
+    asphalt: roadMaterial({ lane: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
     concrete: surfaceMaterial('concrete', '#bdb9ae', { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
     paver: surfaceMaterial('pavers', '#b6a18a', { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
-    clay: std(plainTex('#b3a089', 63, 0.1)),        // the athletics track is pale cinder / murram, not red
-    dirt: std(plainTex('#b79468', 64, 0.1)),
-    cricket: std(plainTex('#6f8f45', 65, 0.1)),
+    clay: groundMaterial(std(null), false, { dry: 0.6, bare: 0.75, pale: 0.8 }),        // the athletics track is pale cinder / murram, not red
+    dirt: groundMaterial(std(null, { color: '#b3713f' }), true),
+    cricket: groundMaterial(std(null), false, { dry: 0.7 }),
   };
   const water = new THREE.MeshStandardMaterial({ color: '#3d6a6b', roughness: 0.08, metalness: 0.5, transparent: true, opacity: 0.92, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   const poolWater = new THREE.MeshStandardMaterial({ color: '#2fa6c9', roughness: 0.05, metalness: 0.3, emissive: '#0a3a4a', emissiveIntensity: 0.4, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
@@ -295,7 +324,7 @@ export function buildAreas(data, scene, env, height = () => 0) {
     if (a.name) places.push({ name: a.name, at: [c[0], 10, c[1]] });
     if (a.custom) continue;           // modelled by its own builder (e.g. pool.js)
     switch (a.kind) {
-      case 'grass': addFlatPoly(F('lawn', mats.lawn), pts, [], 0.02, 1 / 6); break;
+      case 'grass': break;              // tended lawns are grown by the terrain shader, with soft edges (ground-detail.js)
       case 'parking': {
         // site survey: the lot under the red bike shed (~(-150, 42)) is not paved — leave the ground imagery visible
         if (Math.hypot(c[0] + 150.0, c[1] - 41.7) < 20) break;
@@ -374,7 +403,7 @@ export function buildAreas(data, scene, env, height = () => 0) {
         const sport = a.sport || 'soccer';
         if (sport.startsWith('cricket')) {
           addFlatPoly(F('cricket', mats.cricket), pts, [], 0.03, 1 / 9);
-          const strip = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 22), std(plainTex('#c9b98c', 66, 0.06)));
+          const strip = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 22), std(plainTex('#b08a68', 66, 0.2)));
           strip.rotation.x = -Math.PI / 2; strip.rotation.z = 0.4; strip.position.set(c[0], 0.06, c[1]); group.add(strip);
           break;
         }
@@ -435,33 +464,45 @@ export function buildAreas(data, scene, env, height = () => 0) {
   return { group, places };
 }
 
-export function buildRocks(data, scene, height) {
-  const r = rng(17);
-  const mk = (seed) => {
-    const g = new THREE.IcosahedronGeometry(1, 2);
-    const p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-      const n = 0.72 + 0.5 * fbm(x * 1.3 + seed, z * 1.3 + y * 1.7 + seed);
-      p.setXYZ(i, x * n, y * n * 0.8, z * n);
-    }
-    g.computeVertexNormals();
-    return g;
+// Weathered granite boulder: a rounded core sliced by a few joint planes, then pitted and softened.
+export function boulderGeometry(seed, detail = 5) {
+  const g = new THREE.IcosahedronGeometry(1, detail), p = g.attributes.position, r = rng(Math.round(seed * 131) + 7);
+  const planes = Array.from({ length: 6 }, () => { const a = r() * 6.283, y = r() * 1.7 - 0.6, q = Math.sqrt(Math.max(0.05, 1 - y * y)); return [new THREE.Vector3(Math.cos(a) * q, y, Math.sin(a) * q).normalize(), 0.68 + r() * 0.24]; });
+  const v = new THREE.Vector3(), n = new THREE.Vector3(), normals = new Float32Array(p.count * 3);
+  const shape = (dir, out) => {
+    const lump = fbm(dir.x * 1.1 + seed, dir.z * 1.1 + dir.y * 1.5 + seed), pit = fbm(dir.x * 3.4 + dir.y * 2.1 + seed * 2, dir.z * 3.4 + seed);
+    let R = 0.84 + 0.36 * lump + 0.11 * (pit - 0.5);
+    for (const [q, d] of planes) { const c = dir.dot(q); if (c > 0.05) { const cut = d / c; if (cut < R) R = cut + (R - cut) * 0.22; } }
+    return out.copy(dir).multiplyScalar(R).multiply(v.set(1, 0.8, 1));
   };
-  const mat = new THREE.MeshStandardMaterial({ map: plainTex('#b29c84', 81, 0.14), roughness: 0.95 });
-  const list = data.rocks.map((q) => ({ x: q[0], z: q[1], s: q[2] }));
-  const group = new THREE.Group();
-  const d = new THREE.Object3D();
-  const col = new THREE.Color();
-  for (let v = 0; v < 3; v++) {
-    const arr = list.filter((q, i) => i % 3 === v && !marineReserved(q.x, q.z));
-    const im = new THREE.InstancedMesh(mk(v * 13.7 + 1), mat, arr.length);
+  // normals from the shape itself: the icosahedron has split vertices, which would otherwise facet
+  const d = new THREE.Vector3(), t = new THREE.Vector3(), b = new THREE.Vector3(), P = new THREE.Vector3(), A = new THREE.Vector3(), B = new THREE.Vector3(), e = 0.06;
+  for (let i = 0; i < p.count; i++) {
+    d.fromBufferAttribute(p, i).normalize();
+    t.set(Math.abs(d.y) > 0.9 ? 1 : 0, Math.abs(d.y) > 0.9 ? 0 : 1, 0).cross(d).normalize(); b.crossVectors(d, t);
+    shape(d, P); shape(n.copy(d).addScaledVector(t, e).normalize(), A); shape(n.copy(d).addScaledVector(b, e).normalize(), B);
+    A.sub(P); B.sub(P); n.crossVectors(A, B).normalize(); if (n.dot(d) < 0) n.negate();
+    p.setXYZ(i, P.x, P.y, P.z); n.toArray(normals, i * 3);
+  }
+  g.setAttribute('normal', new THREE.BufferAttribute(normals, 3)); g.deleteAttribute('uv');
+  return g;
+}
+
+export function buildRocks(data, scene, height) {
+  const r = rng(17), mat = rockMaterial();
+  const list = data.rocks.map((q) => ({ x: q[0], z: q[1], s: q[2] })).filter((q) => !marineReserved(q.x, q.z));
+  const group = new THREE.Group(); group.name = 'Boulders';
+  const d = new THREE.Object3D(), col = new THREE.Color();
+  // big boulders carry the silhouette; the many small ones need only a coarse shell
+  for (const [detail, keep] of [[5, (q) => q.s >= 2.4], [3, (q) => q.s >= 1 && q.s < 2.4], [2, (q) => q.s < 1]]) for (let v = 0; v < 3; v++) {
+    const arr = list.filter((q, i) => i % 3 === v && keep(q)); if (!arr.length) continue;
+    const im = new THREE.InstancedMesh(boulderGeometry(v * 13.7 + detail, detail), mat, arr.length);
     arr.forEach((q, i) => {
-      d.position.set(q.x, height(q.x, q.z) + (q.lift || 0) + q.s * 0.28, q.z);
-      d.rotation.set(r() * 0.5, r() * 6.28, r() * 0.5);
-      d.scale.set(q.s * (0.8 + r() * 0.5), q.s * (q.big ? 0.95 : 0.6 + r() * 0.4), q.s * (0.8 + r() * 0.5));
+      d.position.set(q.x, height(q.x, q.z) + q.s * 0.2, q.z);
+      d.rotation.set((r() - 0.5) * 0.4, r() * 6.28, (r() - 0.5) * 0.4);
+      d.scale.set(q.s * (0.85 + r() * 0.5), q.s * (0.65 + r() * 0.4), q.s * (0.85 + r() * 0.5));
       d.updateMatrix(); im.setMatrixAt(i, d.matrix);
-      const t = 0.8 + r() * 0.35; col.setRGB(t * 1.02, t * 0.98, t * 0.94); im.setColorAt(i, col);
+      const t = 0.82 + r() * 0.3; col.setRGB(t * 1.03, t * 0.99, t * 0.95); im.setColorAt(i, col);
     });
     im.castShadow = true; im.receiveShadow = true; group.add(im);
   }
@@ -491,13 +532,22 @@ export function buildLamps(data, scene, env) {
       acc -= len;
     }
   }
-  const pole = new THREE.CylinderGeometry(0.07, 0.11, 7, 6); pole.translate(0, 3.5, 0);
-  const arm = new THREE.CylinderGeometry(0.05, 0.05, 1.6, 5); arm.rotateZ(Math.PI / 2); arm.translate(0.8, 6.95, 0);
-  const steel = new THREE.MeshStandardMaterial({ color: '#7d848a', roughness: 0.5, metalness: 0.5 });
-  const headMat = new THREE.MeshStandardMaterial({ color: '#e8e8e8', emissive: '#ffcf8a', emissiveIntensity: 0 });
+  // stepped galvanised tube on a bolted flange, a slim upswept arm and a flat LED head, as along the academic roads
+  const paint = (g, c) => { const k = new THREE.Color(c), n = g.attributes.position.count; g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n * 3 }, (_, q) => [k.r, k.g, k.b][q % 3]), 3)); return g.index ? g.toNonIndexed() : g; };
+  const profile = [[0.17, 0.12], [0.17, 0.15], [0.078, 0.16], [0.076, 1.25], [0.056, 1.34], [0.054, 4.4], [0.042, 4.48], [0.038, 6.6]].map(([x, y]) => new THREE.Vector2(x, y));
+  const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, 6.5, 0), new THREE.Vector3(0.12, 7.05, 0), new THREE.Vector3(1.22, 7.02, 0));
+  const steelGeo = mergeGeometries([
+    paint(new THREE.CylinderGeometry(0.24, 0.27, 0.16, 8).translate(0, 0.06, 0), '#9a9184'),
+    paint(new THREE.LatheGeometry(profile, 8), '#6d747a'), paint(new THREE.TubeGeometry(curve, 7, 0.024, 5), '#6d747a'),
+    paint(new THREE.BoxGeometry(0.13, 0.5, 0.05).translate(0.06, 0.75, 0), '#4f565c'),
+    paint(new THREE.SphereGeometry(1, 10, 4, 0, 6.2832, 0, Math.PI / 2).scale(0.34, 0.075, 0.125).translate(1.5, 6.985, 0), '#8f959a'),
+  ].map((g) => { g.deleteAttribute('uv'); return g; }));
+  const steel = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35 });
+  const headMat = new THREE.MeshStandardMaterial({ color: '#d9dbd8', roughness: 0.35, emissive: '#ffe2b8', emissiveIntensity: 0 });
   env.nightEmissive.push({ mat: headMat, on: 4 });
-  const head = new THREE.BoxGeometry(0.7, 0.14, 0.3); head.translate(1.5, 6.9, 0);
-  const ims = [[pole, steel], [arm, steel], [head, headMat]].map(([g, m]) => new THREE.InstancedMesh(g, m, spots.length));
+  const lens = new THREE.CircleGeometry(1, 12).rotateX(Math.PI / 2).scale(0.29, 1, 0.1).translate(1.5, 6.975, 0);
+  const ims = [[steelGeo, steel], [lens, headMat]].map(([g, m]) => new THREE.InstancedMesh(g, m, spots.length));
+  ims[0].castShadow = true;
   const d = new THREE.Object3D();
   const glowPos = [];
   spots.forEach((s, i) => {
@@ -505,7 +555,7 @@ export function buildLamps(data, scene, env) {
     ims.forEach((im) => im.setMatrixAt(i, d.matrix));
     glowPos.push(s.x + Math.cos(s.ang) * 1.5, 6.8, s.z + Math.sin(s.ang) * 1.5);
   });
-  const group = new THREE.Group();
+  const group = new THREE.Group(); group.name = 'Street lamps';
   ims.forEach((im) => group.add(im));
   // glow sprites + light pools for the night
   const glowTex = canvasTex(64, 64, (g) => {
