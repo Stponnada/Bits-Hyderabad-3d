@@ -96,9 +96,9 @@ export class Kit {
       nn.x += (r() - 0.5) * 1.3; nn.y += (r() - 0.3) * 1.2; nn.z += (r() - 0.5) * 1.3; nn.normalize();
       t.set(r() - 0.5, r() - 0.5, r() - 0.5).cross(nn).normalize(); s.crossVectors(nn, t);
       const q = size * (0.7 + r() * 0.6) / 2, i0 = b.p.length / 3;
-      c0.set(colors[Math.floor(r() * colors.length)]).multiplyScalar((0.62 + 0.38 * (py * 0.5 + 0.5)) * (0.85 + r() * 0.3));
+      c0.set(colors[Math.floor(r() * colors.length)]).multiplyScalar((0.8 + 0.45 * (py * 0.5 + 0.5)) * (0.9 + r() * 0.35));
       const uo = r(), vo = r(), us = 0.42;
-      const no = nn.clone().setY(Math.abs(nn.y) + 0.8).normalize().transformDirection(M);
+      const no = nn.clone().setY(Math.abs(nn.y) + 1.5).normalize().transformDirection(M);
       for (const [a, e] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
         V.set(px * w / 2 + t.x * a * q + s.x * e * q, py * h / 2 + t.y * a * q + s.y * e * q, pz * d / 2 + t.z * a * q + s.z * e * q).applyMatrix4(M);
         b.p.push(V.x, V.y, V.z); b.n.push(no.x, no.y, no.z); b.uv.push(uo + (a + 1) / 2 * us, vo + (e + 1) / 2 * us); b.c.push(c0.r, c0.g, c0.b);
