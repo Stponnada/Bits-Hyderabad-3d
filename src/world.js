@@ -1,5 +1,5 @@
 import { marineReserved } from './marine-drive-layout.js';
-import { groundMaterial, setGroundImage, blockGroundCover } from './ground-detail.js';
+import { groundMaterial, setGroundImage, blockGroundCover, junctionMap } from './ground-detail.js';
 import { surfaceMaterial, roadMaterial, rockMaterial, verge } from './surfaces.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -159,9 +159,9 @@ export function buildRoads(data, scene, height) {
   const layers = {
     kerb: { geo: new Geo(), y: 0.035, mat: surfaceMaterial('pavers', '#a66b55') },
     foot: { geo: new Geo(), y: 0.05, mat: surfaceMaterial('pavers', '#ad9275') },
-    path: { geo: new Geo(), y: 0.03, mat: groundMaterial(new THREE.MeshStandardMaterial({ color: '#b3713f', roughness: 1 }), true) },
-    main: { geo: new Geo(), y: 0.085, mat: roadMaterial({ concrete: CONCRETE }) },
-    service: { geo: new Geo(), y: 0.07, mat: roadMaterial({ concrete: CONCRETE }) },
+    path: { geo: new Geo(), y: 0.03, mat: groundMaterial(new THREE.MeshStandardMaterial({ color: '#c09468', roughness: 1 }), true, { bare: 0.45, pale: 0.4 }) },
+    main: { geo: new Geo(), y: 0.085, mat: roadMaterial({ concrete: CONCRETE, junctions: junctionMap() }) },
+    service: { geo: new Geo(), y: 0.07, mat: roadMaterial({ concrete: CONCRETE, junctions: junctionMap() }) },
   };
   verge(layers.kerb.mat); verge(layers.foot.mat);
   // Every carriageway and pavement vertex also knows where it sits across and along its road,
@@ -309,7 +309,7 @@ export function buildAreas(data, scene, env, height = () => 0) {
     paver: surfaceMaterial('pavers', '#b6a18a', { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
     clay: groundMaterial(std(null), false, { dry: 0.6, bare: 0.75, pale: 0.8 }),        // the athletics track is pale cinder / murram, not red
     dirt: groundMaterial(std(null, { color: '#b3713f' }), true),
-    cricket: groundMaterial(std(null), false, { dry: 0.62 }),
+    cricket: groundMaterial(std(null), false, { dry: 0.7 }),
   };
   const water = new THREE.MeshStandardMaterial({ color: '#3d6a6b', roughness: 0.08, metalness: 0.5, transparent: true, opacity: 0.92, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   const poolWater = new THREE.MeshStandardMaterial({ color: '#2fa6c9', roughness: 0.05, metalness: 0.3, emissive: '#0a3a4a', emissiveIntensity: 0.4, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });

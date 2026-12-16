@@ -210,7 +210,9 @@ float surfHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx
 // Append shader work to a material without losing hooks already on it.
 // parts: { key, uniforms, vDecl, vMain, decl, color, rough, normal }
 export function hookSurface(material, parts) {
-  const before = material.onBeforeCompile, prevKey = material.userData.surfaceKey || '';
+  const before = material.onBeforeCompile, own = before.toString();
+  // a hook somebody else put on first must keep its own program
+  const prevKey = material.userData.surfaceKey || (before === THREE.Material.prototype.onBeforeCompile ? '' : `h${Array.from(own).reduce((h, c) => Math.imul(h, 31) + c.charCodeAt(0) | 0, 7)}`);
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
     Object.assign(shader.uniforms, { uSurfNoise: { value: groundNoise() } }, parts.uniforms);
@@ -317,14 +319,14 @@ export function surfaceMaterial(kind, color, options = {}) {
 // ------------------------------------------------------------------ roads
 // Geometry may carry `aRoad` = (signed metres from the centre line, half width, metres along).
 // concrete: [x, z, radius] discs where the carriageway is broom-finished concrete, not asphalt.
-export function roadMaterial({ concrete = [], lane = true, shade = 1, ...options } = {}) {
+export function roadMaterial({ concrete = [], lane = true, shade = 1, junctions = null, ...options } = {}) {
   const discs = Array.from({ length: 4 }, (_, i) => new THREE.Vector3(...(concrete[i] || [0, 0, -1])));
   const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, color: '#ffffff', ...options });
   return hookSurface(m, {
-    key: `road-${lane}-v1`,
-    uniforms: { uAgg: { value: aggregatePack() }, uWear: { value: wearPack() }, uDiscs: { value: discs }, uShade: { value: shade } },
+    key: `road-${lane}-${!!junctions}-v2`,
+    uniforms: { uAgg: { value: aggregatePack() }, uWear: { value: wearPack() }, uDiscs: { value: discs }, uShade: { value: shade }, ...(junctions ? { uJunction: { value: junctions.texture }, uJunctionExtent: { value: junctions.extent } } : {}) },
     vDecl: lane ? 'attribute vec3 aRoad; varying vec3 vRoad;' : '', vMain: lane ? 'vRoad = aRoad;' : '',
-    decl: `uniform sampler2D uAgg; uniform sampler2D uWear; uniform vec3 uDiscs[4]; uniform float uShade; ${lane ? 'varying vec3 vRoad;' : ''}
+    decl: `uniform sampler2D uAgg; uniform sampler2D uWear; uniform vec3 uDiscs[4]; uniform float uShade; ${junctions ? 'uniform sampler2D uJunction; uniform vec4 uJunctionExtent;' : ''} ${lane ? 'varying vec3 vRoad;' : ''}
       vec2 roadSlope; float roadRough;`,
     color: `
     { vec2 gp = vSurfP.xz, gx = dFdx(gp), gy = dFdy(gp); float rd = length(vViewPosition);
@@ -338,8 +340,8 @@ export function roadMaterial({ concrete = [], lane = true, shade = 1, ...options
       float k = 0.0;
       for (int i = 0; i < 4; i++) if (uDiscs[i].z > 0.0) k = max(k, 1.0 - smoothstep(-0.06, 0.06, distance(gp, uDiscs[i].xy) - uDiscs[i].z + (n1.r - 0.5) * 0.5));
       // asphalt: bleached binder, exposed stone, darker young repairs, sealed and open cracks
-      float worn = clamp(0.55 + (n2.g - 0.5) * 1.7 + (n1.g - 0.5) * 0.45, 0.0, 1.0);
-      vec3 tar = mix(vec3(0.150, 0.142, 0.132), vec3(0.235, 0.221, 0.201), worn) * uShade;
+      float worn = clamp(0.55 + (n2.g - 0.5) * 1.5 + (n1.g - 0.5) * 0.22, 0.0, 1.0);
+      vec3 tar = mix(vec3(0.172, 0.158, 0.140), vec3(0.236, 0.217, 0.192), worn) * uShade;
       tar *= mix(vec3(1.0), mix(vec3(1.05, 0.99, 0.93), vec3(0.96, 1.0, 1.05), ag.a), 0.8 * nearK);
       tar *= 0.42 + 1.16 * ag.b;
       float wheel = isLane ? exp(-pow((abs(abs(rp.x) - vRoadMid) - 0.78) / 0.24, 2.0)) : 0.0;
@@ -355,9 +357,9 @@ export function roadMaterial({ concrete = [], lane = true, shade = 1, ...options
       float jy = abs(fract(rp.y / 4.5 + 0.5) - 0.5) * 4.5, jx = isLane ? abs(rp.x) : abs(fract(rp.x / 4.5 + 0.5) - 0.5) * 4.5;
       float seam = 1.0 - smoothstep(0.006, 0.022 + rd * 0.0012, min(jx, jy));
       float grime = 1.0 - smoothstep(0.0, 0.16, min(jx, jy) + (n0.g - 0.5) * 0.12);
-      vec3 con = mix(vec3(0.335, 0.305, 0.27), vec3(0.44, 0.41, 0.375), n1.g) * (0.86 + 0.24 * surfHash(vec2(bay, across) + 3.0)) * (0.84 + 0.32 * n2.g);
+      vec3 con = mix(vec3(0.335, 0.305, 0.27), vec3(0.44, 0.41, 0.375), n1.g) * (0.93 + 0.13 * surfHash(vec2(bay, across) + 3.0)) * (0.84 + 0.32 * n2.g);
       con *= 1.0 + broom * 0.5 * (1.0 - smoothstep(6.0, 30.0, rd));
-      con *= 0.90 + 0.2 * ag.b; con *= 1.0 - 0.18 * grime; con = mix(con, vec3(0.13, 0.11, 0.09), seam * mix(0.72, 0.28, smoothstep(12.0, 60.0, rd)));
+      con *= 0.90 + 0.2 * ag.b; con *= 1.0 - 0.18 * grime; con = mix(con, vec3(0.13, 0.11, 0.09), seam * mix(0.72, 0.14, smoothstep(12.0, 70.0, rd)));
       con = mix(con, vec3(0.11, 0.098, 0.085), crack * 0.55);
       vec3 road = mix(tar, con, k);
       road *= 1.0 - we.b * mix(0.36, 0.24, k);
@@ -367,6 +369,7 @@ export function roadMaterial({ concrete = [], lane = true, shade = 1, ...options
       road = mix(road, vec3(0.52, 0.50, 0.45), paint * smoothstep(0.36, 0.66, n0.r * 0.5 + ag.b * 0.5 + n1.g * 0.12) * 0.62);
       // wind-blown laterite against the kerbs and in slow corners
       float drift = 1.0 - smoothstep(0.02, 0.95, edge + (n1.r - 0.5) * 1.3 + (n0.g - 0.5) * 0.5);
+      ${junctions ? 'drift *= 1.0 - 0.9 * smoothstep(0.25, 0.75, texture2D(uJunction, vec2((gp.x - uJunctionExtent.x) / (uJunctionExtent.z - uJunctionExtent.x), 1.0 - (gp.y - uJunctionExtent.y) / (uJunctionExtent.w - uJunctionExtent.y))).b);' : ''}
       float film = smoothstep(0.46, 0.80, n2.b * 0.5 + n1.r * 0.5);
       float dust = clamp(drift * 0.66 * (0.45 + n0.r * 1.1) + film * 0.20, 0.0, 0.82);
       road = mix(road, mix(vec3(0.30, 0.205, 0.135), vec3(0.40, 0.30, 0.205), n0.g) * (0.72 + 0.5 * ag.b), dust);

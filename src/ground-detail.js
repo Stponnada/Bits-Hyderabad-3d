@@ -46,7 +46,8 @@ export function prepareGroundDetail(data, roundabout, gate) {
   g.globalCompositeOperation = 'lighten';
   for (const road of data.roads) {
     const width = roadWidth(road, data);
-    for (const [extra, shade] of [[4.4, '#001c00'], [2.4, '#004400'], [1.0, '#009000']]) {
+    const foot = ['foot', 'path', 'track'].includes(road.kind);
+    for (const [extra, shade] of foot ? [[1.4, '#001800'], [0.6, '#003c00']] : [[4.4, '#001c00'], [2.4, '#004400'], [1.0, '#009000']]) {
       g.strokeStyle = shade; g.lineWidth = width + extra; path(g, road.pts, road.closed); g.stroke();
     }
   }
@@ -62,7 +63,11 @@ export function prepareGroundDetail(data, roundabout, gate) {
   for (const a of data.areas) if (!['grass', 'park'].includes(a.kind)) { path(c, a.pts); c.fill(); }
   c.lineWidth = 11; c.beginPath(); c.arc(roundabout.x, roundabout.z, 30, 0, 7); c.stroke();
   c.save(); c.translate(gate.x, gate.z); c.rotate(gate.ang); c.fillRect(-36, -8, 55, 16); c.restore();
-  field = { ...main, cover, extent, roundabout, gate };
+  // blue: the open middle of every carriageway. Where one road's edge runs through another's middle
+  // it is a junction, and road surfaces leave out their kerb-side dust there.
+  const j = layer(extent); j.g.strokeStyle = '#fff';
+  for (const road of data.roads) if (!['foot', 'path', 'track'].includes(road.kind)) { j.g.lineWidth = Math.max(1, (road.kind === 'service' ? 5.6 : road.w || 3) - 1.7); path(j.g, road.pts, road.closed); j.g.stroke(); }
+  field = { ...main, cover, junction: j, extent, roundabout, gate };
 }
 
 // The terrain leaves holes here (sunken garden, pitches, pool); nothing loose may float above them.
@@ -72,6 +77,8 @@ export function blockGroundCover(polys) {
   for (const p of polys) if (p && p.length > 2) { path(g, p); g.fill(); }
   texture.needsUpdate = true;
 }
+
+export const junctionMap = () => field && { texture: field.junction.texture, extent: new THREE.Vector4(...field.extent) };
 
 // The painted campus imagery behind the terrain; grass blades read the same picture.
 export function setGroundImage(texture, extent) { image.value = texture; imageExtent.value.set(...extent); }
@@ -116,12 +123,12 @@ vec4 ecology(vec3 picture, vec3 f, vec3 broad, vec3 mid) {
   float cover = mix(0.16, mix(0.44, 0.60, bright), green);
   cover = mix(cover, 0.97, tended);
   cover += (broad.r - 0.5) * mix(0.75, 0.40, tended) + (mid.r - 0.5) * 0.38;
-  cover -= f.r * mix(0.34, 0.50, tended) + f.g * 0.62;
-  float fresh = mix(0.34 + bright * 0.16, 0.74, tended) + (broad.g - 0.5) * 1.35 + (mid.g - 0.5) * 0.5 - f.g * 0.35;
+  cover -= f.r * mix(0.34, 0.50, tended) + f.g * mix(0.62, 0.40, tended);
+  float fresh = mix(0.34 + bright * 0.16, 0.66, tended) + (broad.g - 0.5) * 1.9 + (mid.r - 0.5) * 0.7 - f.g * 0.35;
   return vec4(clamp(cover, 0.0, 1.0), clamp(fresh, 0.0, 1.0), tended, canopy * campus);
 }
 vec3 grassColor(float fresh, float tone) {
-  vec3 straw = vec3(0.315, 0.232, 0.118), olive = vec3(0.168, 0.170, 0.058), lush = vec3(0.084, 0.150, 0.033);
+  vec3 straw = vec3(0.335, 0.250, 0.128), olive = vec3(0.180, 0.176, 0.060), lush = vec3(0.092, 0.146, 0.034);
   vec3 c = mix(mix(straw, olive, smoothstep(0.05, 0.5, fresh)), lush, smoothstep(0.42, 0.95, fresh));
   return c * (0.36 + 1.28 * tone);
 }

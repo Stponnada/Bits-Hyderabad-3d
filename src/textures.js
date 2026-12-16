@@ -349,7 +349,7 @@ export function kerbTex() {
   // chalked by sun and scraped back to concrete; a mortar joint and road grime at each end
   return canvasTex(128, 1024, (g, w, h) => {
     const a = field(512, 8, 6, 311, 0.62), b = field(512, 64, 3, 312), id = g.createImageData(w, h);
-    const yellow = [198, 158, 70], black = [58, 55, 52], cement = [150, 141, 126], old = [196, 184, 156];
+    const yellow = [224, 174, 70], black = [56, 53, 50], cement = [164, 154, 138], old = [218, 203, 168];
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const i = (y >> 1) * 512 + x * 4 % 512, j = (y % 512) * 512 + (x * 2 + 130) % 512, o = (y * w + x) * 4;
       const half = y < h / 2, paint = half ? yellow : black, u = x / w;
