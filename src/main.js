@@ -26,6 +26,7 @@ import { prepareTown, buildTown } from './town.js';
 import { createMenu, settingsPane } from './ui.js';
 import { buildSurroundings } from './surroundings.js';
 import { cullOutside, clampToBarrier, buildBackdrop, updateBackdrop } from './barrier.js';
+import { createInteriors } from './interiors/index.js';
 
 const qs = new URLSearchParams(location.search);
 // Development only: Vite reloads the page on every saved file. The view is remembered per tab, so a
@@ -35,7 +36,7 @@ const DEV_VIEW = 'bits-dev-view';
 const devView = import.meta.env.DEV && !qs.has('shot') && !qs.has('place') && !qs.has('pos')
   ? (() => { try { return JSON.parse(sessionStorage.getItem(DEV_VIEW)); } catch (e) { return null; } })() : null;
 function saveDevView() {
-  if (!window.__ready) return;                // a reload mid-build keeps the last good view
+  if (!window.__ready || interiors?.inside) return;                // a reload mid-build keeps the last good view
   const p = camera.position;
   try { sessionStorage.setItem(DEV_VIEW, JSON.stringify({ x: p.x, y: p.y, z: p.z, yaw: player.yaw, pitch: player.pitch, mode: player.mode, time: timeKey, menu: menu?.open ? menu.pane : null })); } catch (e) { /* private mode */ }
 }
@@ -418,7 +419,7 @@ function applyPrefs() {
   $('labelHint').hidden = prefs.labels !== 'shift';
   lastHud = 0; syncUI();
 }
-let menu = null, settings = null;
+let menu = null, settings = null, interiors = null;
 const syncUI = () => settings?.sync();
 const cv = renderer.domElement;
 cv.addEventListener('mousedown', () => { dragging = true; });
@@ -563,6 +564,8 @@ function buildUI() {
   });
   $('enter').onclick = () => { $('boot').remove(); };
 
+  interiors = createInteriors({ renderer, camera, player, keys, qs, blocked, setMode, quality: () => Q, time: () => timeKey,
+    ground: (x, z) => height(x, z) + stairHeight(x, z), closeMenu: () => menu.setOpen(false), refresh: () => { lastHud = 0; } });
   menu = createMenu();
   // one map canvas: it moves into the Map pane while that pane is open, and back to the corner after
   menu.onChange((open, pane) => {
@@ -688,6 +691,7 @@ const clock = new THREE.Clock();
 const st = new THREE.Vector3();
 function frame(now) {
   const dt = Math.min(0.05, clock.getDelta());
+  if (interiors?.frame(dt, now)) { tuneResolution(now); return; }      // inside a room: the campus is not drawn
   move(dt);
   updateBackdrop(camera, height(camera.position.x, camera.position.z));
   tuneResolution(now);
