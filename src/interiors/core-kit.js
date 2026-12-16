@@ -65,10 +65,10 @@ export function textureSet(key, { size = 512, metres = [1, 1], color = '#888888'
 // Surface recipes. Each: (color, options) => {texture set, material params}
 const RECIPES = {
   // emulsion on plaster: roller stipple, faint patchiness
-  paint: (c) => ({ ...textureSet('paint' + c, { color: c, metres: [2, 2], bump: 0.5 }, (u, v, x, y) => [
-    0.975 + noise2(u, v, 5, 5, 3) * 0.035 + (hash(x, y, 5) - 0.5) * 0.012, noise2(u, v, 170, 170, 8) * 0.7 + noise2(u, v, 60, 60, 9) * 0.5, 0.78 + noise2(u, v, 9, 9, 4) * 0.1]) }),
+  paint: (c) => ({ ...textureSet('paint' + c, { color: c, metres: [1.6, 1.6], bump: 0.1 }, (u, v, x, y) => [
+    0.975 + noise2(u, v, 5, 5, 3) * 0.035 + (hash(x, y, 5) - 0.5) * 0.012, noise2(u, v, 230, 230, 8) * 0.7 + noise2(u, v, 60, 60, 9) * 0.3, 0.78 + noise2(u, v, 9, 9, 4) * 0.1]) }),
   // polished vitrified tile, `tile` metres square, thin grout
-  tile: (c, o) => { const t = o.tile || 0.6, g = o.grout || '#8d887d', v0 = o.vein ?? 0.05;
+  tile: (c, o) => { const t = o.tile || 0.6, g = o.grout || '#8d887d', v0 = o.vein ?? 0.025;
     return textureSet(`tile${c}${t}${g}${v0}`, { size: 1024, color: c, metres: [t * 2, t * 2], bump: 1.2 }, (u, v, x, y) => {
       const a = u * 2, b = v * 2, ia = Math.floor(a), ib = Math.floor(b), e = Math.min(a - ia, 1 - a + ia, b - ib, 1 - b + ib) * t * 1000;   // mm to joint
       const j = 1 - THREE.MathUtils.smoothstep(e, 0.8, 1.9), q = hash(ia, ib, 7);
@@ -97,7 +97,7 @@ const RECIPES = {
   leather: (c) => textureSet('leather' + c, { color: c, metres: [0.35, 0.35], bump: 0.8 }, (u, v) => {
     const a = noise2(u, v, 90, 90, 5), b = noise2(u, v, 140, 140, 6); return [0.93 + a * 0.1, Math.min(a, b), 0.4 + a * 0.15]; }),
   // moulded plastic / powder coat: fine orange peel, scuffs
-  plastic: (c, o) => textureSet('plastic' + c + (o.rough ?? ''), { color: c, size: 256, metres: [0.3, 0.3], bump: 0.35 }, (u, v) => [
+  plastic: (c, o) => textureSet('plastic' + c + (o.rough ?? ''), { color: c, size: 256, metres: [0.3, 0.3], bump: 0.12 }, (u, v) => [
     0.97 + noise2(u, v, 6, 6, 3) * 0.04, noise2(u, v, 90, 90, 5), (o.rough ?? 0.42) + noise2(u, v, 11, 11, 8) * 0.12]),
   // 600 mm mineral-fibre lay-in ceiling with white T-bars
   ceiling: (c, o) => { const t = o.tile || 0.6; return textureSet('ceil' + c + t, { color: c, size: 1024, metres: [t * 2, t * 2], bump: 0.9 }, (u, v, x, y) => {
@@ -330,12 +330,12 @@ const outsideTex = () => {
   return texCache.get('outside');
 };
 /** The bright daylight pane on its own (emits). p: {x,y,z,ry} centre. */
-export function windowPane(b, p, w, h, { power = 5 } = {}) { b.picture(glow('#ffffff', power, { map: outsideTex(), daylight: true }), w, h, p.x, p.y, p.z, p.ry); }
+export function windowPane(b, p, w, h, { power = 3.5 } = {}) { b.picture(glow('#ffffff', power, { map: outsideTex(), daylight: true }), w, h, p.x, p.y, p.z, p.ry); }
 /**
  * Window filling an opening from wall(): frame, mullions, glass and a daylit view 0.35 m behind.
  * W = placer from wall()/shell(), at/w/y0/y1 as in the opening. cols/rows of panes.
  */
-export function windowUnit(b, W, { at, w, y0, y1 }, { cols = 2, rows = 1, frame = mat('plastic', '#d9d9d4'), fw = 0.05, power = 5, sill = null } = {}) {
+export function windowUnit(b, W, { at, w, y0, y1 }, { cols = 2, rows = 1, frame = mat('plastic', '#d9d9d4'), fw = 0.05, power = 3.5, sill = null } = {}) {
   const p = W.place(at, (y0 + y1) / 2, 0), h = y1 - y0;
   b.at(p.x, p.y, p.z, p.ry, () => {
     const z = -0.08;
