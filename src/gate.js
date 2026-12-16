@@ -129,14 +129,14 @@ function groundTexture() {
     soft(earth, '#bd9f74', 0.5); soft(earth, '#bd9f74', 0.15);
     const approach = [[-8, -15], [-13.4, -15.2], [-20, -20.4], [-36, -34], [-36, -42], [-26, -40], [-9.5, -27], [-4, -21]];
     const inner = [[9.0, -3.2], [-9.0, -3.4], [-8.6, 0.4], [-10.5, 4.0], [-15, 8.6], [15, 8.6], [10.2, 4.0], [8.6, 0.4]];
-    soft(approach, '#857c73', 0.2); g.fillStyle = '#a69c90'; path(inner, false); g.fill();
+    soft(approach, '#857c73', 0.2); g.fillStyle = '#b4a391'; path(inner, false); g.fill();
     g.globalCompositeOperation = 'source-atop';
     blot(130, [0, -34, 42, 0], ['204,160,104', '182,132,82', '212,184,140', '160,118,76'], 1, 5, 0.4);
     blot(60, [-25, -22, 0, 0], ['196,180,156', '180,164,142'], 2, 6, 0.5);
     // redder earth along the plantation fence
     soft([[-6, -34], [0.6, -22.6], [4.8, -18.6], [9.5, -15.2], [20, -14.4], [20, -18], [4, -24], [-2, -34]], 'rgba(184,116,66,0.75)', 0.8);
     // pale trodden concrete in front of the shelter and the west sign
-    soft([[-24.4, -5], [-9, -1], [-5, -2], [-6, -13], [-13, -16.5], [-23.6, -15.4]], '#b3a590', 0.5);
+    soft([[-24.4, -5], [-9, -1], [-5, -2], [-6, -13], [-13, -16.5], [-23.6, -15.4]], '#c0a888', 0.5);
     // approach road leaving to the north-west
     soft(approach, '#857c73', 0.25);
     // concrete slabs of the junction, with brushed grooves that change direction panel by panel
@@ -148,10 +148,10 @@ function groundTexture() {
       g.restore();
     };
     const J = { a: [10.2, -8.4], b: [-4.2, -9.6], c: [-12.4, -14.6], d: [-5.4, -23.4], e: [1.8, -19.6], f: [7.6, -15], m: [1.4, -13.6], n: [-5.8, -15.4] };
-    slab([J.a, [2.6, -9.1], J.m, J.f], '#9d938c', 0.06, 0.085, 0.16);
-    slab([[2.6, -9.1], J.b, J.n, J.m], '#989088', -0.7, 0.075, 0.2);
-    slab([J.b, J.c, [-9, -18.8], J.n], '#968d85', 0.42, 0.08, 0.26);
-    slab([J.m, J.n, [-9, -18.8], J.d, J.e, J.f], '#9a918a', 0.95, 0.075, 0.26);
+    slab([J.a, [2.6, -9.1], J.m, J.f], '#a7988c', 0.06, 0.06, 0.08);
+    slab([[2.6, -9.1], J.b, J.n, J.m], '#a29388', -0.7, 0.055, 0.1);
+    slab([J.b, J.c, [-9, -18.8], J.n], '#9f9086', 0.42, 0.06, 0.15);
+    slab([J.m, J.n, [-9, -18.8], J.d, J.e, J.f], '#a4958a', 0.95, 0.055, 0.14);
     // the approach road's bump: worn black rubber and patching
     g.save(); g.lineCap = 'butt'; g.strokeStyle = '#8f867c'; g.lineWidth = 1.3 * px; g.beginPath(); g.moveTo(X(-13.2), Y(-15.8)); g.lineTo(X(-4.8), Y(-23.6)); g.stroke(); g.restore();
     // dark asphalt strip right across the mouth of the gate
@@ -161,7 +161,7 @@ function groundTexture() {
     blot(70, [-15, -10, 14, -3], ['58,54,52', '150,138,124', '104,96,90'], 0.4, 2.4, 0.35);
     g.restore();
     // concrete through the gate up to the ring road, with a straight pour joint each side
-    g.fillStyle = '#a69c90'; path(inner, false); g.fill();
+    g.fillStyle = '#b4a391'; path(inner, false); g.fill();
     g.save(); path(inner, false); g.clip(); blot(90, [-14, -4, 14, 8], ['128,118,106', '190,178,160', '150,138,122'], 0.5, 3, 0.35);
     g.fillStyle = 'rgba(96,86,74,0.35)'; for (const v of [-0.6, 2.6, 5.8]) g.fillRect(0, Y(v), w, 1.6);
     for (const u of [5.4, -5.1]) g.fillRect(X(u), 0, 1.6, h); g.restore();
@@ -169,13 +169,13 @@ function groundTexture() {
     soft([[3.2, -2.9], [-2.8, -2.9], [-2.4, -0.4], [2.8, -0.4]], 'rgba(44,34,26,0.8)', 0.25);
     // joints packed with yellow dust, cracks, tyre marks, oil, gravel
     const line = (pts, c, lw) => { g.strokeStyle = c; g.lineWidth = lw; g.beginPath(); pts.forEach((p, i) => { const x = X(p[0]), y = Y(p[1]); if (!i) { g.moveTo(x, y); return; } const q = pts[i - 1]; for (let k = 1; k <= 14; k++) g.lineTo(X(q[0] + (p[0] - q[0]) * k / 14) + (r() - 0.5) * 3, Y(q[1] + (p[1] - q[1]) * k / 14) + (r() - 0.5) * 3); }); g.stroke(); };
-    for (const s of [[J.a, [2.6, -9.1], J.b, J.c], [J.b, J.n, J.m, [2.6, -9.1]], [J.m, J.f], [J.n, [-9, -18.8]], [J.e, J.f, J.a], [J.d, J.e]]) { line(s, 'rgba(176,146,102,0.75)', 4.5); line(s, 'rgba(60,50,42,0.6)', 1.6); }
-    for (let k = 0; k < 15; k++) { const a = [-18 + r() * 28, -20 + r() * 22], p = [a]; let d = r() * 6.3; for (let i = 0; i < 7; i++) { d += (r() - 0.5) * 1.1; const q = p[p.length - 1]; p.push([q[0] + Math.cos(d) * 0.7, q[1] + Math.sin(d) * 0.7]); } line(p, `rgba(62,54,48,${0.2 + r() * 0.3})`, 1.2); }
+    for (const s of [[J.a, [2.6, -9.1], J.b, J.c], [J.b, J.n, J.m, [2.6, -9.1]], [J.m, J.f], [J.n, [-9, -18.8]], [J.e, J.f, J.a], [J.d, J.e]]) { line(s, 'rgba(176,146,102,0.75)', 4.5); line(s, 'rgba(84,70,56,0.45)', 1.2); }
+    for (let k = 0; k < 8; k++) { const a = [-18 + r() * 28, -20 + r() * 22], p = [a]; let d = r() * 6.3; for (let i = 0; i < 7; i++) { d += (r() - 0.5) * 1.1; const q = p[p.length - 1]; p.push([q[0] + Math.cos(d) * 0.7, q[1] + Math.sin(d) * 0.7]); } line(p, `rgba(62,54,48,${0.14 + r() * 0.2})`, 1); }
     g.save(); g.filter = `blur(${0.12 * px}px)`;
     for (let k = 0; k < 16; k++) { const s = (k % 2 ? 1 : -1) * (4.1 + r() * 2.6), o = r() * 2 - 1; g.strokeStyle = `rgba(60,54,50,${0.05 + r() * 0.07})`; g.lineWidth = 0.22 * px; for (const t of [-0.75, 0.75]) { g.beginPath(); g.moveTo(X(s + t), Y(8)); g.bezierCurveTo(X(s + t), Y(-3), X(s + t - 1 + o), Y(-9), X(-9 + t + o * 2), Y(-19)); g.lineTo(X(-30 + t), Y(-36 + o)); g.stroke(); } }
     g.restore();
     for (let k = 0; k < 60; k++) { g.fillStyle = `rgba(40,36,34,${0.04 + r() * 0.12})`; g.beginPath(); g.ellipse(X(-14 + r() * 26), Y(-20 + r() * 27), 1 + r() * 3, 1 + r() * 2, r() * 3, 0, 7); g.fill(); }
-    for (let k = 0; k < 15000; k++) { const v = r(); g.fillStyle = v < 0.5 ? `rgba(58,46,36,${r() * 0.28})` : `rgba(238,222,196,${r() * 0.3})`; const s = 1 + r() * 1.8; g.fillRect(r() * w, r() * h, s, s); }
+    for (let k = 0; k < 15000; k++) { const v = r(); g.fillStyle = v < 0.5 ? `rgba(58,46,36,${r() * 0.28})` : `rgba(226,208,180,${r() * 0.14})`; const s = 1 + r() * 0.9; g.fillRect(r() * w, r() * h, s, s); }
     for (let k = 0; k < 420; k++) { const u = 4 + r() * 36, v = -15.6 + r() * 7; g.fillStyle = r() < 0.5 ? 'rgba(206,186,156,0.55)' : 'rgba(112,88,64,0.5)'; g.fillRect(X(u), Y(v), 1.5 + r() * 2, 1.5 + r() * 2); }
     g.globalCompositeOperation = 'source-over';
   }, { repeat: false });
@@ -209,11 +209,11 @@ const litterTex = () => canvasTex(512, 512, (g, w, h) => {
   for (let k = 0; k < 70; k++) { const x = r() * w, y = r() * h, R = 30 + r() * 80, c = r() < 0.5 ? '164,116,76' : '104,84,62'; for (const ox of [-w, 0, w]) for (const oy of [-h, 0, h]) { const q = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, R); q.addColorStop(0, `rgba(${c},0.3)`); q.addColorStop(1, `rgba(${c},0)`); g.fillStyle = q; g.fillRect(x + ox - R, y + oy - R, 2 * R, 2 * R); } }
   for (let k = 0; k < 5200; k++) { const v = r(); g.strokeStyle = v < 0.45 ? `rgba(192,156,116,${0.3 + r() * 0.5})` : v < 0.8 ? `rgba(74,54,40,${0.3 + r() * 0.5})` : `rgba(140,138,92,${0.3 + r() * 0.4})`; g.lineWidth = 1 + r() * 2; const x = r() * w, y = r() * h, a = r() * 6.3, l = 3 + r() * 9; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); }
 });
-const dirtTex = () => canvasTex(512, 512, (g, w, h) => {        // u across the road, v along it
+const dirtTex = (base = '#bb9d72', cols = ['210,180,134', '170,124,80'], tracks = 0.6) => canvasTex(512, 512, (g, w, h) => {        // u across the road, v along it
   const r = rng(908);
-  g.fillStyle = '#bb9d72'; g.fillRect(0, 0, w, h);
-  for (let k = 0; k < 90; k++) { const x = r() * w, y = r() * h, R = 14 + r() * 40, c = r() < 0.5 ? '210,180,134' : '170,124,80'; for (const oy of [-h, 0, h]) { const q = g.createRadialGradient(x, y + oy, 0, x, y + oy, R); q.addColorStop(0, `rgba(${c},0.28)`); q.addColorStop(1, `rgba(${c},0)`); g.fillStyle = q; g.fillRect(x - R, y + oy - R, 2 * R, 2 * R); } }
-  for (const t of [0.36, 0.52, 0.66]) { const q = g.createLinearGradient((t - 0.07) * w, 0, (t + 0.07) * w, 0); q.addColorStop(0, 'rgba(214,190,150,0)'); q.addColorStop(0.5, 'rgba(214,190,150,0.6)'); q.addColorStop(1, 'rgba(214,190,150,0)'); g.fillStyle = q; g.fillRect(0, 0, w, h); }
+  g.fillStyle = base; g.fillRect(0, 0, w, h);
+  for (let k = 0; k < 90; k++) { const x = r() * w, y = r() * h, R = 14 + r() * 40, c = cols[r() < 0.5 ? 0 : 1]; for (const oy of [-h, 0, h]) { const q = g.createRadialGradient(x, y + oy, 0, x, y + oy, R); q.addColorStop(0, `rgba(${c},0.28)`); q.addColorStop(1, `rgba(${c},0)`); g.fillStyle = q; g.fillRect(x - R, y + oy - R, 2 * R, 2 * R); } }
+  for (const t of [0.36, 0.52, 0.66]) { const q = g.createLinearGradient((t - 0.07) * w, 0, (t + 0.07) * w, 0); q.addColorStop(0, `rgba(${cols[0]},0)`); q.addColorStop(0.5, `rgba(${cols[0]},${tracks})`); q.addColorStop(1, `rgba(${cols[0]},0)`); g.fillStyle = q; g.fillRect(0, 0, w, h); }
   for (let k = 0; k < 7000; k++) { g.fillStyle = r() < 0.5 ? `rgba(84,62,42,${r() * 0.32})` : `rgba(240,222,190,${r() * 0.32})`; const s = 1 + r() * 2; g.fillRect(r() * w, r() * h, s, s); }
   const a = g.getImageData(0, 0, w, h);                         // ragged, fading edges
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const e = Math.min(x, w - 1 - x) / w, k = 0.035 + 0.018 * Math.sin(y * Math.PI / 64) + 0.012 * Math.sin(y * Math.PI / 23 * 1.02 + 2); a.data[(y * w + x) * 4 + 3] = 255 * THREE.MathUtils.smoothstep(e + (r() - 0.5) * 0.012, k - 0.02, k + 0.035); }
@@ -224,16 +224,16 @@ const dirtTex = () => canvasTex(512, 512, (g, w, h) => {        // u across the 
 // Coppiced eucalyptus: several thin leaning stems from one stool, hung from about 2 m up with
 // drooping grey-green sprays. Three variants, instanced.
 function sprayTex() {
-  return canvasTex(256, 512, (g, w, h) => {
+  return canvasTex(512, 512, (g, w, h) => {
     const r = rng(911); g.clearRect(0, 0, w, h); g.lineCap = 'round';
-    const leaf = (x, y, a, l, v) => { g.save(); g.translate(x, y); g.rotate(a); const q = g.createLinearGradient(-3, 0, 3, 0); q.addColorStop(0, `rgb(${150 * v},${168 * v},${118 * v})`); q.addColorStop(1, `rgb(${226 * v},${236 * v},${196 * v})`); g.fillStyle = q; g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(4.2, l * 0.25, 3.2, l * 0.7, 0, l); g.bezierCurveTo(-3.6, l * 0.7, -3.4, l * 0.25, 0, 0); g.fill(); g.restore(); };
-    for (let k = 0; k < 11; k++) {
-      let x = w * 0.5 + (r() - 0.5) * 50, y = 4 + r() * 60; const tx = w * (0.12 + r() * 0.76), ty = h * (0.6 + r() * 0.36), n = 15;
-      g.strokeStyle = 'rgba(150,130,92,0.95)'; g.lineWidth = 2;
+    const leaf = (x, y, a, l, v) => { g.save(); g.translate(x, y); g.rotate(a); const q = g.createLinearGradient(-4, 0, 4, 0); q.addColorStop(0, `rgb(${176 * v},${190 * v},${140 * v})`); q.addColorStop(1, `rgb(${246 * v},${252 * v},${222 * v})`); g.fillStyle = q; g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(5, l * 0.25, 3.8, l * 0.7, 0, l); g.bezierCurveTo(-4.4, l * 0.7, -4.2, l * 0.25, 0, 0); g.fill(); g.restore(); };
+    for (let k = 0; k < 17; k++) {                              // separate hanging twigs with air between them
+      let x = w * (0.25 + r() * 0.5), y = 10 + r() * h * 0.42; const tx = w * (0.06 + r() * 0.88), n = 8 + Math.floor(r() * 7);
+      g.strokeStyle = 'rgba(168,142,104,0.95)'; g.lineWidth = 2.4;
       for (let i = 0; i < n; i++) {
-        const t = (i + 1) / n, nx = x + (tx - x) * t * 0.5 + (r() - 0.5) * 8, ny = y + (ty - y) * (0.1 + 0.12 * t);
+        const t = (i + 1) / n, nx = x + (tx - x) * 0.22 + (r() - 0.5) * 9, ny = Math.min(h - 60, y + 14 + r() * 16);
         g.beginPath(); g.moveTo(x, y); g.lineTo(nx, ny); g.stroke(); x = nx; y = ny;
-        for (let s = 0; s < 3; s++) leaf(x + (r() - 0.5) * 16, y, (r() - 0.5) * 1.9, 24 + r() * 26, 0.66 + r() * 0.34);
+        for (let q = 0; q < 3; q++) leaf(x + (r() - 0.5) * 8, y, (r() - 0.5) * 2.3, 26 + r() * 30, 0.7 + r() * 0.3);
       }
     }
   }, { repeat: false });
@@ -241,19 +241,19 @@ function sprayTex() {
 export function eucalyptusGeometry(seed, H = 13, full = 1) {
   const r = rng(seed), k = new Kit(), stems = 2 + Math.floor(r() * 2);
   for (let s = 0; s < stems; s++) {
-    const a = r() * 6.28, lean = 0.04 + r() * 0.1, h = H * (0.8 + r() * 0.25), R = 0.07 + r() * 0.06;
+    const a = r() * 6.28, lean = 0.04 + r() * 0.1, h = H * (0.8 + r() * 0.25), R = 0.05 + r() * 0.05;
     const at = (t) => [Math.cos(a) * (0.18 + lean * h * t * t * 0.9) + Math.sin(t * 5 + s) * 0.14, h * t, Math.sin(a) * (0.18 + lean * h * t * t * 0.9) + Math.cos(t * 4 + s) * 0.12];
-    const segs = 6, bark = r() < 0.4 ? '#cfc5b2' : '#a58a72';
+    const segs = 6, bark = r() < 0.4 ? '#e0d8c8' : '#b79d84';
     for (let i = 0; i < segs; i++) k.rod('bark', at(i / segs), at((i + 1) / segs), R * (1 - i / segs * 0.75), bark, 5);
     const n = Math.round((40 + r() * 10) * full);
     for (let i = 0; i < n; i++) {
-      const t = 0.2 + 0.8 * Math.pow((i + 0.5) / n, 0.85), p = at(t), b = r() * 6.28, reach = (1 - Math.pow(t, 7) * 0.45) * (0.25 + r() * 1.7) * (0.65 + 0.35 * Math.sin(t * 9 + s * 2));
-      const x = p[0] + Math.cos(b) * reach, z = p[2] + Math.sin(b) * reach, w = 1.15 + r() * 0.75, l = 1.5 + r() * 1.1, up = p[1] + 0.4 + r() * 0.7;
+      const t = 0.26 + 0.74 * Math.pow((i + 0.5) / n, 0.8), p = at(t), b = r() * 6.28, reach = (1 - Math.pow(t, 7) * 0.45) * (0.25 + r() * 1.7) * (0.65 + 0.35 * Math.sin(t * 9 + s * 2));
+      const x = p[0] + Math.cos(b) * reach, z = p[2] + Math.sin(b) * reach, w = 1.35 + r() * 0.7, l = 1.35 + r() * 0.8, up = p[1] + 0.4 + r() * 0.7;
       if (i % 3 === 0) k.rod('bark', [p[0], p[1] - 0.4, p[2]], [x, up - 0.4, z], 0.018, '#8d7a62', 3);
-      const c = new THREE.Color(['#a9b584', '#b8c293', '#98a678', '#c6cda2'][Math.floor(r() * 4)]).multiplyScalar(0.72 + 0.4 * t), f = b + (r() - 0.5) * 2.2, cx = Math.cos(f), cz = Math.sin(f), tl = (r() - 0.5) * 0.5;
+      const c = new THREE.Color(['#9db37c', '#acc08a', '#8ba26c', '#bccb9a'][Math.floor(r() * 4)]).multiplyScalar(0.85 + 0.35 * t), f = b + (r() - 0.5) * 2.2, cx = Math.cos(f), cz = Math.sin(f), tl = (r() - 0.5) * 1.5;
       const q = [[x - cx * w / 2, up, z - cz * w / 2], [x - cx * w / 2 - cz * tl, up - l, z - cz * w / 2 + cx * tl], [x + cx * w / 2 - cz * tl, up - l, z + cz * w / 2 + cx * tl], [x + cx * w / 2, up, z + cz * w / 2]];
       const hex = '#' + c.getHexString();
-      k.quad('spray', q, [Math.cos(b) * 0.8, 0.75, Math.sin(b) * 0.8], [[0, 1], [0, 0], [1, 0], [1, 1]], hex);
+      k.quad('spray', q, [Math.cos(b) * 0.7, 1.1, Math.sin(b) * 0.7], [[0, 1], [0, 0], [1, 0], [1, 1]], hex);
     }
   }
   return k;
@@ -415,12 +415,13 @@ export function buildGateScene(g, { wallMat }) {
     k.m.multiply(new THREE.Matrix4().makeRotationY(ry).setPosition(c[0], 0, c[1]));
     const F = 0.62, H = 4.35, back = depth, zs = -1;             // the open front faces -z*… (towards the junction)
     const bz = (z) => z * 1;                                     // front at 0, back wall at +depth
-    const OCHRE = '#d9ab78', WHITE = '#e6e0d2';
+    const OCHRE = '#d9ab78', WHITE = '#d3c8b2';
     const side = Math.sign(new THREE.Vector3(0, 0, 1).applyMatrix4(new THREE.Matrix4().makeRotationY(ry)).x) > 0 ? -1 : 1;
     const Z = (z) => side * bz(z);
-    k.box('plaster', 0, 0, Z(back / 2 + 0.1), S, F, back + 0.1, '#a9a49b');
-    k.box('granite', 0, F, Z(back / 2), S - 0.3, 0.02, back, '#8a857b');
-    for (let i = 0; i < 3; i++) k.box('plaster', -0.2, 0, Z(-0.17 - i * 0.34), S + 0.5, F - 0.02 - i * 0.2, 0.36, '#bab4a8', { bevel: 0.015 });
+    k.box('plaster', 0, 0, Z(back / 2 + 0.1), S, F, back + 0.1, '#978f80');
+    k.box('granite', 0, F, Z(back / 2), S - 0.3, 0.02, back, '#6e6860');
+    for (let i = 0; i < 3; i++) k.box('plaster', -0.2, 0, Z(-0.17 - i * 0.34), S + 0.5, F - 0.02 - i * 0.2, 0.36, '#a59c8c', { bevel: 0.015 });
+    for (let i = 0; i < 3; i++) k.box('granite', -0.2, F - 0.07 - i * 0.2, Z(-0.353 - i * 0.34), S + 0.5, 0.05, 0.012, '#4a453e');
     k.box('plaster', 0, H - 0.42, Z(back / 2 - 0.12), S, 0.42, back + 0.55, CREAM, { bevel: 0.03 });
     for (const s of [-1, 1]) {
       k.box('plaster', s * (S / 2 - 0.14), F, Z(0.2), 0.28, H - F - 0.4, 0.62, CREAM, { bevel: 0.03 });
@@ -448,7 +449,7 @@ export function buildGateScene(g, { wallMat }) {
   // a run of broken kerb in front of them
   for (let i = 0; i < 9; i++) { const p = mix([-22.9, -16.2], [-18.6, -23.4], i / 8); k.box('plaster', p[0], 0, p[1], 0.8, 0.14 + r() * 0.05, 0.16, '#c9bfa9', { ry: 1.03 + (r() - 0.5) * 0.1, bevel: 0.02 }); }
   // ---- steel-topped rubber bump across the approach road
-  { const a = [-13.1, -15.9], b = [-4.9, -23.5], n = 15; for (let i = 0; i < n; i++) { const p = mix(a, b, (i + 0.5) / n); if (i === 6 || i === 11) continue; k.box('rubber', p[0], 0.09, p[1], 0.72, 0.055, 0.3, i % 4 === 3 ? '#4a4640' : '#26262a', { ry: Math.atan2(-(b[1] - a[1]), b[0] - a[0]), bevel: 0.03 }); } }
+  { const a = [-13.1, -15.9], b = [-4.9, -23.5], n = 15; for (let i = 0; i < n; i++) { const p = mix(a, b, (i + 0.5) / n); if (i === 6 || i === 11) continue; k.box('rubber', p[0], 0.1, p[1], 0.72, 0.07, 0.3, i % 4 === 3 ? '#4a4640' : '#26262a', { ry: Math.atan2(-(b[1] - a[1]), b[0] - a[0]), bevel: 0.03 }); } }
   // ---- planting in front of the booth: a solid shrub mass, three glazed pots, an areca palm
   k.box('soil', 0.25, 0, -1.55, 4.2, 1.0, 0.9, '#161f10');
   k.foliage(0.25, 0.78, -1.5, 4.9, 1.45, 1.3, 620, 0.36, ['#7c9f46', '#93b556', '#65863a', '#abc873'], r);
@@ -484,7 +485,7 @@ export function buildGateScene(g, { wallMat }) {
   jali.repeat.set(1.6, 1.6);
   const fr = plantMaterials();
   const mats = {
-    plaster: plasterMat({ grime: 0.42, h: 0.55 }), metal: paintMat({ roughness: 0.55, metalness: 0.25 }), paint: paintMat(), tank: paintMat({ roughness: 0.6, metalness: 0 }), rubber: paintMat({ roughness: 0.9, metalness: 0 }),
+    plaster: plasterMat({ grime: 0.42, h: 0.55 }), metal: paintMat({ roughness: 0.55, metalness: 0.25 }), paint: paintMat(), tank: paintMat({ roughness: 0.6, metalness: 0 }), rubber: paintMat({ roughness: 0.9, metalness: 0, polygonOffset: true, polygonOffsetFactor: -7, polygonOffsetUnits: -14 }),
     dark: paintMat({ roughness: 0.15, metalness: 0.3 }), granite: paintMat({ roughness: 0.62, metalness: 0 }), soil: new THREE.MeshLambertMaterial({ vertexColors: true }), wood: paintMat({ roughness: 0.55, metalness: 0 }),
     glass: glassMat, lamp, bluewall: paintMat({ roughness: 0.65, metalness: 0 }), signE: signMat('east', le), signW: signMat('west', lw), stone: wallMat, leaf: leafMat(), frond: fr.frond, bark: new THREE.MeshLambertMaterial({ vertexColors: true }),
     banner: new THREE.MeshStandardMaterial({ map: bannerTexture(), roughness: 0.6, side: THREE.DoubleSide }),
@@ -544,7 +545,7 @@ async function lettering(g) {
 
 function ground(g) {
   const order = { transparent: true, depthWrite: false, polygonOffset: true };
-  const add = (geo, mat, o, name) => { mat.polygonOffsetFactor = -6 - o; mat.polygonOffsetUnits = -12 - o * 2; const m = new THREE.Mesh(geo, mat); m.renderOrder = 5 + o * 0.1; m.receiveShadow = true; m.name = name; g.add(m); };
+  const add = (geo, mat, o, name) => { mat.polygonOffsetFactor = -5; mat.polygonOffsetUnits = -10;   /* level with the road ribbons: height decides */ const m = new THREE.Mesh(geo, mat); m.renderOrder = 5 + o * 0.1; m.receiveShadow = true; m.name = name; g.add(m); };
   // plantation floor: dry leaf litter behind the fence, fading out at the back
   {
     const k = new Kit(), rows = 7, pts = FENCE, n = pts.length;
@@ -564,6 +565,14 @@ function ground(g) {
     D.forEach((p, i) => { const a = D[Math.max(0, i - 1)], b = D[Math.min(D.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = (b[1] - a[1]) / l, nz = -(b[0] - a[0]) / l; if (i) d += Math.hypot(p[0] - a[0], p[1] - a[1]); for (const s of [-4.7, 4.7]) { P.push(p[0] + nx * s, 0.105, p[1] + nz * s); U.push(s < 0 ? 0 : 1, d / 9.4); } if (i) { const q = (i - 1) * 2; I.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); } });
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); geo.setIndex(I);
     add(geo, new THREE.MeshStandardMaterial({ map: dirtTex(), roughness: 1, side: THREE.DoubleSide, ...order }), 1, 'Earth road');
+  }
+  // worn, sun-bleached asphalt of the approach road
+  {
+    const W = [[-21, -35], [-42.7, -53.2], [-90, -90.2], [-135, -125.4], [-180, -160.6], [-215, -194.7]], D = [], P = [], U = [], I = []; let d = 0;
+    for (let i = 0; i < W.length - 1; i++) for (let j = 0; j < 5; j++) D.push(mix(W[i], W[i + 1], j / 5)); D.push(W[W.length - 1]);
+    D.forEach((p, i) => { const a = D[Math.max(0, i - 1)], b = D[Math.min(D.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = (b[1] - a[1]) / l, nz = -(b[0] - a[0]) / l; if (i) d += Math.hypot(p[0] - a[0], p[1] - a[1]); for (const s of [-4.2, 4.2]) { P.push(p[0] + nx * s, 0.107, p[1] + nz * s); U.push(s < 0 ? 0 : 1, d / 8.4); } if (i) { const q = (i - 1) * 2; I.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); } });
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); geo.setIndex(I);
+    add(geo, new THREE.MeshStandardMaterial({ map: dirtTex('#7f766d', ['128,118,108', '104,96,90'], 0.4), roughness: 0.95, side: THREE.DoubleSide, ...order }), 1, 'Approach road');
   }
   const { u0, u1, v0, v1 } = GR;
   const mat = grained(new THREE.MeshStandardMaterial({ map: groundTexture(), roughness: 0.95, ...order }));
