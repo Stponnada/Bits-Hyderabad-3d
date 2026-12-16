@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { prepareMarineDrive } from './marine-drive-layout.js';
 import { buildMarineDrive } from './marine-drive.js';
-import { Sky } from 'three/addons/objects/Sky.js';
+import { createAtmosphere, bakeLamps, AIR } from './atmosphere.js';
 import { buildBuildings } from './buildings.js';
-import { makeHeight, buildGround, buildRoads, buildAreas, buildRocks, buildLamps, buildGate, buildBoundaryWall, GATE, prepareGate, fbm } from './world.js';
+import { makeHeight, buildGround, buildRoads, buildAreas, buildRocks, buildLamps, buildGate, buildBoundaryWall, GATE, prepareGate } from './world.js';
 import { buildTrees, updatePlantLOD, foliageGlow, setTreeRanges } from './plants.js';
 import { setDetailScale } from './detailed-trees.js';
 import { prepareRoundabout, buildRoundabout, RB } from './roundabout.js';
@@ -14,7 +14,7 @@ import { prepareNab, buildNab, NAB_RECT } from './nab.js';
 import { prepareSports, buildSports, FIELD, TRACK } from './sports.js';
 import { preparePool, buildPool } from './pool.js';
 import { prepareAcademicWalk, buildAcademicWalk } from './academic-walk.js';
-import { textSprite, canvasTex } from './textures.js';
+import { textSprite } from './textures.js';
 import { pip, centroid, distToPoly } from './geo.js';
 import { createContactShading } from './contact-shading.js';
 import { prepareGroundDetail, buildGroundCover, updateGroundCover } from './ground-detail.js';
@@ -40,12 +40,12 @@ function saveDevView() {
 if (import.meta.env.DEV) { addEventListener('beforeunload', saveDevView); import.meta.hot?.on('vite:beforeFullReload', saveDevView); }
 const $ = (id) => document.getElementById(id);
 
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: qs.has('shot') });
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: qs.has('shot') });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 document.body.prepend(renderer.domElement);
 
@@ -56,23 +56,19 @@ const contactShading = createContactShading(renderer, scene, camera);
 contactShading.resize(innerWidth, innerHeight);
 
 // ------------------------------------------------------------- sky + lights
-const sky = new Sky();
-sky.scale.setScalar(10000);
-scene.add(sky);
+const atmosphere = createAtmosphere(renderer, scene);
 const sun = new THREE.DirectionalLight('#fff1dc', 3);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.autoUpdate = false;
-let SH = 192;
-Object.assign(sun.shadow.camera, { left: -SH, right: SH, top: SH, bottom: -SH, near: 10, far: 2200 });
 sun.shadow.bias = -0.00002; sun.shadow.normalBias = 0.055;
-scene.add(sun, sun.target);
-const hemi = new THREE.HemisphereLight('#cfe2ff', '#8d7a5a', 0.7);
-scene.add(hemi);
-const pmrem = new THREE.PMREMGenerator(renderer);
-const envScene = new THREE.Scene();
-const envSky = new Sky(); envSky.scale.setScalar(10000); envScene.add(envSky);
-
+// High quality adds a second, sharp shadow window round the viewer (see atmosphere.js): this light only
+// carries that map, it is never shaded on its own
+const sunNear = new THREE.DirectionalLight('#000000', 0);
+sunNear.castShadow = true; sunNear.visible = false;
+sunNear.shadow.mapSize.set(2048, 2048); sunNear.shadow.autoUpdate = false;
+sunNear.shadow.bias = -0.00004; sunNear.shadow.normalBias = 0.02;
+scene.add(sun, sun.target, sunNear, sunNear.target);
 const starGeo = new THREE.BufferGeometry();
 {
   const p = [];
@@ -82,34 +78,24 @@ const starGeo = new THREE.BufferGeometry();
   }
   starGeo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
 }
-const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: '#dfe6ff', size: 2.2, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.85 }));
+const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: '#dfe6ff', size: 1.3, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.4 }));
 stars.visible = false; scene.add(stars);
-
-// cloud deck: one large soft-edged sheet that drifts slowly overhead
-const clouds = new THREE.Mesh(new THREE.PlaneGeometry(17000, 17000).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({
-  map: canvasTex(1024, 1024, (g, w, h) => {
-    const id = g.createImageData(w, h);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const u = x / w * 9, v = y / h * 9;
-      let n = fbm(u, v) * 0.6 + fbm(u * 2.7 + 3, v * 2.7 + 8) * 0.28 + fbm(u * 7 + 1, v * 7 + 5) * 0.12;
-      const big = fbm(u * 0.35 + 9, v * 0.35 + 4);
-      let a = THREE.MathUtils.smoothstep(n * 0.75 + big * 0.35, 0.5, 0.68);
-      const rr = Math.hypot(x / w - 0.5, y / h - 0.5) * 2;
-      a *= 1 - THREE.MathUtils.smoothstep(rr, 0.55, 0.98);
-      const o = (y * w + x) * 4, sh = 228 + 27 * THREE.MathUtils.smoothstep(n, 0.45, 0.7);
-      id.data[o] = sh; id.data[o + 1] = sh; id.data[o + 2] = sh + 4; id.data[o + 3] = a * 255;
-    }
-    g.putImageData(id, 0, 0);
-  }, { repeat: false }), transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide }));
-clouds.renderOrder = -1;
-scene.add(clouds);
 
 const env = { nightEmissive: [], nightVisible: [] };
 const sunDir = new THREE.Vector3();
+// Colours are what the camera would see (the tone curve is close to neutral below the highlights).
+// sky: zenith / mid / horizon (the horizon is `fog`), tint = how much the haze brightens toward the sun,
+// glow = halo round the sun, cloud = [colour, brightness, amount]. air = [extinction per metre rgb, scale height].
 const TIMES = {
-  day: { label: 'Midday', el: 54, az: 145, col: '#fff4e5', int: 2.9, hemi: ['#cbdfff', '#7d7059', 0.55], envI: 0.45, exp: 0.62, fog: '#c7d6e2', dens: 0.00028, turb: 4.5, ray: 1.1, win: 0, lamps: false, glow: 0.10, cloud: ['#ffffff', 0.9] },
-  evening: { label: 'Golden hour', el: 11, az: 258, col: '#ffb070', int: 3.4, hemi: ['#f2c9a8', '#6d5c4a', 0.6], envI: 0.55, exp: 0.8, fog: '#e0b693', dens: 0.00034, turb: 8, ray: 2.4, win: 0.55, lamps: true, glow: 0.24, cloud: ['#ffd2b0', 0.85] },
-  night: { label: 'Night', el: 46, az: 205, col: '#9fb6ea', int: 0.55, hemi: ['#44558a', '#15161c', 0.55], envI: 0.06, exp: 0.85, fog: '#080d19', dens: 0.0004, turb: 4, ray: 1, win: 1.5, lamps: true, night: true, glow: 0.02, cloud: ['#2a3350', 0.5] },
+  day: { label: 'Midday', el: 54, az: 145, col: '#fff1dd', int: 3.3, skyLight: 1.5, envI: 0.9, exp: 1, fog: '#c9d8e2', dens: 0.00013,
+    sky: { zenith: '#1a80d8', mid: '#93d0f3', gain: 1, tint: [0.35, 0.28, 0.2], glow: ['#fff3dd', 0.5], disc: ['#fff6e6', 40], cloud: ['#f6f9ff', 1, 1] },
+    air: [[0.00022, 0.00030, 0.00042], 600], win: 0, lamps: false, glow: 0.10, grade: [1.03, 0.97, 0.01, 0], bloom: [0.05, 1.1] },
+  evening: { label: 'Golden hour', el: 11, az: 258, col: '#ffa45c', int: 3.8, skyLight: 1.5, envI: 0.9, exp: 1, fog: '#d9b9a6', dens: 0.00018,
+    sky: { zenith: '#4a78b0', mid: '#bcc0c8', gain: 1, tint: [0.7, 0.35, 0.0], glow: ['#ffb066', 0.9], disc: ['#ffd9a0', 30], cloud: ['#ffc7a4', 0.9, 0.85] },
+    air: [[0.00016, 0.00021, 0.00029], 450], win: 0.55, lamps: true, lampE: 0.25, glow: 0.10, grade: [1.05, 1.02, 0.02, 0], bloom: [0.09, 1.0] },
+  night: { label: 'Night', el: 46, az: 205, col: '#a9bfee', int: 0.07, skyLight: 1, envI: 1, exp: 1, fog: '#1b1c20', dens: 0.00016,
+    sky: { zenith: '#03050d', mid: '#0b1018', gain: 1, tint: [0, 0, 0], glow: ['#6b7690', 0.1], disc: ['#fff3d0', 5], cloud: ['#1d222c', 1, 0.35] },
+    air: [[0.0002, 0.00022, 0.00025], 300], win: 1.5, lamps: true, lampE: 4, night: true, glow: 0.01, grade: [1.04, 1.05, 0, 0], bloom: [0.16, 0.5] },
 };
 let timeKey = TIMES[qs.get('time')] ? qs.get('time') : TIMES[devView?.time] ? devView.time : 'day';
 let nightMats = [];
@@ -118,28 +104,20 @@ function applyTime(key) {
   const t = TIMES[key];
   const el = THREE.MathUtils.degToRad(t.el), az = THREE.MathUtils.degToRad(t.az);
   sunDir.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
-  for (const s of [sky, envSky]) {
-    const u = s.material.uniforms;
-    u.turbidity.value = t.turb; u.rayleigh.value = t.ray; u.mieCoefficient.value = 0.005; u.mieDirectionalG.value = 0.8;
-    u.sunPosition.value.copy(sunDir);
-  }
-  sky.visible = !t.night; stars.visible = !!t.night;
-  scene.background = t.night ? new THREE.Color('#060a15') : null;
+  stars.visible = !!t.night;
+  scene.background = null;
+  atmosphere.apply(t, sunDir);
   sun.color.set(t.col); sun.intensity = t.int;
   shadowDirty = true;
-  hemi.color.set(t.hemi[0]); hemi.groundColor.set(t.hemi[1]); hemi.intensity = t.hemi[2];
   scene.fog.color.set(t.fog); scene.fog.density = t.dens;
   renderer.toneMappingExposure = t.exp;
-  if (scene.environment) scene.environment.dispose();
-  scene.environment = pmrem.fromScene(envScene, 0, 1, 20000).texture;
   scene.environmentIntensity = t.envI;
   for (const m of nightMats) m.emissiveIntensity = t.win;
   for (const e of env.nightEmissive) e.mat.emissiveIntensity = t.lamps ? e.on : 0;
-  for (const o of env.nightVisible) o.visible = t.lamps;
+  for (const o of env.nightVisible) o.visible = t.lamps && !o.userData.baked;
   for (const o of env.nightOnly || []) o.visible = !!t.night;
   foliageGlow.value = t.glow;
-  contactShading.setNight(!!t.night);
-  clouds.material.color.set(t.cloud[0]); clouds.material.opacity = t.cloud[1];
+  contactShading.setNight(!!t.night); contactShading.setGrade(...t.grade); contactShading.setBloom(...t.bloom);
   syncUI();
 }
 
@@ -208,6 +186,58 @@ function goTo(p) {
 function setMode(m) {
   player.mode = m;
   syncUI();
+}
+
+// Night: gather every lamp on campus into one baked map of lamplight (atmosphere.js), so roads, walls and
+// trees near a lamp are lit by it, and scatter the lights of the city along the horizon.
+function lightTheLamps() {
+  const lamps = [], WHITE = [1, 0.95, 0.84], COOL = [0.86, 0.96, 1], WARM = [1, 0.74, 0.26];
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const m = new THREE.Matrix4();
+  for (const o of env.nightVisible) {
+    if (!o.isInstancedMesh || o.geometry.type !== 'CircleGeometry') continue;
+    for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m); lamps.push({ x: m.elements[12], z: m.elements[14], r: 24, h: 6.8, col: rnd() < 0.85 ? WHITE : WARM, e: 0.55 }); }
+    o.userData.baked = true;                     // the painted discs are replaced by real light
+  }
+  for (const b of data.buildings) {
+    if (b.on != null || !pip(...centroid(b.outer), data.boundary)) continue;
+    const home = /hostel|housing|apartment|mess/.test(b.kind), col = home && rnd() < 0.5 ? WARM : rnd() < 0.7 ? WHITE : COOL;
+    // wall lights along the outside, and floodlit courtyards
+    const ring = (pts, out, gap, e, h) => {
+      const sgn = Math.sign(pts.reduce((s, p, i) => { const q = pts[(i + 1) % pts.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0)) * out;
+      let acc = gap * rnd();
+      pts.forEach((p, i) => {
+        const q = pts[(i + 1) % pts.length], len = Math.hypot(q[0] - p[0], q[1] - p[1]); if (len < 0.1) return;
+        for (; acc < len; acc += gap) { const t = acc / len; lamps.push({ x: p[0] + (q[0] - p[0]) * t + (q[1] - p[1]) / len * sgn * 1.6, z: p[1] + (q[1] - p[1]) * t - (q[0] - p[0]) / len * sgn * 1.6, r: 13, h, col, e: e * (0.4 + 0.9 * rnd()) }); }
+        acc -= len;
+      });
+    };
+    ring(b.outer, 1, 34, 0.5, 3.4);
+    for (const hole of b.holes || []) ring(hole, -1, 15, home ? 1.0 : 0.5, 9);
+  }
+  for (const a of data.areas) {
+    if (a.kind !== 'pitch' && a.kind !== 'pool') continue;
+    const c = centroid(a.pts), r = Math.max(...a.pts.map((p) => Math.hypot(p[0] - c[0], p[1] - c[1])));
+    if (r < 32) lamps.push({ x: c[0], z: c[1], r: r * 2 + 8, h: 14, col: COOL, e: 0.9 });
+  }
+  lamps.push({ x: GATE.x, z: GATE.z, r: 46, h: 9, col: WHITE, e: 1.6 });
+  bakeLamps(lamps, [MAP.x0 - 40, MAP.z0 - 160, MAP.x1 + 40, MAP.z1 + 40]);
+
+  const p = [], col = [], c = new THREE.Color(), near = new THREE.Vector2();
+  while (p.length < 3 * 1500) {
+    const a = rnd() * Math.PI * 2, d = 1500 + 2700 * Math.sqrt(rnd());
+    near.set(Math.cos(a), Math.sin(a));
+    // towns, not an even ring: denser to the south and west (the city), thin to the north-east
+    const town = 0.5 + 0.5 * Math.sin(a * 5 + Math.sin(a * 13) * 1.4 + d * 0.004);
+    if (rnd() > 0.12 + 0.75 * town * town) continue;
+    const x = near.x * d, z = near.y * d;
+    p.push(x, height(x, z) + 5 + rnd() * 9, z);
+    c.set(['#fff1d6', '#ffd08a', '#ffb45e', '#dfeaff'][(rnd() * 4) | 0]).multiplyScalar(0.25 + 0.9 * rnd() ** 3); col.push(c.r, c.g, c.b);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  const city = new THREE.Points(g, new THREE.PointsMaterial({ vertexColors: true, size: 1.6, sizeAttenuation: false, fog: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  city.name = 'City lights'; city.visible = false; scene.add(city); (env.nightOnly ||= []).push(city);
 }
 
 // Loading screen: each stage names what is being built and advances the bar by its share of the
@@ -307,6 +337,7 @@ async function init() {
     scene.add(s); labelSprites.push(s); named.push(l);
   }
 
+  lightTheLamps();
   buildUI();
   applyQuality(qs.get('q') || (() => { try { return localStorage.getItem('bits-quality'); } catch (e) { return null; } })() || 'auto');
   applyTime(timeKey);
@@ -576,7 +607,7 @@ function hud(now) {
 // panel, redrawing a static shadow map, and full tree models hundreds of metres away.
 // Each level trims those first; "auto" also scales the render resolution to hold frame rate.
 const QUALITY = {
-  high: { label: 'High', maxRatio: 2, samples: 4, ao: true, shadow: 4096, shadowStep: 2, treeNear: 330, shell: 330, detail: 1, forest: 0, treeShadows: true },
+  high: { label: 'High', maxRatio: 2, samples: 4, ao: true, shadow: 4096, shadowStep: 2, treeNear: 330, shell: 330, detail: 1, forest: 0, treeShadows: true, sharp: true },
   medium: { label: 'Medium', maxRatio: 1.5, samples: 2, ao: true, shadow: 2048, shadowStep: 4, treeNear: 220, shell: 220, detail: 0.75, forest: 2, treeShadows: true },
   low: { label: 'Low', maxRatio: 1.25, samples: 0, ao: false, shadow: 2048, shadowStep: 8, treeNear: 130, shell: 110, detail: 0.5, forest: 3, treeShadows: false },
 };
@@ -588,7 +619,8 @@ function applyQuality(key) {
   qKey = QUALITY[key] || key === 'auto' ? key : 'auto';
   Q = QUALITY[qKey === 'auto' ? 'medium' : qKey];
   try { localStorage.setItem('bits-quality', qKey); } catch (e) { /* private mode */ }
-  contactShading.setAO(Q.ao); contactShading.setSamples(Q.samples);
+  contactShading.setAO(Q.ao); contactShading.setSamples(Q.samples); contactShading.setFinish(!!Q.sharp);
+  sunNear.visible = !!Q.sharp;
   if (sun.shadow.mapSize.x !== Q.shadow) { sun.shadow.mapSize.set(Q.shadow, Q.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null; }
   shadowDirty = true;
   setTreeRanges(Q.treeNear, Q.shell); setDetailScale(Q.detail, Q.treeShadows); setForestDetail(Q.forest, Q.treeShadows);
@@ -615,6 +647,27 @@ function tuneResolution(now) {
   }
 }
 
+// Centre a sun shadow window on the viewer. The centre is snapped to whole texels of the map measured
+// across the sun's rays (not on the ground), so shadow edges stay put when the window moves.
+const shadowX = new THREE.Vector3(), shadowY = new THREE.Vector3(), shadowUp = new THREE.Vector3(0, 1, 0);
+function aimShadow(light, half, size, step) {
+  const cam = light.shadow.camera;
+  if (cam.right !== half) {
+    Object.assign(cam, { left: -half, right: half, top: half, bottom: -half, near: 10, far: 2200 });
+    cam.updateProjectionMatrix(); light.userData.at = null;
+  }
+  shadowX.crossVectors(shadowUp, sunDir).normalize(); shadowY.crossVectors(sunDir, shadowX);
+  const texel = (half * 2) / size, snap = Math.ceil(step / texel) * texel;
+  const px = Math.round((camera.position.x * shadowX.x + camera.position.z * shadowX.z) / snap) * snap;
+  const py = Math.round((camera.position.x * shadowY.x + camera.position.z * shadowY.z) / snap) * snap;
+  const at = px + ',' + py;
+  if (!shadowDirty && light.userData.at === at) return;
+  light.userData.at = at;
+  light.target.position.copy(shadowX).multiplyScalar(px).addScaledVector(shadowY, py);
+  light.position.copy(light.target.position).addScaledVector(sunDir, 1100);
+  light.shadow.needsUpdate = true;
+}
+
 const clock = new THREE.Clock();
 const st = new THREE.Vector3();
 function frame(now) {
@@ -622,23 +675,13 @@ function frame(now) {
   move(dt);
   updateBackdrop(camera, height(camera.position.x, camera.position.z));
   tuneResolution(now);
-  // Shadows: everything that casts one is static, so the sun map is redrawn only when the
-  // viewer has moved far enough for the snapped shadow window to shift, or the sun changed.
+  // Shadows: everything that casts one is static, so a sun map is redrawn only when the viewer has
+  // moved far enough for its snapped window to shift, or the sun changed.
   const extent = Math.ceil(THREE.MathUtils.lerp(180, 360, THREE.MathUtils.smoothstep(camera.position.y, 2, 220)) / 16) * 16;
-  if (extent !== SH) {
-    SH = extent;
-    Object.assign(sun.shadow.camera, { left: -SH, right: SH, top: SH, bottom: -SH });
-    sun.shadow.camera.updateProjectionMatrix(); shadowDirty = true;
-  }
-  const snap = Math.max((SH * 2) / Q.shadow, Q.shadowStep);
-  const sx = Math.round(camera.position.x / snap) * snap, sz = Math.round(camera.position.z / snap) * snap;
-  if (shadowDirty || sx !== sun.target.position.x || sz !== sun.target.position.z) {
-    sun.target.position.set(sx, 0, sz);
-    sun.position.copy(sun.target.position).addScaledVector(sunDir, 1100);
-    sun.shadow.needsUpdate = true; shadowDirty = false;
-  }
-  sky.position.copy(camera.position); stars.position.copy(camera.position);
-  clouds.position.set(camera.position.x, 2400, camera.position.z); clouds.rotation.y = now * 0.000004;
+  aimShadow(sun, extent, Q.shadow, Q.shadowStep);
+  if (sunNear.visible) aimShadow(sunNear, Math.min(170, 48 + Math.ceil(Math.max(0, camera.position.y - 8) / 12) * 16), 2048, 5);
+  shadowDirty = false;
+  stars.position.copy(camera.position); atmosphere.update(now);
   updatePlantLOD(camera.position, now, 2.8 / Math.max(scene.fog.density, 0.0001));
   updateGroundCover(camera.position, now);
   updateForest(camera, now, scene, TIMES[timeKey]);
@@ -653,7 +696,18 @@ addEventListener('resize', () => {
 window.__where = () => { const p = camera.position; return { x: Math.round(p.x * 10) / 10, z: Math.round(p.z * 10) / 10, mode: player.mode, outsideWall: pip(p.x, p.z, data.boundary) ? 0 : Math.round(distToPoly(p.x, p.z, data.boundary) * 10) / 10 }; };
 window.__go = (x, y, z, yaw, pitch) => { camera.position.set(x, y, z); player.yaw = THREE.MathUtils.degToRad(yaw); player.pitch = THREE.MathUtils.degToRad(pitch); };
 window.__time = applyTime;
+window.__TIMES = TIMES; window.__AIR = AIR; window.THREE = THREE;
 window.__scene = scene; window.__renderer = renderer; window.__sun = sun;
 window.__quality = applyQuality;
+// GPU-synchronised frame cost in ms (median and best of n), for tools/bench.mjs
+window.__bench = (n = 20) => {
+  const gl = renderer.getContext(), px = new Uint8Array(4), t = [];
+  for (let i = 0; i < n + 3; i++) {
+    const a = performance.now(); frame(a); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    if (i > 2) t.push(performance.now() - a);
+  }
+  t.sort((a, b) => a - b);
+  return { median: +t[n >> 1].toFixed(1), best: +t[0].toFixed(1) };
+};
 window.__info = () => ({ fps: Math.round(fps), ratio, tris: renderer.info.render.triangles, calls: renderer.info.render.calls, trees: treePopulation });
 init().catch((e) => { console.error(e); const l = $('log'); if (l) l.innerHTML = `<li class="now err">Failed to load: ${e.message}</li>`; });
