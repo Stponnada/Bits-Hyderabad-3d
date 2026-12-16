@@ -23,7 +23,7 @@ export default {
       const P = f ? m : (p) => p, run = (p, q, h, o = {}, mm = cream) => (f ? wall(b, mm, P(q), P(p), h, o) : wall(b, mm, P(p), P(q), h, o));
       const wins = []; for (let i = 0; i < 7; i++) wins.push({ at: 3.6 + i * 5.65, w: 3.7, y0: 1.1, y1: 3.0 });
       const outer = run(E2, E1, 5.4, { openings: f ? wins.map((o) => ({ ...o, at: 41.17 - o.at })) : wins });
-      for (const o of f ? wins.map((o) => ({ ...o, at: 41.17 - o.at })) : wins) { windowUnit(b, outer, o, { cols: 2, rows: 3, frame: mat('plastic', '#57493d'), fw: 0.045, power: 5.5 }); for (const q of [-1, 1]) { const p = outer.place(o.at + q * 2.45, 2.6, 0.05); b.box(tan, 0.62, 5.2, 0.1, p.x, p.y, p.z, { ry: p.ry }); } }
+      for (const o of f ? wins.map((o) => ({ ...o, at: 41.17 - o.at })) : wins) { windowUnit(b, outer, o, { cols: 2, rows: 3, frame: mat('plastic', '#57493d'), fw: 0.045, power: 3.6 }); for (const q of [-1, 1]) { const p = outer.place(o.at + q * 2.45, 2.6, 0.05); b.box(tan, 0.62, 5.2, 0.1, p.x, p.y, p.z, { ry: p.ry }); } }
       { const p = outer.place(20.6, 3.55, 0.03); b.box(tan, 41, 0.16, 0.06, p.x, p.y, p.z, { ry: p.ry }); }
       const ends = [{ at: 5, w: 3.2, y0: 1.1, y1: 2.9 }, { at: 13, w: 3.2, y0: 1.1, y1: 2.9 }, { at: 20, w: 1.6, y0: 0, y1: 2.3 }], e = run(E3, E2, 9, { openings: ends });
       for (const o of ends) windowUnit(b, e, o, { cols: 2, rows: o.y0 ? 3 : 1, frame: mat('plastic', '#57493d'), power: 5 });
@@ -39,7 +39,7 @@ export default {
     b.box(white, 11, 0.12, 5, AX, 4.02, 13.2); for (const s of [-1, 1]) b.box(white, 9, 0.1, 4, AX + s * 8.4, 4.0, 12.4);
     // entrance: yellow double doors to the eatery, standing open, daylight beyond
     const south = wall(b, cream, [3.2, 11.9], [-2.4, 11.9], 4, { openings: [{ at: 1.75, w: 1.5, y0: 0, y1: 2.15 }, { at: 3.85, w: 1.5, y0: 0, y1: 2.15 }] });
-    for (const a of [1.75, 3.85]) { windowUnit(b, south, { at: a, w: 1.5, y0: 0, y1: 2.15 }, { cols: 1, frame: mat('plastic', '#c9a23a'), power: 7 }); for (const s of [-1, 1]) { const p = south.place(a + s * 0.78, 1.06, 0.36); b.box(mat('plastic', '#c9a64a'), 0.04, 2.1, 0.7, p.x, p.y, p.z); } }
+    for (const a of [1.75, 3.85]) { windowUnit(b, south, { at: a, w: 1.5, y0: 0, y1: 2.15 }, { cols: 1, frame: mat('plastic', '#c9a23a'), power: 4 }); for (const s of [-1, 1]) { const p = south.place(a + s * 0.78, 1.06, 0.36); b.box(mat('plastic', '#c9a64a'), 0.04, 2.1, 0.7, p.x, p.y, p.z); } }
     wallClock(b, south.place(2.8, 3.55, 0.01), 0.22); tubeLightW(b, south.place(2.7, 3.1, 0.05), 1.3);
 
     // ---- canopy on round columns
@@ -72,7 +72,7 @@ export default {
     put(-5.1, -5.75, 0.12, { w: 2.3, guard: false, seed: 3, casters: false }); put(5.6, -5.95, -0.1, { w: 2.5, guard: false, seed: 4, casters: false });
     put(5.1, 0.6, -2.094, { w: 2.0, d: 0.8, guard: false, seed: 5, casters: false }); put(4.3, 2.08, -2.094, { w: 1.1, d: 0.7, guard: false, pans: 2, front: K.foodPic('m1sq', 400, 300, { bg: '#232a2c', n: 3, seed: 31, style: 2 }), seed: 6 });
     put(-3.75, 1.3, 2.094, { w: 2.0, d: 0.8, guard: false, seed: 7, casters: false }); put(-4.65, -0.25, 2.094, { w: 0.95, d: 0.7, guard: false, pans: 2, front: K.foodPic('m1sq2', 400, 300, { bg: '#7a1d22', n: 4, seed: 32 }), seed: 8 });
-    put(5.0, 7.0, -2.36 + PI2(), { w: 1.9, d: 0.7, guard: false, front: front(3, '#b98a4c'), seed: 9 }); put(-3.6, 6.7, 2.5, { w: 1.9, d: 0.7, guard: false, front: front(4, '#e8d7a8'), seed: 10 });
+    put(5.0, 7.0, -2.36, { w: 1.9, d: 0.7, guard: false, front: front(3, '#b98a4c'), seed: 9 }); put(-3.6, 6.7, 2.5, { w: 1.9, d: 0.7, guard: false, front: front(4, '#e8d7a8'), seed: 10 });
     b.at(5.0, 0.87, 7.2, 0.7, () => { for (let i = 0; i < 4; i++) K.trayStack(b, 34, -0.6 + i * 0.42, 0, 0); }); b.at(-3.4, 0.87, 6.9, -0.6, () => { for (let i = 0; i < 4; i++) K.trayStack(b, 30, -0.7 + i * 0.42, 0, 0); });
     for (const [x, z, r] of [[-5.5, -1.7, 1.9], [5.8, -1.5, -1.9]]) b.at(x, 0, z, r, () => { const s = K.steel(); for (const h of [0.35, 0.85]) b.box(s, 0.9, 0.02, 0.55, 0, h, 0, { bevel: 0.008 }); for (const p of [-1, 1]) for (const q of [-1, 1]) { b.cyl(s, 0.014, 0.8, p * 0.42, 0.5, q * 0.25); b.cyl(K.black(), 0.05, 0.03, p * 0.42, 0.05, q * 0.25, { rz: Math.PI / 2 }); } });
     // franky stand, coolers, cash desks, pit-stop counter
@@ -111,5 +111,4 @@ export default {
     return { group, spawn: { x: 0.4, y: 0, z: 9.2, yaw: 0 }, bounds: [-39, -37, 40, 12], colliders, floorAt: K.planFloor(PLAN), exits: [[0.4, 10.6]], probe: [0.4, 2, 1] };
   },
 };
-const PI2 = () => 0;
 function tubeLightW(b, p, len) { b.at(p.x, p.y, p.z, p.ry, () => { b.box(mat('plastic', '#eceae4'), len, 0.07, 0.05, 0, 0, 0.025, { bevel: 0.006 }); b.cyl(glow('#f3f7ff', 22), 0.014, len - 0.05, 0, -0.005, 0.065, { rz: Math.PI / 2, seg: 8 }); }); }

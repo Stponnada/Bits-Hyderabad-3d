@@ -1,7 +1,7 @@
 // Furniture and fittings for the places people eat, sleep and play: messes, hostels, gyms, courts, clubs, wards.
 // Same conventions as core-kit.js: every piece is added to a Batch at the local origin (floor y = 0, front +z)
 // so it can be placed with b.at() or instanced. Nothing here is branded; artwork is drawn procedurally.
-import { THREE, Batch, rng, canvasTex, mat, glow, glass, picture, pad, noise2, textureSet } from './core-kit.js';
+import { THREE, Batch, rng, canvasTex, mat, glow, glass, picture, pad, noise2, textureSet, wall } from './core-kit.js';
 
 const PI = Math.PI;
 export const steel = () => mat('brushed', '#c4c6c6');
@@ -299,3 +299,17 @@ export function field(b, m, [x0, z0, x1, z1], step, h) {
 }
 /** Straight member between two points. */
 export function bar(b, m, p, q, w = 0.06, d = w) { const a = new THREE.Vector3(...p), c = new THREE.Vector3(...q), L = a.distanceTo(c), M = new THREE.Matrix4().lookAt(a, c, Math.abs(c.y - a.y) > L * 0.99 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0)).setPosition(a.add(c).multiplyScalar(0.5)); b.add(m, new THREE.BoxGeometry(w, d, L), M); }
+/** wall() in two finishes: `low` up to height y, `up` above it. Openings as for wall(). */
+export function dadoWall(b, low, up, y, p, q, h, { openings = [], top = null } = {}) {
+  const w = wall(b, low, p, q, y, { openings: openings.filter((o) => o.y0 < y).map((o) => ({ ...o, y1: Math.min(o.y1, y) })) });
+  wall(b, up, p, q, h - y, { y, openings: openings.filter((o) => o.y1 > y).map((o) => ({ ...o, y0: Math.max(0, o.y0 - y), y1: o.y1 - y })) });
+  if (top) wall(b, top, p, q, 0.03, { y: y - 0.015, thick: 0.02, openings: openings.filter((o) => o.y0 < y && o.y1 > y).map((o) => ({ ...o, y0: 0, y1: 0.03 })) });
+  return w;
+}
+/** Square pillar clad below height y. */
+export function pillar(b, low, up, y, w, d, h, x, z) { b.boxOn(up, w, h - y, d, x, y, z, { world: true }); b.boxOn(low, w + 0.02, y, d + 0.02, x, 0, z, { world: true }); }
+/** Straight-hanging sheer curtain filling a window (lets daylight read through: give it a faint glow). */
+export const sheer = (tone = '#f4efe2', power = 1.5) => cached('sheer' + tone + power, () => {
+  const t = canvasTex(256, 64, (g) => { const r = rng(3); g.fillStyle = '#fff'; g.fillRect(0, 0, 256, 64); for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(90,80,60,${r() * 0.2})`; g.fillRect(r() * 256, 0, 1 + r() * 5, 64); } }, {}); t.repeat.set(1.1, 1);
+  const m = new THREE.MeshStandardMaterial({ map: t, color: '#8d877a', emissive: tone, emissiveMap: t, emissiveIntensity: power, roughness: 0.95, side: THREE.DoubleSide }); m.userData.power = power; m.userData.daylight = true; m.name = 'sheer'; return m;
+});
