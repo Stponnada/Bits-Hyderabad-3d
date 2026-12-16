@@ -23,6 +23,7 @@ import { configureForestZones, forestAtmosphereDistance } from './forest-zone.js
 import { prepareBikeParks, buildBikeParks } from './bikepark.js';
 import { assetLabels } from './labels.js';
 import { createMenu, settingsPane } from './ui.js';
+import { buildSurroundings } from './surroundings.js';
 import { cullOutside, clampToBarrier, buildBackdrop, updateBackdrop } from './barrier.js';
 
 const qs = new URLSearchParams(location.search);
@@ -289,6 +290,7 @@ async function init() {
   buildBoundaryWall(data, scene, height);
   buildBikeParks(data, scene, height);
   buildBackdrop(scene, data, height);
+  buildSurroundings(scene, data, env);
   await stage('Scattering grass and ground cover', 23);
   buildGroundCover(scene, height, data);
   await stage('Naming every place', 3);
