@@ -3,6 +3,7 @@ import { Geo, pip, distToPoly, addRibbon } from './geo.js';
 import { rng, canvasTex, plainTex, grassTex, courtTex } from './textures.js';
 import { heightMods, fbm } from './world.js';
 import { noTreeZones, extraPlants } from './plants.js';
+import { prepareAcademicComplex } from './academic-grounds.js';
 import { hedgeLine, hedgeMesh } from './garden.js';
 
 // New Academic Block: white wings on grassed mounds around a deeply sunken courtyard.
@@ -39,6 +40,7 @@ export function nabHeight(x, z) {
 }
 
 export function prepareNab(data) {
+  prepareAcademicComplex(data);
   const nab = data.buildings.find((b) => b.id === NAB_ID);
   if (!nab) return;
   outer = nab.outer;
