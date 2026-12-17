@@ -13,13 +13,18 @@ import * as THREE from 'three';
 const BOUNCES = 3, RAYS = 56, MAX_CELLS = 520000, MAX_EMITTERS = 220;
 const DAYLIGHT = { day: ['#ffffff', 1], evening: ['#ffb27a', 0.45], night: ['#31456e', 0.012] };
 
-// Shared by every room material; only one room is drawn at a time.
-const U = {
+// The mirror floor belongs to the frame, so every room's materials share it.
+const SHARED = { rMirror: { value: null }, rMirrorOn: { value: 0 }, rMirrorY: { value: 0 }, rRes: { value: new THREE.Vector2(1, 1) }, rCap: { value: 1e4 } };
+/**
+ * Lighting uniforms of one room. Rooms that are drawn together (a corridor and the rooms open to it) each have their own.
+ * rGain: exposure folded into the material, so differently lit rooms can share a frame. rBay: where the baked room stands
+ * now, as (x, z, cos yaw, sin yaw); materials made with `bay` read it per instance or per vertex from the attribute aBay.
+ */
+const makeU = () => ({
   rVol0: { value: null }, rVol1: { value: null }, rMin: { value: new THREE.Vector3() }, rDim: { value: new THREE.Vector3(1, 1, 1) },
   rCell: { value: 0.1 }, rGrid: { value: new THREE.Vector2(1, 1) }, rBoxA: { value: new THREE.Vector3() }, rBoxB: { value: new THREE.Vector3() },
-  rProbe: { value: new THREE.Vector3() }, rRef: { value: 1 },
-  rMirror: { value: null }, rMirrorOn: { value: 0 }, rMirrorY: { value: 0 }, rRes: { value: new THREE.Vector2(1, 1) }, rCap: { value: 1e4 },
-};
+  rProbe: { value: new THREE.Vector3() }, rRef: { value: 1 }, rGain: { value: 1 }, rFold: { value: 0 }, rBay: { value: new THREE.Vector4(0, 0, 1, 0) }, ...SHARED,
+});
 
 const EVAL = /* glsl */`
   // light arriving on a surface facing n, from the mean radiance L0 and its direction vector L1
@@ -32,26 +37,50 @@ const EVAL = /* glsl */`
 const FRAG_PARS = /* glsl */`
   uniform sampler2D rVol0; uniform sampler2D rVol1; uniform vec3 rMin; uniform vec3 rDim; uniform float rCell; uniform vec2 rGrid;
   uniform vec3 rBoxA; uniform vec3 rBoxB; uniform vec3 rProbe; uniform float rRef;
-  uniform sampler2D rMirror; uniform float rMirrorOn; uniform float rMirrorY; uniform vec2 rRes; uniform float rCap;
+  uniform sampler2D rMirror; uniform float rMirrorOn; uniform float rMirrorY; uniform vec2 rRes; uniform float rCap; uniform float rGain; uniform float rFold;
+  #ifdef ROOM_BAY
+    varying vec4 vBay;
+  #else
+    uniform vec4 rBay;
+    #define vBay rBay
+  #endif
   ${EVAL}
-  vec3 roomWorld() { return (vec4(-vViewPosition, 0.0) * viewMatrix).xyz + cameraPosition; }
+  // world to baked-room space (a shift and a turn about y)
+  vec3 roomIn(vec3 d) { return vec3(vBay.z * d.x - vBay.w * d.z, d.y, vBay.w * d.x + vBay.z * d.z); }
+  vec3 roomWorld() { return roomIn((vec4(-vViewPosition, 0.0) * viewMatrix).xyz + cameraPosition - vec3(vBay.x, 0.0, vBay.y)); }
   vec3 roomIrradiance(vec3 gn, vec3 sn) {
-    vec3 N = inverseTransformDirection(gn, viewMatrix), S = inverseTransformDirection(sn, viewMatrix);
-    vec3 c = clamp((roomWorld() + N * rCell * 0.95 - rMin) / rCell, vec3(0.5), rDim - 0.5);
+    vec3 N = roomIn(inverseTransformDirection(gn, viewMatrix)), S = roomIn(inverseTransformDirection(sn, viewMatrix));
+    vec3 w = roomWorld() + N * rCell * 0.95; float side = rFold > 0.5 && w.x < 0.0 ? -1.0 : 1.0; w.x *= side;      // rFold: both halves of a bay use one, so neighbouring bays meet without a seam
+    vec3 c = clamp((w - rMin) / rCell, vec3(0.5), rDim - 0.5);
     float y = c.y - 0.5, y0 = floor(y), f = y - y0, y1 = min(y0 + 1.0, rDim.y - 1.0);
     vec2 size = rDim.xz * rGrid;
-    vec2 a = (c.xz + vec2(mod(y0, rGrid.x), floor(y0 / rGrid.x)) * rDim.xz) / size, b = (c.xz + vec2(mod(y1, rGrid.x), floor(y1 / rGrid.x)) * rDim.xz) / size;
-    return evalVolume(mix(texture2D(rVol0, a).rgb, texture2D(rVol0, b).rgb, f), mix(texture2D(rVol1, a).rgb, texture2D(rVol1, b).rgb, f), S);
+    // half a slice is added before dividing: 7.0 / 7.0 may come out just under 1, which picks the wrong slice and draws dark bands
+    vec2 r0 = vec2(0.0, floor((y0 + 0.5) / rGrid.x)), r1 = vec2(0.0, floor((y1 + 0.5) / rGrid.x)); r0.x = y0 - r0.y * rGrid.x; r1.x = y1 - r1.y * rGrid.x;
+    vec2 a = (c.xz + r0 * rDim.xz) / size, b = (c.xz + r1 * rDim.xz) / size;
+    S.x *= side; return evalVolume(mix(texture2D(rVol0, a).rgb, texture2D(rVol0, b).rgb, f), mix(texture2D(rVol1, a).rgb, texture2D(rVol1, b).rgb, f), S);
   }`;
 
-const patched = new WeakSet();
-function patch(m) {
-  if (patched.has(m) || !(m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial)) return;
-  patched.add(m);
-  const prev = m.onBeforeCompile, key = m.customProgramCacheKey.call(m);
+// Kit materials are shared and cached, so each room draws with its own copies (textures and programs stay shared).
+const original = new WeakMap();
+function makeSkin(U, bay) {
+  const made = new Map(), all = new Set(); let envMap = null;
+  const skin = (m) => {
+    if (all.has(m) || !(m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial)) return m;
+    m = original.get(m) || m; let c = made.get(m);
+    if (!c) { c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; patch(c, m, U, bay); if (envMap) c.envMap = envMap; original.set(c, m); made.set(m, c); all.add(c); }
+    return c;
+  };
+  skin.apply = (group) => group.traverse((o) => { if (o.material) o.material = Array.isArray(o.material) ? o.material.map(skin) : skin(o.material); });
+  skin.setEnv = (t) => { envMap = t; for (const c of all) c.envMap = t; };
+  return skin;
+}
+function patch(m, from, U, bay) {
+  const prev = from.onBeforeCompile, key = from.customProgramCacheKey();
+  if (bay) m.defines = { ...m.defines, ROOM_BAY: '' };
   m.onBeforeCompile = function (sh, r) {
     prev.call(this, sh, r); Object.assign(sh.uniforms, U);
-    const env = THREE.ShaderChunk.envmap_physical_pars_fragment.replace('reflectVec = inverseTransformDirection( reflectVec, viewMatrix );', `reflectVec = inverseTransformDirection( reflectVec, viewMatrix );
+    if (bay) sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aBay; varying vec4 vBay;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBay = aBay;');
+    const env = THREE.ShaderChunk.envmap_physical_pars_fragment.replace('reflectVec = inverseTransformDirection( reflectVec, viewMatrix );', `reflectVec = roomIn(inverseTransformDirection( reflectVec, viewMatrix ));
       { vec3 P = clamp(roomWorld(), rBoxA + 0.01, rBoxB - 0.01), R = reflectVec + vec3(equal(reflectVec, vec3(0.0))) * 1e-5;
         vec3 t = max((rBoxB - P) / R, (rBoxA - P) / R); float d = min(min(t.x, t.y), t.z);
         reflectVec = normalize(mix(P + R * d - rProbe, R, roughness * roughness * 0.6)); }`);
@@ -68,7 +97,7 @@ function patch(m) {
           // polished floors: the true mirror image of the room, blurred by roughness
           if (rMirrorOn > 0.5 && material.roughness < 0.6 && abs(roomWorld().y - rMirrorY) < 0.02) {
             vec3 rN = inverseTransformDirection(geometryNormal, viewMatrix);
-            if (rN.y > 0.9) { vec2 uv = gl_FragCoord.xy / rRes; uv.y = 1.0 - uv.y; radiance = mix(textureLod(rMirror, uv + rN.xz * 0.05, material.roughness * 8.0).rgb, radiance, smoothstep(0.4, 0.6, material.roughness)); }
+            if (rN.y > 0.9) { vec2 uv = gl_FragCoord.xy / rRes; uv.y = 1.0 - uv.y; radiance = mix(textureLod(rMirror, uv + rN.xz * 0.05, material.roughness * 8.0).rgb / rGain, radiance, smoothstep(0.4, 0.6, material.roughness)); }
           }
         #endif
       }
@@ -77,10 +106,9 @@ function patch(m) {
       .replace('#include <envmap_common_pars_fragment>', FRAG_PARS + '\n#include <envmap_common_pars_fragment>')
       .replace('#include <envmap_physical_pars_fragment>', env)
       .replace('#include <lights_fragment_maps>', maps)
-      .replace('#include <opaque_fragment>', 'outgoingLight = min(outgoingLight, vec3(rCap));\n#include <opaque_fragment>');   // tame lamps so edges still antialias
+      .replace('#include <opaque_fragment>', 'outgoingLight = min(outgoingLight * rGain, vec3(rCap));\n#include <opaque_fragment>');   // tame lamps so edges still antialias
   };
-  m.customProgramCacheKey = () => 'room1' + key;
-  m.needsUpdate = true;
+  m.customProgramCacheKey = () => 'room2' + key;
 }
 
 // ------------------------------------------------------------------ voxeliser
@@ -89,6 +117,7 @@ const avgCache = new WeakMap();
 /** Mean linear colour of a texture. */
 function averageOf(t) {
   if (!t || !t.image) return [1, 1, 1];
+  if (t.userData.mean) return t.userData.mean;
   if (avgCache.has(t)) return avgCache.get(t);
   let out = [0.6, 0.6, 0.6];
   try {
@@ -120,19 +149,18 @@ function scatter(geo, spacing) {
   return { pts: new Float32Array(out), area: a };
 }
 
-function voxelise(group, bounds, dayColor) {
+function voxelise(group, bounds, budget = MAX_CELLS) {
   group.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(group), pad = 0.45;
   box.min.x = Math.max(box.min.x, bounds[0] - pad); box.min.z = Math.max(box.min.z, bounds[1] - pad); box.max.x = Math.min(box.max.x, bounds[2] + pad); box.max.z = Math.min(box.max.z, bounds[3] + pad);
   box.min.y = Math.max(box.min.y, -12); box.max.y = Math.min(box.max.y, 30);
-  const s = box.getSize(new THREE.Vector3()), cell = Math.max(0.09, Math.cbrt((s.x * s.y * s.z) / MAX_CELLS));
+  const s = box.getSize(new THREE.Vector3()), cell = Math.max(0.09, Math.cbrt((s.x * s.y * s.z) / budget));
   const nx = Math.ceil(s.x / cell), ny = Math.ceil(s.y / cell), nz = Math.ceil(s.z / cell), n = nx * ny * nz;
   const cov = new Float32Array(n), alb = new Float32Array(n * 3), emit = [];
   const sp = cell * 0.55, m4 = new THREE.Matrix4(), inst = new THREE.Matrix4(), v = new THREE.Vector3(), nn = new THREE.Vector3(), nm = new THREE.Matrix3(), tint = new THREE.Color();
   group.traverseVisible((o) => {
     if (!o.isMesh || o.userData.noBake) return;
     const mats = Array.isArray(o.material) ? o.material : [o.material], m = mats[0];
-    for (const q of mats) patch(q);
     if (m.transparent && m.opacity < 0.6) return;
     const base = averageOf(m.map), c = m.color || lin.set('#888'), rgb = [c.r * base[0], c.g * base[1], c.b * base[2]];
     const em = m.emissive && m.emissiveIntensity > 0 && m.emissive.getHex() ? averageOf(m.emissiveMap) : null;
@@ -285,10 +313,19 @@ function solve(renderer, V) {
 
 // ------------------------------------------------------------------ entry point
 let black = null;
-export function lightRoom(renderer, scene, room, time = 'day') {
-  const t0 = performance.now(), [dc, dk] = DAYLIGHT[time] || DAYLIGHT.day;
-  room.group.traverse((o) => { for (const m of [].concat(o.material || [])) if (m.userData?.daylight) { m.emissive.set(dc); m.emissiveIntensity = m.userData.power * dk; } });
-  const V = voxelise(room.group, room.bounds), t1 = performance.now(), S = solve(renderer, V);
+/** Dim or tint everything that stands for daylight. */
+export function setDaylight(group, time = 'day') {
+  const [dc, dk] = DAYLIGHT[time] || DAYLIGHT.day;
+  group.traverse((o) => { for (const m of [].concat(o.material || [])) if (m.userData?.daylight) { m.emissive.set(dc); m.emissiveIntensity = m.userData.power * dk; } });
+}
+/**
+ * bay: materials find their place in the baked volume from the attribute aBay (x, z, cos yaw, sin yaw) instead of a uniform,
+ * so one baked room can stand in many places. The exposure then goes into the materials; skin() gives the same light to others.
+ */
+export function lightRoom(renderer, scene, room, time = 'day', { bay = false } = {}) {
+  const t0 = performance.now(), U = (room.lightU ||= makeU()), skin = (room.skin ||= makeSkin(U, bay));
+  skin.apply(room.group); setDaylight(room.group, time); U.rGain.value = 1; U.rFold.value = room.fold ? 1 : 0;
+  const V = voxelise(room.group, room.bounds, room.cells), t1 = performance.now(), S = solve(renderer, V);
   const pm = new THREE.PMREMGenerator(renderer);
   if (!black) { const s = new THREE.Scene(); s.background = new THREE.Color(0); black = pm.fromScene(s); }
   const B = room.bounds, c = new THREE.Vector3((B[0] + B[2]) / 2, 0, (B[1] + B[3]) / 2); if (room.probe) c.set(...room.probe);
@@ -299,12 +336,13 @@ export function lightRoom(renderer, scene, room, time = 'day') {
     U.rMirrorY.value = room.mirrorY || 0;
   };
   use();
-  scene.environment = black.texture; scene.environmentIntensity = 1;
+  if (bay) skin.setEnv(black.texture); scene.environment = black.texture; scene.environmentIntensity = 1;
   const rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType }), cube = new THREE.CubeCamera(0.05, 200, rt); cube.position.copy(c);
   U.rCap.value = 1e4; U.rMirrorOn.value = 0; cube.update(renderer, scene);
-  const env = pm.fromCubemap(rt.texture); rt.dispose(); pm.dispose(); scene.environment = env.texture;
+  const env = pm.fromCubemap(rt.texture); rt.dispose(); pm.dispose(); if (bay) skin.setEnv(env.texture); scene.environment = env.texture;
   const info = { cells: `${V.nx}x${V.ny}x${V.nz}`, cell: +V.cell.toFixed(3), emitters: V.emitters.length, level: +S.level.toFixed(3), voxelMs: Math.round(t1 - t0), ms: Math.round(performance.now() - t0) };
-  return { exposure: 1.9 / Math.max(S.level, 0.01), use: () => { use(); }, info, dispose() { S.vol.dispose(); env.dispose(); } };
+  const exposure = 1.9 / Math.max(S.level, 0.01); if (bay) U.rGain.value = exposure;
+  return { exposure, skin, use: () => { use(); }, info, dispose() { S.vol.dispose(); env.dispose(); } };
 }
 
 // ------------------------------------------------------------------ mirror floor
@@ -315,9 +353,9 @@ export function createMirror(renderer) {
   return {
     /** Call once a frame before the main pass. exposure: the room's tone-mapping exposure. */
     render(scene, camera, room, exposure, on) {
-      renderer.getDrawingBufferSize(size); U.rRes.value.copy(size); U.rCap.value = 2.6 / exposure;
+      renderer.getDrawingBufferSize(size); SHARED.rRes.value.copy(size); SHARED.rCap.value = 2.6 / exposure;
       const h = room.mirrorY || 0;
-      if (!on || room.mirror === false || camera.position.y <= h) { U.rMirrorOn.value = 0; return; }
+      if (!on || room.mirror === false || camera.position.y <= h) { SHARED.rMirrorOn.value = 0; return; }
       const w = Math.round(size.x * 0.5), v = Math.round(size.y * 0.5); if (rt.width !== w || rt.height !== v) rt.setSize(w, v);
       cam.fov = camera.fov; cam.aspect = camera.aspect; cam.near = camera.near; cam.far = camera.far; cam.updateProjectionMatrix();
       cam.position.copy(camera.position); cam.position.y = 2 * h - cam.position.y;
@@ -327,9 +365,9 @@ export function createMirror(renderer) {
       const e = cam.projectionMatrix.elements;
       q.set((Math.sign(c.x) + e[8]) / e[0], (Math.sign(c.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]); c.multiplyScalar(2 / c.dot(q));
       e[2] = c.x; e[6] = c.y; e[10] = c.z + 1; e[14] = c.w; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
-      U.rMirror.value = null; U.rMirrorOn.value = 0;
+      SHARED.rMirror.value = null; SHARED.rMirrorOn.value = 0;
       const t = renderer.getRenderTarget(); renderer.setRenderTarget(rt); renderer.render(scene, cam); renderer.setRenderTarget(t);
-      U.rMirror.value = rt.texture; U.rMirrorOn.value = 1;
+      SHARED.rMirror.value = rt.texture; SHARED.rMirrorOn.value = 1;
     },
   };
 }

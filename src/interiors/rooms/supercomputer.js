@@ -3,7 +3,7 @@
 import * as K from '../labs-kit.js';
 
 const H = 3.3, P = 0.25, PZ = 1.6, MH = 'woodd#6d3028', MP = 'woodd#8a5f3e';
-export default { id: 'supercomputer', name: 'Supercomputer (High Computation Performance Facility)', entrance: [-96, -182], build({ env }) {
+export default { id: 'supercomputer', name: 'Supercomputer (High Computation Performance Facility)', entrance: [-96, -182], door: { side: 'n', at: 1.8, w: 1.5, box: [-3.9, -7.3, 5.2, 6.1] }, build({ env }) {
   const R = new K.Room(env, { box: [-3.9, -7.3, 5.2, 6.1], h: H, eye: [0, 1.55, 0], tour: 0, spawn: [1.8, -6.5, 180], exits: [[1.8, -6.8]], floorAt: (x, z) => (z > PZ ? P : 0), target: 0.95, shell: { floor: '#a5a8a2', wall: '#e9ddc2' } });
   const { on } = K;
   // raised access floor
@@ -33,7 +33,7 @@ export default { id: 'supercomputer', name: 'Supercomputer (High Computation Per
   for (const zz of [-2.9, -4.3, -5.7]) K.win(R, 'w', zz - 0.5, 0.75, zz + 0.5, 2.5, { view: 'green', seed: 2, panes: 2, transom: 0.42, frame: '#8a8d90', dress: { style: 'roller', c: '#efe6d0', open: 0.75 }, e: 1.6 });
   R.box('woodd#8a4638', -1.0, 0.72, -3.6, 3.0, 0.035, 1.2, { b: 0.015, seg: 0.3 }).box('woodd#74382e', -2.0, 0, -3.6, 0.08, 0.72, 0.8).box('woodd#74382e', 0, 0, -3.6, 0.08, 0.72, 0.8).box('woodd#74382e', -1, 0.1, -3.6, 2, 0.5, 0.03);
   const ch = R.proto((b) => K.officeChair(b)); for (const [x, zz, a] of [[-2.0, -2.75, 190], [-1.0, -2.7, 176], [0.0, -2.75, 170], [-2.0, -4.5, 8], [-1, -4.55, -6], [0.1, -4.45, 14], [-2.95, -3.6, 95]]) R.put(ch, x, zz, a);
-  on(R, 'n', 1.8, 0, (b) => K.door(b, { leaves: 2, w: 1.5, c: 'woodd#6a3a2a', frame: 'woodd#5e2f24', bar: true, vw: 0.14, vh: 0.6, vy: 1.25 })); on(R, 'n', 0.75, 0.95, (b) => K.extinguisher(b)); on(R, 'n', 0.4, 1.4, (b) => K.elecPanel(b, 0.3, 0.4, 0.12, '#d8d9d8')); on(R, 'n', -1.6, 1.3, (b) => b.pic(K.poster('#33415e', 2, { title: 'Sharanga' }), 0, 0.2, 0.01, 0.55, 0.36)); R.at(-0.8, 0, -7.0, 0, (b) => K.cupboard(b, { w: 0.8, h: 1.7, d: 0.4, m: 'metal#b9bcbb', glass: true }));
+  K.entry(R, 'n', 1.8, { leaves: 2, w: 1.5, c: 'woodd#6a3a2a', frame: 'woodd#5e2f24', bar: true, vw: 0.14, vh: 0.6, vy: 1.25 }); on(R, 'n', 0.75, 0.95, (b) => K.extinguisher(b)); on(R, 'n', 0.4, 1.4, (b) => K.elecPanel(b, 0.3, 0.4, 0.12, '#d8d9d8')); on(R, 'n', -1.6, 1.3, (b) => b.pic(K.poster('#33415e', 2, { title: 'Sharanga' }), 0, 0.2, 0.01, 0.55, 0.36)); R.at(-0.8, 0, -7.0, 0, (b) => K.cupboard(b, { w: 0.8, h: 1.7, d: 0.4, m: 'metal#b9bcbb', glass: true }));
   R.at(-3.82, H - 0.35, -1.5, 45, (b) => b.box('plain#2a2c2f', 0, 0, 0.03, 0.06, 0.06, 0.09, { occ: false }));
   R.shell('kota#eef0ee', 'paint#ece1c9', 'paint#f0ece1', K.holes(R)); return R.finish();
 } };

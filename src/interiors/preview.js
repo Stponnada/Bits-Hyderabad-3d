@@ -1,6 +1,7 @@
 // interior.html?room=<id>[&time=day|evening|night][&q=low]: one room on its own, without building the campus.
 import * as THREE from 'three';
-import { ROOMS, createStage } from './index.js';
+import { ROOMS, addBuildings, createStage } from './index.js';
+import { warmTextures } from './warm.js';
 
 const qs = new URLSearchParams(location.search), keys = new Set(), player = { yaw: 0, pitch: 0 };
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: qs.has('shot') });
@@ -17,8 +18,17 @@ let drag = false; renderer.domElement.onmousedown = () => { drag = true; }; addE
 addEventListener('mousemove', (e) => { if (!drag) return; player.yaw -= e.movementX * 0.0032; player.pitch = THREE.MathUtils.clamp(player.pitch - e.movementY * 0.0032, -1.5, 1.5); });
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 
+// ?room=b:<id in campus.json> walks a building's corridors
+const want = qs.get('room') || 'sample';
+if (want.startsWith('b:')) {
+  const all = (await (await fetch(import.meta.env.BASE_URL + 'campus.json')).json()).buildings, hit = (P, x, z) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [a, b] = P[i], [p, q] = P[j]; if ((b > z) !== (q > z) && x < ((p - a) * (z - b)) / (q - b) + a) c = !c; } return c; };
+  addBuildings(all, (x, z) => !all.some((b) => b.on == null && hit(b.outer, x, z) && !b.holes.some((h) => hit(h, x, z))));
+}
+if (qs.has('warm')) { const t = performance.now(); await warmTextures(); console.info('warm', Math.round(performance.now() - t)); }
 const t1 = performance.now();
-const r = stage.open(qs.get('room') || 'sample');
+const r = stage.open(want, qs.get('at') ? JSON.parse(qs.get('at')) : undefined); if (r.room.prompt) await stage.prepare();
+addEventListener('keydown', (e) => { if (e.code !== 'KeyE' || !r.room.prompt) return; const o = r.room.prompt(camera.position, player.yaw); if (o?.kind === 'door') r.room.toggle(o.door); });
+window.__stage = stage;
 const buildMs = Math.round(performance.now() - t1), clock = new THREE.Clock();
 window.__scene = r.scene; window.__camera = camera; window.__renderer = renderer;
 window.__go = (x, y, z, yaw, pitch) => { camera.position.set(x, y, z); player.yaw = THREE.MathUtils.degToRad(yaw); player.pitch = THREE.MathUtils.degToRad(pitch); };

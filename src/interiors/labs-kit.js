@@ -54,6 +54,13 @@ export function door(b, o = {}) {
     b.box('metal#c4c4c0', x + s * lw * 0.1, h - 0.1, 0.06, 0.22, 0.06, 0.05, q).rod('metal#c4c4c0', [x + s * lw * 0.1, h - 0.05, 0.1], [x - s * lw * 0.12, h - 0.02, 0.16], 0.008); for (const y of [0.25, 1.05, 1.85]) b.box('chrome#b8b8b4', x - s * lw / 2 + s * 0.004, y, 0.036, 0.02, 0.1, 0.012, q); }
 }
 
+/** The way in. Behind a corridor the wall is left open here (the corridor hangs the door); on its own the room gets a closed door. */
+export function entry(R, side, a, o = {}) {
+  const w = o.w || (o.leaves === 2 ? 1.5 : 0.95);
+  if (!R.env.embedded) { on(R, side, a, 0, (b) => door(b, o)); return; }
+  holes(R)[side].holes.push([a - w / 2, 0, a + w / 2, 2.1]);
+}
+
 // ------------------------------------------------------------------ ceilings and light
 /** Recessed or surface light. style: led | mirror (tubes in reflector) | tube | down */
 export function lamp(R, x, z, w = 0.6, d = 0.6, o = {}) {

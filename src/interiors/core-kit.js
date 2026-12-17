@@ -36,8 +36,24 @@ const rgbOf = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
  * fn(u, v, px, py) returns [tone, height, rough] or [tone, height, rough, [r,g,b]] (colour override, 0..255).
  * `metres`: physical size of the tile [w, h]. `bump`: normal strength.
  */
-export function textureSet(key, { size = 512, metres = [1, 1], color = '#888888', bump = 1 }, fn) {
+export function textureSet(key, o, fn) {
   if (texCache.has(key)) return texCache.get(key);
+  const { size = 512, metres = [1, 1] } = o, { al, no, ro } = supplied.get(key) || paint(o, fn); supplied.delete(key); onPaint?.(key, { al, no, ro });
+  const T = (d, srgb) => {
+    const t = new THREE.DataTexture(d, size, size, THREE.RGBAFormat);
+    t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.generateMipmaps = true; t.anisotropy = 8; t.repeat.set(1 / metres[0], 1 / metres[1]); t.needsUpdate = true; return t;
+  };
+  const set = { map: T(al, true), normalMap: T(no), roughnessMap: T(ro) };
+  texCache.set(key, set);
+  return set;
+}
+// Painting a texture takes 0.1-0.6 s, so texture-worker.js paints the common ones ahead of time and hands the pixels over here.
+const supplied = new Map(); let onPaint = null;
+export const supplyTexture = (key, data) => { if (!texCache.has(key)) supplied.set(key, data); };
+export const watchTextures = (fn) => { onPaint = fn; };
+function paint({ size = 512, color = '#888888', bump = 1 }, fn) {
   const [R, G, B] = rgbOf(color), n = size * size;
   const al = new Uint8Array(n * 4), ro = new Uint8Array(n * 4), no = new Uint8Array(n * 4), H = new Float32Array(n);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
@@ -51,15 +67,7 @@ export function textureSet(key, { size = 512, metres = [1, 1], color = '#888888'
     const nx = (at(x - 1, y) - at(x + 1, y)) * bump, ny = (at(x, y - 1) - at(x, y + 1)) * bump, l = 127.5 / Math.hypot(nx, ny, 1), o = (y * size + x) * 4;
     no[o] = nx * l + 127.5; no[o + 1] = ny * l + 127.5; no[o + 2] = l + 127.5;
   }
-  const T = (d, srgb) => {
-    const t = new THREE.DataTexture(d, size, size, THREE.RGBAFormat);
-    t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
-    t.generateMipmaps = true; t.anisotropy = 8; t.repeat.set(1 / metres[0], 1 / metres[1]); t.needsUpdate = true; return t;
-  };
-  const set = { map: T(al, true), normalMap: T(no), roughnessMap: T(ro) };
-  texCache.set(key, set);
-  return set;
+  return { al, no, ro };
 }
 
 // Surface recipes. Each: (color, options) => {texture set, material params}
@@ -122,6 +130,7 @@ const RECIPES = {
 export function mat(kind, color = '#cccccc', o = {}) {
   const key = kind + color + JSON.stringify(o);
   if (matCache.has(key)) return matCache.get(key);
+  if (globalThis.__mats && RECIPES[kind]) globalThis.__mats.push([kind, color, o]);
   let p;
   if (kind === 'chrome') p = { color, metalness: 1, roughness: 0.16 };
   else if (kind === 'metal') p = { color, metalness: 0.85, roughness: o.rough ?? 0.42 };
@@ -149,7 +158,7 @@ export function glass({ color = '#dfeae6', opacity = 0.16, rough = 0.04 } = {}) 
 export function picture(key, w, h, draw, o = {}) {
   const k = 'pic' + key;
   if (!matCache.has(k)) {
-    const t = canvasTex(w, h, draw, { repeat: false });
+    const t = canvasTex(w, h, draw, { repeat: false, cpu: true });      // the light bake reads its average colour
     const m = o.power ? new THREE.MeshStandardMaterial({ color: '#000', roughness: 0.3, emissive: '#fff', emissiveIntensity: o.power, emissiveMap: t })
       : new THREE.MeshStandardMaterial({ map: t, roughness: o.rough ?? 0.6 });
     if (o.power) m.userData.power = o.power;
@@ -325,6 +334,7 @@ export function projector(b, x, y, z, { drop = 0.5, ry = 0 } = {}) {
 }
 
 // the view outside: soft trees, buildings haze and sky, used behind every window
+const OUT_MEAN = [0.439, 0.504, 0.39];      // mean linear colour, so the light bake need not read the canvas back
 const outsideTex = () => {
   if (!texCache.has('outside')) texCache.set('outside', canvasTex(1024, 512, (g, w, h) => {
     const r = rng(9), s = g.createLinearGradient(0, 0, 0, h * 0.62); s.addColorStop(0, '#c3d8ee'); s.addColorStop(1, '#eef2f1'); g.fillStyle = s; g.fillRect(0, 0, w, h);
@@ -332,6 +342,7 @@ const outsideTex = () => {
     for (let i = 0; i < 420; i++) { const y = h * (0.46 + r() * 0.3), k = r(); g.fillStyle = `rgba(${88 + k * 70},${112 + k * 66},${62 + k * 40},.75)`; g.beginPath(); g.ellipse(r() * w, y, 12 + r() * 38, 9 + r() * 26, 0, 0, 7); g.fill(); }
     g.filter = 'blur(8px)'; g.fillStyle = '#b5ab92'; g.fillRect(-20, h * 0.78, w + 40, h * 0.3); g.filter = 'none';
   }, { repeat: false }));
+  texCache.get('outside').userData.mean = OUT_MEAN;
   return texCache.get('outside');
 };
 /** The bright daylight pane on its own (emits). p: {x,y,z,ry} centre. */

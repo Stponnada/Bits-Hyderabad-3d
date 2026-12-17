@@ -3,7 +3,7 @@
 import * as K from '../labs-kit.js';
 
 const H = 4.1, CAB = '#c3c6c2';
-export default { id: 'chemistry-lab', name: 'Chemistry Lab', entrance: [-205, -120], build({ env }) {
+export default { id: 'chemistry-lab', name: 'Chemistry Lab', entrance: [-205, -120], door: { side: 'e', at: 2.2, w: 1.5, box: [-3.9, -5.2, 5.9, 4.9] }, build({ env }) {
   const R = new K.Room(env, { box: [-3.9, -5.2, 5.9, 4.9], h: H, eye: [0, 1.55, 0], tour: -12, spawn: [4.9, 2.4, 60], exits: [[5.2, 2.2]], target: 0.88, shell: { floor: '#8f9088', wall: '#ece6d8' } });
   const { on } = K, r = K.rnd(21);
   for (const z of [-2.3, 1.6]) K.beam(R, -3.9, z - 0.15, 5.9, z + 0.15, 0.55, { m: 'paint#e4dfd2' }); K.beam(R, 2.9, -5.2, 3.2, 4.9, 0.55, { m: 'paint#e4dfd2' });
@@ -34,7 +34,7 @@ export default { id: 'chemistry-lab', name: 'Chemistry Lab', entrance: [-205, -1
   for (const x of [0.95]) R.at(x + 1.0, 0, 4.0, 180, (b) => { b.box('metal#8a1f1c', -0.2, 0.08, 0, 0.32, 1.55, 0.34).box('gloss#1d4f9a', 0.15, 0.08, 0, 0.3, 1.55, 0.34).box('metal#333', 0, 1.65, 0, 0.8, 0.03, 0.4); });
   // east end: second run of benches, yellow doors, internal windows, cartons
   R.at(4.0, 0, -0.6, 90, (b) => { K.labBench(b, 4.4, { d: 1.3, h: 0.88, c: CAB, frame: 'metal#24356e', double: true, n: 7 }); K.reagentRack(b, 4.2, { y: 0.88, hs: [0.28, 0.58], d: 0.34, n: 3, c: '#dcdcd5' }); for (const y of [1.18, 1.48]) K.bottles(b, -2, 2, y, 0, 18, y * 100, { s: 0.9 }); for (let i = 0; i < 6; i++) K.clampStand(b, -1.8 + i * 0.7, 0.88, 0.4, { h: 0.7 }); });
-  on(R, 'e', 2.2, 0, (b) => K.door(b, { leaves: 2, w: 1.5, h: 2.1, fan: 0.4, c: 'plain#d2b878', frame: 'metal#7a6136', vw: 0.12 })); for (const z of [-3.2, -0.6]) on(R, 'e', z, 1.15, (b) => { b.pic(K.outside('corridor'), 0, 0.6, 0.006, 1.5, 1.2, { glow: 0.6 }); for (const x of [-0.75, 0, 0.75]) b.box('metal#6a5334', x, 0, 0.02, 0.05, 1.2, 0.05, { occ: false }); for (const y of [0, 1.16]) b.box('metal#6a5334', 0, y, 0.02, 1.55, 0.05, 0.05, { occ: false }); });
+  K.entry(R, 'e', 2.2, { leaves: 2, w: 1.5, h: 2.1, fan: 0.4, c: 'plain#d2b878', frame: 'metal#7a6136', vw: 0.12 }); for (const z of [-3.2, -0.6]) on(R, 'e', z, 1.15, (b) => { b.pic(K.outside('corridor'), 0, 0.6, 0.006, 1.5, 1.2, { glow: 0.6 }); for (const x of [-0.75, 0, 0.75]) b.box('metal#6a5334', x, 0, 0.02, 0.05, 1.2, 0.05, { occ: false }); for (const y of [0, 1.16]) b.box('metal#6a5334', 0, y, 0.02, 1.55, 0.05, 0.05, { occ: false }); });
   R.at(5.55, 0, -4.2, -90, (b) => { K.cupboard(b, { w: 1.1, h: 1.6, d: 0.5, m: 'metal#a9adac' }); for (const [x, y, s] of [[-0.3, 1.6, 0.4], [0.2, 1.6, 0.36], [0, 1.92, 0.4]]) b.box('matte#a9855a', x, y, 0, s, 0.3, 0.34, { b: 0.002 }); });
   R.box('matte#3c3f42', -0.02, 0.0, 0.5, 0.62, 0.012, 2.4, { occ: false, solid: false });
   R.shell('terrazzo#a7a9a0', 'plaster#ebe5d7', 'paint#dfdbd0', K.holes(R)); return R.finish();

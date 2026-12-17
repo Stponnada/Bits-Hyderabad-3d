@@ -11,7 +11,7 @@ export const rnd = (seed) => { let a = seed >>> 0; return () => { a = (a + 0x6d2
 const D2R = Math.PI / 180;
 
 // surface types: tex = neutral map tinted per object, size = metres covered by one repeat
-const SURF = {
+export const SURF = {
   plain: { rough: 0.55 }, matte: { rough: 0.9 }, gloss: { rough: 0.22 }, chrome: { rough: 0.16, metal: 1 },
   paint: { tex: 'paint', size: 1.5, rough: 0.82, ns: 0.25 }, plaster: { tex: 'paint', size: 2.4, rough: 0.93, ns: 0.5 },
   wood: { tex: 'wood', size: 1.6, rough: 0.42 }, woodd: { tex: 'woodd', size: 1.6, rough: 0.34 }, ply: { tex: 'wood', size: 1.1, rough: 0.7 },
@@ -185,14 +185,14 @@ const PATCH_V = `
 #else
  attribute vec3 irr; varying vec3 vIrr;
 #endif
-varying vec3 vRoom; uniform vec3 uOff;
+varying vec3 vRoom;
 `;
 const PATCH_VM = `
  vec4 lp = vec4( transformed, 1.0 ); vec3 ln = objectNormal;
  #ifdef USE_INSTANCING
   lp = instanceMatrix * lp; ln = mat3( instanceMatrix ) * ln;
  #endif
- vRoom = ( modelMatrix * lp ).xyz - uOff;
+ vRoom = lp.xyz;
  #if defined( LAB_LM )
   vLm = lmuv;
  #elif defined( LAB_INST )
@@ -207,10 +207,10 @@ const PATCH_F = `
 #else
  varying vec3 vIrr;
 #endif
-varying vec3 vRoom; uniform vec3 uB0; uniform vec3 uB1; uniform float uRef; uniform float uGain;
+varying vec3 vRoom; uniform vec3 uB0; uniform vec3 uB1; uniform float uRef; uniform float uGain; uniform vec2 uYaw;
 #ifdef USE_ENVMAP
 vec3 labRadiance( vec3 V, vec3 N, float rough ) {
-  vec3 r = reflect( - V, N ); r = normalize( mix( r, N, rough * rough ) ); r = inverseTransformDirection( r, viewMatrix );
+  vec3 r = reflect( - V, N ); r = normalize( mix( r, N, rough * rough ) ); r = inverseTransformDirection( r, viewMatrix ); r = vec3( uYaw.x * r.x - uYaw.y * r.z, r.y, uYaw.y * r.x + uYaw.x * r.z );   // into the room's own axes
   vec3 a = ( uB1 - vRoom ) / r, b = ( uB0 - vRoom ) / r, f = max( a, b ); float t = max( 0.0, min( min( f.x, f.y ), f.z ) );
   return textureCubeUV( envMap, normalize( vRoom + r * t - uEye ), rough ).rgb * envMapIntensity;
 }
@@ -235,7 +235,7 @@ export class Room extends Builder {
     super(null); this.room = this; this.env = env || {}; this.o = o; this.b = o.box; this.h = o.h; this.eye = o.eye || [0, 1.55, 0];
     this.atlas = new Atlas(o.atlas || 2048); this.group = new THREE.Group(); this.panels = []; this.windows = []; this.protos = []; this.shells = []; this.keep = []; this.mats = []; this.free = [];
     this.shellCol = { floor: '#8a8a84', wall: '#e6e0d2', ceil: '#ecebe6', ...(o.shell || {}) }; this.noCollide = []; this.extra = [];
-    this.u = { uOff: { value: new V3() }, uB0: { value: new V3(this.b[0], 0, this.b[1]) }, uB1: { value: new V3(this.b[2], this.h, this.b[3]) }, uEye: { value: new V3(...this.eye) }, uRef: { value: 1.6 }, uGain: { value: 1 } };
+    this.u = { uYaw: { value: new THREE.Vector2(1, 0) }, uB0: { value: new V3(this.b[0], 0, this.b[1]) }, uB1: { value: new V3(this.b[2], this.h, this.b[3]) }, uEye: { value: new V3(...this.eye) }, uRef: { value: 1.6 }, uGain: { value: 1 } };
   }
   // lights. panel: emissive rectangle facing down; window: daylight rectangle facing (nx, nz)
   panel(x, y, z, w, d, o = {}) { this.panels.push([x, y - 0.02, z, w, d, (o.e ?? 1) * 1, lin(o.c || '#fbfaff')]); return this; }
@@ -356,11 +356,12 @@ export class Room extends Builder {
         const m = new THREE.InstancedMesh(g, this.material(s, 'LAB_INST'), n); p.at0.forEach((a, i) => { m.setMatrixAt(i, a.m); }); if (tint && !basic(s) && s !== 'pic') p.at0.forEach((a, i) => m.setColorAt(i, new THREE.Color(a[4] || '#ffffff'))); finishMesh(m, s); } }
     this.atlas.t.needsUpdate = true;
     // reflections
-    const capture = (renderer) => { const o = new M4(); const sc = new THREE.Scene(); const par = this.group.parent, pos = this.group.position.clone(); this.u.uOff.value.set(...this.eye).negate(); const tm = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping;
+    const capture = (renderer) => { const o = new M4(); const sc = new THREE.Scene(); const par = this.group.parent, pos = this.group.position.clone(); const tm = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping;
       const gen = new THREE.PMREMGenerator(renderer); sc.add(this.group); this.group.position.set(-this.eye[0], -this.eye[1], -this.eye[2]); this.group.updateMatrixWorld(true); this.rt = gen.fromScene(sc, 0, 0.05, 80); gen.dispose(); renderer.toneMapping = tm;
       sc.remove(this.group); this.group.position.copy(pos); if (par) par.add(this.group); this.group.updateMatrixWorld(true); for (const m of this.mats) if (m.isMeshStandardMaterial) { m.envMap = this.rt.texture; m.needsUpdate = true; } };
     if (this.env.renderer) { try { capture(this.env.renderer); } catch (e) { console.warn('room reflections unavailable', e); } }
-    const first = this.group.children[0]; const gp = new V3(); first.onBeforeRender = (renderer, scene) => { if (renderer.getRenderTarget() === this.rt) return; this.u.uOff.value.copy(this.group.getWorldPosition(gp)); if (!this.rt && !this.tried && !this.env.renderer) { this.tried = true; this.pending = renderer; } };
+    const first = this.group.children[0]; first.onBeforeRender = (renderer) => { const e = this.group.matrixWorld.elements; this.u.uYaw.value.set(e[0], e[8]);      // the room may stand turned, behind a corridor door
+       if (!this.rt && !this.tried && !this.env.renderer) { this.tried = true; this.pending = renderer; } };
     this.stats = { tris, calls: this.group.children.length, boxes: this.tr.n, samples: this.cache.size, phases: this.tm.map(Math.round), ms: Math.round(performance.now() - t0) }; this.group.userData.lab = this.stats; this.group.userData.eye = this.eye; this.group.userData.tour = this.o.tour || 0; this.tr = null; this.cache = null;
     const ex = this.extra.slice(); const clear = (c, [x, z], r = 0.28) => x > c[0] - r && x < c[2] + r && z > c[1] - r && z < c[3] + r; const col = [...ex];
     for (const o of this.occ) if (o[7] !== false && o[1] < 1.5 && o[4] > 0.25 && Math.max(o[3] - o[0], o[5] - o[2]) > 0.12) col.push([o[0], o[2], o[3], o[5]]);

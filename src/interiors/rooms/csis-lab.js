@@ -3,7 +3,7 @@
 import * as K from '../labs-kit.js';
 
 const M = 'wood#d0a674';
-export default { id: 'csis-lab', name: 'Computer Science & Information System Lab', entrance: [-118, -178], build({ env }) {
+export default { id: 'csis-lab', name: 'Computer Science & Information System Lab', entrance: [-118, -178], door: { side: 'w', at: -0.16, w: 1.5, box: [-4.3, -2.0, 5.7, 1.95] }, build({ env }) {
   const R = new K.Room(env, { box: [-4.3, -2.0, 5.7, 1.95], h: 2.95, eye: [0, 1.5, 0], tour: 26, spawn: [-3.2, 0.5, -80], exits: [[-3.6, 0]], target: 0.9, shell: { floor: '#6d746c', wall: '#ece8de' } });
   const { on } = K;
   K.win(R, 'e', -0.35, 0.75, 0.95, 2.45, { panes: 2, transom: 0.3, view: 'green', dress: { style: 'roller', c: '#f0e8d2', open: 0.0, em: 0.75 }, e: 4 });
@@ -14,7 +14,7 @@ export default { id: 'csis-lab', name: 'Computer Science & Information System La
   // glass partition on the corridor side with a glazed door at the far end
   R.at(1.15, 0, 1.9, 180, (b) => K.glassWall(b, 9, R.h, { n: 7, kick: 1.0, transom: 2.2, frost: 'lines', panel: 'wood#cfa370' }));
   R.at(-3.85, 0, 1.9, 180, (b) => { K.glassWall(b, 0.95, R.h, { n: 1, transom: 2.15, frost: 'lines' }); b.rod('chrome#c8cacb', [0.36, 0.9, 0.08], [0.36, 1.25, 0.08], 0.01).box('metal#c4c4c0', 0.1, 2.06, 0.07, 0.24, 0.06, 0.05, { occ: false }); });
-  on(R, 'w', -0.16, 0, (b) => K.door(b, { leaves: 2, w: 1.5, h: 2.1, c: 'woodd#6e3f26', frame: 'woodd#6b3b23', bar: true, vw: 0.16, vh: 0.85 }));
+  K.entry(R, 'w', -0.16, { leaves: 2, w: 1.5, h: 2.1, c: 'woodd#6e3f26', frame: 'woodd#6b3b23', bar: true, vw: 0.16, vh: 0.85 });
   on(R, 'w', 0.95, 0, (b) => { K.conduit(b, [[0, 2.95, 0.02], [0, 1.28, 0.02]]); K.conduit(b, [[0.12, 2.95, 0.02], [0.12, 1.28, 0.02]]); K.conduit(b, [[-0.8, 1.3, 0.02], [0.2, 1.3, 0.02]]); b.at(0.02, 1.16, 0, 0, (q) => K.switches(q, 3, { plug: true })); b.at(0.3, 1.1, 0, 0, (q) => K.switches(q, 2)); });
   for (const s of ['w', 'e']) on(R, s, 0, 0, (b) => b.box('kota#8c9388', 0, 0, 0.008, 3.9, 0.1, 0.016, { occ: false }));
   R.at(-3.95, 0, -1.5, 90, (b) => K.cupboard(b, { w: 0.85, h: 2.2, d: 0.5, m: 'wood#c69664' })); R.at(5.4, 0, -1.2, -90, (b) => K.cupboard(b, { w: 0.9, h: 2.05, d: 0.5, m: 'wood#c69664' })); R.at(4.35, 0, 1.55, 180, (b) => K.cupboard(b, { w: 0.95, h: 2.25, d: 0.5, rows: 2, m: 'wood#c69664' }));

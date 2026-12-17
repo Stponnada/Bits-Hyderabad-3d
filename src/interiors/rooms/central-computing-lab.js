@@ -3,7 +3,7 @@
 import * as K from '../labs-kit.js';
 
 const M = 'wood#d8b384', H = 3.5, PITCH = 2.42, SW = 1.04;
-export default { id: 'central-computing-lab', name: 'Central Computing Laboratory', entrance: [-176, -128], build({ env }) {
+export default { id: 'central-computing-lab', name: 'Central Computing Laboratory', entrance: [-176, -128], door: { side: 'w', at: 3.9, w: 1.2, box: [-4.2, -19.5, 4.0, 14.5] }, build({ env }) {
   const R = new K.Room(env, { box: [-4.2, -19.5, 4.0, 14.5], h: H, eye: [0.2, 2.35, 0], tour: 0, spawn: [-3.0, 3.9, 0], exits: [[-3.2, 4.1]], target: 1.0, shell: { floor: '#b9bab4', wall: '#e8e0cd' } });
   const { on } = K, x0 = -2.1, CX = x0 + 2.5 * SW;
   const beigeDoor = { leaves: 2, w: 1.5, h: 2.1, fan: 0.42, c: 'plain#d9c79b', frame: 'metal#4f4a42', vw: 0.13, vh: 0.5, vy: 1.25 };
@@ -27,7 +27,7 @@ export default { id: 'central-computing-lab', name: 'Central Computing Laborator
   for (const [z, y] of [[-4.5, 2.05], [-2.0, 2.62]]) on(R, 'e', z, y, (b) => { b.box('metal#d3d0c6', 0, 0, 0.16, 0.66, 0.36, 0.34).box('grille#b8b6ad', -0.1, 0.05, 0.332, 0.4, 0.26, 0.006, { occ: false }).box('plain#7c7a72', 0.22, 0.05, 0.332, 0.14, 0.26, 0.006, { occ: false }); });
   for (const z of [-4.0, 0.35, -10, 8.6]) on(R, 'e', z, 2.3, (b) => K.speaker(b)); R.at(3.5, 0, 1.35, -90, (b) => { for (const x of [-0.6, 0.6]) b.box('metal#2d2b29', x, 0, 0, 0.035, 2.15, 0.035).box('metal#2d2b29', x, 0.0, 0, 0.035, 0.03, 0.5); for (const y of [0.75, 2.12]) b.box('metal#2d2b29', 0, y, 0, 1.2, 0.035, 0.035, { solid: false }); for (const s of [-1, 1]) b.rod('metal#2d2b29', [s * 0.6, 1.95, 0], [s * 0.42, 2.12, 0], 0.012); });
   // west wall: doors, whiteboard, internal windows, clock, panel
-  on(R, 'w', -3.95, 0, (b) => K.door(b, beigeDoor)); on(R, 'w', 3.9, 0, (b) => K.door(b, { ...beigeDoor, w: 1.2 })); on(R, 'w', -16.8, 0, (b) => K.door(b, beigeDoor)); on(R, 'w', -0.35, 1.02, (b) => K.whiteboard(b, 1.95, 1.22)); on(R, 'w', -0.3, 2.38, (b) => K.speaker(b)); on(R, 'w', -5.0, 2.35, (b) => K.speaker(b)); on(R, 'w', -5.5, 2.35, (b) => K.clock(b, 0.15)); on(R, 'w', 1.15, 1.6, (b) => K.elecPanel(b, 0.5, 0.38, 0.06, '#c3c4c0'));
+  on(R, 'w', -3.95, 0, (b) => K.door(b, beigeDoor)); K.entry(R, 'w', 3.9, { ...beigeDoor, w: 1.2 }); on(R, 'w', -16.8, 0, (b) => K.door(b, beigeDoor)); on(R, 'w', -0.35, 1.02, (b) => K.whiteboard(b, 1.95, 1.22)); on(R, 'w', -0.3, 2.38, (b) => K.speaker(b)); on(R, 'w', -5.0, 2.35, (b) => K.speaker(b)); on(R, 'w', -5.5, 2.35, (b) => K.clock(b, 0.15)); on(R, 'w', 1.15, 1.6, (b) => K.elecPanel(b, 0.5, 0.38, 0.06, '#c3c4c0'));
   for (const [a, b] of [[1.8, 3.05], [-7.2, -6.2], [-10.8, -9.6], [6.5, 8], [9.5, 11]]) on(R, 'w', (a + b) / 2, 1.15, (q) => { const w = b - a; q.pic(K.outside('corridor'), 0, 0.52, 0.006, w, 1.04, { glow: 0.55, gloss: 0 }); q.box('glass#9fb0b4', 0, 0, 0.02, w, 1.04, 0.005, { occ: false }); for (const x of [-w / 2, 0, w / 2]) q.box('metal#4b4038', x, -0.02, 0.02, 0.045, 1.08, 0.05, { occ: false }); for (const y of [-0.03, 1.02]) q.box('metal#4b4038', 0, y, 0.02, w + 0.04, 0.045, 0.05, { occ: false }); });
   for (const z of [1.6, 0.95, -2.2]) on(R, 'w', z, 0.82, (b) => K.switches(b, 3)); on(R, 'w', 1.15, 0, (b) => K.conduit(b, [[0.1, 3.18, 0.015], [0.1, 1.98, 0.015]]));
   R.shell('vitrified#d9d9d2', 'paint#ebe3d0', 'ceil#ffffff', K.holes(R)); return R.finish();

@@ -41,14 +41,19 @@ const GEN = {
 
 const cache = new Map();
 const tex = (w, h, data, srgb) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); const im = g.createImageData(w, h); im.data.set(data); g.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; };
+/** Pixels of one surface: { S, H, d: colour, nd: normals?, ro: roughness? }. Slow (0.1-0.8 s); texture-worker.js does it ahead of time. */
+export function paintSurface(name, wantNormal, wantRough) {
+  const [S, f] = GEN[name]; const H = name.startsWith('wood') ? S / 2 : S; const d = new Uint8ClampedArray(S * H * 4), ht = wantNormal ? new Float32Array(S * H) : null, ro = wantRough ? new Uint8ClampedArray(S * H * 4) : null; let nd = null;
+  for (let y = 0; y < H; y++) for (let x = 0; x < S; x++) { const c = f((x + 0.5) / S, (y + 0.5) / H), i = y * S + x, k = i * 4; d[k] = c[0]; d[k + 1] = c[1]; d[k + 2] = c[2]; d[k + 3] = 255; if (ht) ht[i] = c[3] ?? c[0] / 255; if (ro) { ro[k] = 0; ro[k + 1] = 128 * (c[4] ?? 1); ro[k + 2] = 255; ro[k + 3] = 255; } }
+  if (ht) { nd = new Uint8ClampedArray(S * H * 4); for (let y = 0; y < H; y++) for (let x = 0; x < S; x++) { const i = y * S + x, dx = (ht[y * S + (x + 1) % S] - ht[y * S + (x + S - 1) % S]), dy = (ht[((y + 1) % H) * S + x] - ht[((y + H - 1) % H) * S + x]); const l = 1 / Math.hypot(dx, dy, 1); nd[i * 4] = 127.5 - 127.5 * dx * l; nd[i * 4 + 1] = 127.5 + 127.5 * dy * l; nd[i * 4 + 2] = 127.5 + 127.5 * l; nd[i * 4 + 3] = 255; } }
+  return { S, H, d, nd, ro };
+}
+const supplied = new Map();
+export const supplySurface = (name, data) => { if (!cache.has(name)) supplied.set(name, data); };
 export function texture(name, wantNormal, wantRough) {
   let e = cache.get(name); if (!e) {
-    const [S, f] = GEN[name]; const H = name.startsWith('wood') ? S / 2 : S; const d = new Uint8ClampedArray(S * H * 4), ht = wantNormal ? new Float32Array(S * H) : null, ro = wantRough ? new Uint8ClampedArray(S * H * 4) : null;
-    for (let y = 0; y < H; y++) for (let x = 0; x < S; x++) { const c = f((x + 0.5) / S, (y + 0.5) / H), i = y * S + x, k = i * 4; d[k] = c[0]; d[k + 1] = c[1]; d[k + 2] = c[2]; d[k + 3] = 255; if (ht) ht[i] = c[3] ?? c[0] / 255; if (ro) { ro[k] = 0; ro[k + 1] = 128 * (c[4] ?? 1); ro[k + 2] = 255; ro[k + 3] = 255; } }
-    e = { map: tex(S, H, d, true) };
-    if (ht) { const nd = new Uint8ClampedArray(S * H * 4); for (let y = 0; y < H; y++) for (let x = 0; x < S; x++) { const i = y * S + x, dx = (ht[y * S + (x + 1) % S] - ht[y * S + (x + S - 1) % S]), dy = (ht[((y + 1) % H) * S + x] - ht[((y + H - 1) % H) * S + x]); const l = 1 / Math.hypot(dx, dy, 1); nd[i * 4] = 127.5 - 127.5 * dx * l; nd[i * 4 + 1] = 127.5 + 127.5 * dy * l; nd[i * 4 + 2] = 127.5 + 127.5 * l; nd[i * 4 + 3] = 255; } e.normal = tex(S, H, nd, false); }
-    if (ro) e.rough = tex(S, H, ro, false);
-    cache.set(name, e);
+    const { S, H, d, nd, ro } = supplied.get(name) || paintSurface(name, wantNormal, wantRough); supplied.delete(name);
+    e = { map: tex(S, H, d, true) }; if (nd) e.normal = tex(S, H, nd, false); if (ro) e.rough = tex(S, H, ro, false); cache.set(name, e);
   }
   return e;
 }

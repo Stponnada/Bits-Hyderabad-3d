@@ -10,13 +10,34 @@
 //   update?(t), dispose?() } }
 // env = { time: 'day' | 'evening' | 'night', renderer }.
 // `entrance` may have a third number: the compass-free yaw in degrees you face when leaving the door.
+//
+// Buildings (./buildings) are rooms too: corridors with a door to every room. Their ids are 'b:<id in campus.json>' and they
+// add to the contract: hit(x, z) walker collision, place(spec) -> spawn, prompt(camera position, yaw), toggle(door), title,
+// light(renderer, time) instead of the bake, update(t, dt, camera) and host, which the stage sets. A room module with
+// `door: { side, at, w, box }` can stand behind one of those doors; list it in buildings/layouts.js.
 import * as THREE from 'three';
 import { createContactShading } from '../contact-shading.js';
 import { lightRoom, createMirror } from './bake.js';
+import { buildBuilding, entrancesOf } from './buildings/building.js';
+import { LAYOUTS } from './buildings/layouts.js';
+import { buildEntrances } from './buildings/outside.js';
+import { hostelWalls } from '../hostel-blocks.js';
+import { warmTextures } from './warm.js';
 
 const modules = import.meta.glob('./rooms/*.js', { eager: true, import: 'default' });
 export const ROOMS = Object.values(modules).filter((r) => r && r.id && r.build).sort((a, b) => a.name.localeCompare(b.name));
-export const roomById = (id) => ROOMS.find((r) => r.id === id);
+const buildings = new Map();
+export const roomById = (id) => buildings.get(id) || ROOMS.find((r) => r.id === id);
+/** Make the buildings of campus.json available. clear(x, z): could someone stand outside here? Returns [{ def, ...entrances }]. */
+export function addBuildings(list, clear) {
+  const out = [];
+  for (const b of list) {
+    const e = entrancesOf(b, clear); if (!e) continue; const id = 'b:' + b.id;
+    const def = { id, name: e.name, entrance: null, building: b, build: ({ env }) => buildBuilding(b, { ...env, clear, roomById }) };
+    buildings.set(id, def); out.push({ def, ...e });
+  }
+  return out;
+}
 
 const RADIUS = 0.22, EYE = 1.62, DOOR_RANGE = 6, KEEP = 3;
 
@@ -42,7 +63,7 @@ export function createStage({ renderer, camera, player, keys, quality = () => ({
     r.room.dispose?.(); r.light?.dispose?.();
     r.scene.traverse((o) => { if (o.isInstancedMesh) o.dispose(); o.geometry?.dispose(); });
   }
-  function relight() { cur.light?.dispose?.(); cur.light = cur.room.selfLit ? { exposure: 1 } : lightRoom(renderer, cur.scene, cur.room, time()); cur.time = time(); }
+  function relight() { cur.light?.dispose?.(); cur.light = cur.room.light ? cur.room.light(renderer, time()) : cur.room.selfLit ? { exposure: 1 } : lightRoom(renderer, cur.scene, cur.room, time()); cur.time = time(); }
 
   // one set of screen buffers, belonging to the room you are in
   function fitPost(q) {
@@ -52,26 +73,28 @@ export function createStage({ renderer, camera, player, keys, quality = () => ({
     if (qk !== qSeen) { post.setAO(q.ao && !cur.room.selfLit); post.setSamples(q.samples); qSeen = qk; }
   }
 
+  // compile part of the open room's shaders in the background (a room that arrives while you are walking)
+  const compile = async (from) => { fitPost(quality()); camera.updateMatrixWorld(); post.compile(from); while (renderer.info.programs.some((p) => !p.isReady())) await new Promise((r) => setTimeout(r, 30)); };
+
   return {
     get room() { return cur; },
     /** Build the open room's shaders on the driver's own threads, so the first look round does not stall. */
-    async prepare() {
-      fitPost(quality()); camera.updateMatrixWorld(); post.compile();
-      while (renderer.info.programs.some((p) => !p.isReady())) await new Promise((r) => setTimeout(r, 40));
-    },
+    prepare: () => compile(),
     open(id, spawn) {
       cur = load(id); if (!cur.light || cur.time !== time()) relight(); else cur.light.use?.();
-      const s = spawn || cur.room.spawn; vel.set(0, 0, 0);
+      if (cur.room.hit) cur.room.host = { compile };
+      const s = cur.room.place ? cur.room.place(spawn) : spawn || cur.room.spawn; vel.set(0, 0, 0);
       camera.position.set(s.x, (s.y || 0) + EYE, s.z); player.yaw = s.yaw || 0; player.pitch = -0.04;
       return cur;
     },
     close() { cur = null; },
     nearExit() {
+      if (cur.room.prompt) return false;
       const p = camera.position, e = cur.room.exits || [[cur.room.spawn.x, cur.room.spawn.z]];
       return e.some(([x, z]) => Math.hypot(p.x - x, p.z - z) < 2);
     },
     /** A doorway to another room within reach: room.links = [{ at: [x, z], to: id, spawn?: {x, y, z, yaw} }]. */
-    nearLink() { const p = camera.position; return (cur.room.links || []).find((l) => roomById(l.to) && Math.hypot(p.x - l.at[0], p.z - l.at[1]) < (l.r || 1.8)); },
+    nearLink() { if (cur.room.prompt) return null; const p = camera.position; return (cur.room.links || []).find((l) => roomById(l.to) && Math.hypot(p.x - l.at[0], p.z - l.at[1]) < (l.r || 1.8)); },
     frame(dt, now) {
       if (cur.time !== time()) relight();
       const { room } = cur, p = camera.position;
@@ -83,7 +106,7 @@ export function createStage({ renderer, camera, player, keys, quality = () => ({
       if (want.lengthSq()) want.normalize().multiplyScalar(keys.has('ShiftLeft') || keys.has('ShiftRight') ? 4.6 : 2.4);
       vel.lerp(want, 1 - Math.exp(-dt * 11));
       const floor = (x, z) => (room.floorAt ? room.floorAt(x, z) : 0), B = room.bounds, y0 = floor(p.x, p.z);
-      const hit = (x, z) => x < B[0] + RADIUS || x > B[2] - RADIUS || z < B[1] + RADIUS || z > B[3] - RADIUS || Math.abs(floor(x, z) - y0) > 0.5
+      const hit = room.hit ? (x, z) => room.hit(x, z) || Math.abs(floor(x, z) - y0) > 0.5 : (x, z) => x < B[0] + RADIUS || x > B[2] - RADIUS || z < B[1] + RADIUS || z > B[3] - RADIUS || Math.abs(floor(x, z) - y0) > 0.5
         || room.colliders.some((c) => x > c[0] - RADIUS && x < c[2] + RADIUS && z > c[1] - RADIUS && z < c[3] + RADIUS);
       if (!freeCamera || vel.lengthSq() > 0.01) {
         const stuck = hit(p.x, p.z), nx = p.x + vel.x * dt, nz = p.z + vel.z * dt;       // never trap someone who starts inside a collider
@@ -91,8 +114,8 @@ export function createStage({ renderer, camera, player, keys, quality = () => ({
         if (stuck || !hit(p.x, nz)) p.z = nz; else vel.z = 0;
         p.y = THREE.MathUtils.lerp(p.y, floor(p.x, p.z) + EYE, 1 - Math.exp(-dt * 10));
       }
+      room.update?.(now / 1000, dt, camera);
       camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
-      room.update?.(now / 1000);
 
       const q = quality(); fitPost(q);
       const e = renderer.toneMappingExposure;
@@ -104,12 +127,23 @@ export function createStage({ renderer, camera, player, keys, quality = () => ({
   };
 }
 
+/** Front doors the campus model already shows, as campus points. */
+function porches(b) {
+  const L = LAYOUTS[b.id], C = Math.cos(L?.angle || 0), S = Math.sin(L?.angle || 0), own = (L?.porch || []).map(([p, q]) => [p * C - q * S, p * S + q * C]);
+  if (b.kind !== 'hostel') return own; const open = hostelWalls(b).opening, P = b.outer;
+  return own.concat(P.flatMap((p, i) => { const q = P[(i + 1) % P.length], o = open?.(p, q); if (!o) return []; const t = (o[0] + o[1]) / 2 / Math.hypot(q[0] - p[0], q[1] - p[1]); return [[p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]]; }));
+}
+
 /** Campus side: door prompts, the menu tab, entering and leaving. `g` is main.js's handful of helpers. */
 export function createInteriors(g) {
   const { camera, player, keys, qs } = g;
   const stage = createStage({ ...g, freeCamera: qs.has('shot') });
-  const doors = ROOMS.filter((r) => r.entrance);
-  let inside = false, back = null, near = null, busy = false, lastCheck = 0;
+  const clear = (x, z) => !g.blocked(x, z, g.ground(x, z) + 1.7), blocks = addBuildings(g.buildings || [], clear);
+  // rooms that stand behind a corridor door are reached through their building
+  const housed = new Map(blocks.flatMap(({ def }) => (LAYOUTS[def.building.id]?.rooms || []).filter((r) => !r.end && !r.link).map((r) => [r.id, def.id])));
+  const doors = ROOMS.filter((r) => r.entrance && !housed.has(r.id)), fronts = blocks.flatMap(({ def, exits }) => { const out = LAYOUTS[def.building.id]?.outset, own = porches(def.building); return exits.map((e) => ({ def, e, outset: out, plain: !own.some((q) => Math.hypot(q[0] - e.wall[0], q[1] - e.wall[1]) < 6) })); });
+  if (g.scene && fronts.length) g.scene.add(buildEntrances(fronts.filter((f) => f.plain), g.ground));
+  let inside = false, back = null, near = null, busy = false, lastCheck = 0, from = null, title = '';
 
   const css = document.createElement('style');
   css.textContent = `#door{left:50%;bottom:12vh;transform:translateX(-50%);padding:12px 18px;font-weight:700;font-size:15px;display:flex;gap:12px;align-items:center;cursor:pointer;color:var(--ink);z-index:2}
@@ -124,13 +158,13 @@ export function createInteriors(g) {
   const pane = document.createElement('section'); pane.className = 'pane'; pane.dataset.pane = 'rooms'; pane.dataset.title = 'Interiors';
   pane.innerHTML = '<h2 class="caps">Step inside</h2><div id="rooms"></div>';
   document.querySelector('#menuBody [data-pane="places"]').after(pane);
-  for (const r of doors) {
-    const b = document.createElement('button'); b.textContent = r.name;
-    b.onclick = () => { b.blur(); g.closeMenu(); enter(r.id); }; pane.lastChild.appendChild(b);
-  }
+  const entry = (name, go) => { const b = document.createElement('button'); b.textContent = name; b.onclick = () => { b.blur(); g.closeMenu(); from = null; go(); }; pane.lastChild.appendChild(b); };
+  for (const id of Object.keys(LAYOUTS)) { const def = roomById('b:' + id); if (def) entry(def.name, () => enter(def.id)); }
+  for (const r of ROOMS) if (r.entrance) entry(r.name, () => (housed.has(r.id) ? enter(housed.get(r.id), { room: r.id }) : enter(r.id)));
   // Map clicks and the Locations list move the outdoor camera: step outside first.
   document.addEventListener('click', (e) => { if (inside && e.target.closest?.('#places, #map')) leave(); }, true);
 
+  warmTextures();
   const fade = () => new Promise((r) => { veil.classList.add('on'); setTimeout(r, qs.has('shot') ? 0 : 270); });
   const menuOpen = () => !document.getElementById('menu').hidden || !!document.getElementById('boot');
 
@@ -148,26 +182,34 @@ export function createInteriors(g) {
       say(''); await fade();
       camera.near = 0.04; camera.far = 160; camera.fov = 68; camera.updateProjectionMatrix();
       veil.textContent = 'Opening ' + (roomById(id)?.name || 'room') + '\u2026'; await new Promise((r) => setTimeout(r, 30));
-      stage.open(id, spawn); await stage.prepare(); back = was; inside = true;
+      if (roomById(id)?.building) await warmTextures(); stage.open(id, spawn); await stage.prepare(); back = was; inside = true;
       document.body.classList.add('inside'); keys.clear();
-      document.getElementById('where').textContent = stage.room.def.name;
+      title = '';
     } catch (e) { console.error(e); } finally { busy = false; setTimeout(() => { veil.classList.remove('on'); veil.textContent = ''; }, 60); }
   }
   /** Step out of the same door, facing away from it. */
-  function leave() {
+  function leave(out) {
     if (!inside) return;
-    const def = stage.room.def; stage.close(); inside = false;
+    const def = stage.room.def; stage.close(); inside = false; from = null;
     Object.assign(camera, { near: back.near, far: back.far, fov: back.fov }); camera.updateProjectionMatrix();
-    if (def.entrance) {
+    if (out?.out) { const [x, z] = out.out, [dx, dz] = out.dir; camera.position.set(x, g.ground(x, z) + 1.7, z); player.yaw = Math.atan2(-dx, -dz); player.pitch = -0.03; }
+    else if (def.building) { const e = fronts.find((f) => f.def === def); if (e) { const [x, z] = e.e.out; camera.position.set(x, g.ground(x, z) + 1.7, z); player.yaw = Math.atan2(-e.e.dir[0], -e.e.dir[1]); } }
+    else if (def.entrance) {
       const [x, z] = doorstep(def), dx = x - def.entrance[0], dz = z - def.entrance[1];
       camera.position.set(x, g.ground(x, z) + 1.7, z);
       player.yaw = def.entrance[2] != null ? THREE.MathUtils.degToRad(def.entrance[2]) : Math.hypot(dx, dz) > 0.3 ? Math.atan2(-dx, -dz) : player.yaw; player.pitch = -0.03;
     }
     player.vel.set(0, 0, 0); g.setMode(back.mode); document.body.classList.remove('inside'); keys.clear(); say(''); g.refresh?.();
   }
-  async function exit() { if (busy) return; busy = true; await fade(); leave(); busy = false; setTimeout(() => veil.classList.remove('on'), 60); }
+  async function exit(out) { if (busy) return; if (!out && from) { const f = from; from = null; enter(f.id, f.at); return; } busy = true; await fade(); leave(out); busy = false; setTimeout(() => veil.classList.remove('on'), 60); }
 
-  const act = () => { if (inside) { const l = stage.nearLink(); if (l) enter(l.to, l.spawn); else if (stage.nearExit()) exit(); } else if (near) enter(near.id); };
+  /** Use what the prompt offers inside a building. */
+  function use() {
+    const o = stage.room.room.prompt(camera.position, player.yaw); if (!o) return;
+    if (o.kind === 'door') stage.room.room.toggle(o.door); else if (o.kind === 'exit') exit(o);
+    else if (o.kind === 'link') { from = o.back && !roomById(o.to)?.building ? { id: stage.room.def.id, at: o.back } : null; enter(o.to, o.spawn); }
+  }
+  const act = () => { if (inside && stage.room.room.prompt) use(); else if (inside) { const l = stage.nearLink(); if (l) enter(l.to, l.spawn); else if (stage.nearExit()) exit(); } else if (near) { from = null; near.def ? enter(near.def.id, { campus: near.e.wall }) : enter(near.id); } };
   prompt.onclick = () => { act(); prompt.blur(); };
   addEventListener('keydown', (e) => {
     if (e.target.tagName === 'INPUT' || menuOpen() || e.repeat) return;
@@ -175,7 +217,7 @@ export function createInteriors(g) {
     else if (inside && e.code === 'KeyX') { e.stopImmediatePropagation(); exit(); }
     else if (inside && e.code === 'KeyF') e.stopImmediatePropagation();      // no flying indoors
   }, true);
-  window.__room = (id) => (id ? enter(id) : leave());
+  window.__fronts = fronts; window.__room = (id, spawn) => (id ? enter(id, spawn) : leave()); window.__stage = stage;
 
   return {
     get inside() { return inside; }, enter, leave,
@@ -183,6 +225,8 @@ export function createInteriors(g) {
     frame(dt, now) {
       if (inside) {
         player.mode = 'walk'; stage.frame(dt, now);
+        const r = stage.room, name = r.room.title || r.def.name; if (name !== title) { title = name; document.getElementById('where').textContent = name; }
+        if (r.room.prompt) { say(busy ? '' : r.room.prompt(camera.position, player.yaw)?.text || ''); return true; }
         const l = stage.nearLink();
         say(busy ? '' : l ? `Go to ${roomById(l.to).name}` : stage.nearExit() ? `Leave ${stage.room.def.name}` : '');
         return true;
@@ -190,8 +234,9 @@ export function createInteriors(g) {
       if (now - lastCheck > 150) {
         lastCheck = now; near = null;
         const p = camera.position;
-        if (p.y - g.ground(p.x, p.z) < 7) { let d = DOOR_RANGE; for (const r of doors) { const st = steps.get(r) || steps.set(r, doorstep(r)).get(r), q = Math.min(Math.hypot(p.x - r.entrance[0], p.z - r.entrance[1]), Math.hypot(p.x - st[0], p.z - st[1])); if (q < d) { d = q; near = r; } } }
-        say(near && !busy ? `Enter ${near.name}` : '');
+        if (p.y - g.ground(p.x, p.z) < 7) { let d = DOOR_RANGE; for (const r of doors) { const st = steps.get(r) || steps.set(r, doorstep(r)).get(r), q = Math.min(Math.hypot(p.x - r.entrance[0], p.z - r.entrance[1]), Math.hypot(p.x - st[0], p.z - st[1])); if (q < d) { d = q; near = r; } }
+          d = Math.min(d, 3.4); for (const f of fronts) { const q = Math.hypot(p.x - f.e.wall[0], p.z - f.e.wall[1]); if (q < d) { d = q; near = f; } } }
+        say(near && !busy ? (near.def ? `Open the door · ${near.def.name}` : `Enter ${near.name}`) : '');
       }
       return false;
     },

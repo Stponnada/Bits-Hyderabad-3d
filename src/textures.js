@@ -10,10 +10,10 @@ export function rng(seed) {
   };
 }
 
-export function canvasTex(w, h, draw, { srgb = true, repeat = true, aniso = 8 } = {}) {
+export function canvasTex(w, h, draw, { srgb = true, repeat = true, aniso = 8, cpu = false } = {}) {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
-  const g = c.getContext('2d');
+  const g = c.getContext('2d', { willReadFrequently: cpu });      // cpu: something will read the pixels back
   draw(g, w, h);
   const t = new THREE.CanvasTexture(c);
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;

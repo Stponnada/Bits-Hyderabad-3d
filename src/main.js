@@ -602,7 +602,7 @@ function buildUI() {
   });
   $('enter').onclick = () => { $('boot').remove(); };
 
-  interiors = createInteriors({ renderer, camera, player, keys, qs, blocked, setMode, quality: () => Q, time: () => timeKey,
+  interiors = createInteriors({ renderer, camera, player, keys, qs, blocked, setMode, scene, buildings: data.buildings, quality: () => Q, time: () => timeKey,
     ground: (x, z) => height(x, z) + stairHeight(x, z), closeMenu: () => menu.setOpen(false), refresh: () => { lastHud = 0; } });
   menu = createMenu();
   // one map canvas: it moves into the Map pane while that pane is open, and back to the corner after
