@@ -9,6 +9,7 @@ import { createPlanting } from './flora/planting.js';
 import { createOriginalTrees, createCompanionTrees } from './tree-population.js';
 import { inBarrier } from './barrier.js';
 import { gateClear } from './world.js';
+import { bushCore } from './flora/sprigs.js';
 
 // shared uniform: fake light transmission through foliage (set per time of day)
 export const foliageGlow = { value: 0.16 };
@@ -168,7 +169,7 @@ export function plantMaterials() {
     return m;
   };
   MATS = {
-    solid: glow(new THREE.MeshLambertMaterial({ vertexColors: true, map: leafTex() })),
+    solid: bushCore(glow(new THREE.MeshLambertMaterial({ vertexColors: true, map: leafTex() }))),      // the inside of every rounded bush; leafBall() covers it
     shell: glow(new THREE.MeshLambertMaterial({ vertexColors: true, map: leafCutTex(), alphaTest: 0.45 })),
     frond: glow(new THREE.MeshLambertMaterial({ vertexColors: true, map: frondTex(), alphaTest: 0.4 })),
     bark: new THREE.MeshLambertMaterial({ vertexColors: true, map: barkTex() }),

@@ -7,6 +7,7 @@ import { grassTex, canvasTex, rng } from './textures.js';
 import { groundMaterial } from './ground-detail.js';
 import { Geo } from './geo.js';
 import { hedgeLine, hedgeMesh } from './garden.js';
+import { leafBall } from './flora/sprigs.js';
 
 // Central Lawns, the open stage, the sunken open-air theatre and the admin forecourt. Axes as in
 // academic-buildings.js: u towards the Rock Garden, v south. The lawns run u -283..-210, v -119..-46.
@@ -106,9 +107,9 @@ float lwN(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(l
   const tub = new THREE.CylinderGeometry(0.36, 0.25, 0.42, 4, 1); tub.rotateY(Math.PI / 4);
   inst(tub, new THREE.MeshStandardMaterial({ roughness: 0.9 }), pots, ([u, v, y = 0.04], d) => { d.position.set(...k.P(u, v, y + 0.21)); d.rotation.y = -0.45; return tubs[(r() * 3) | 0]; });
   const shrub = blob(0.46, 2, 0.85, 31, '#dfe6c4', '#8d9a78', 0.5); for (let i = 0, n = shrub.attributes.normal; i < n.count; i++) { const y = Math.abs(n.getY(i)) + 0.7, l = Math.hypot(n.getX(i), y, n.getZ(i)); n.setXYZ(i, n.getX(i) / l, y / l, n.getZ(i) / l); } shrub.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(shrub.attributes.position.count * 2).map((_, i) => shrub.attributes.position.array[((i / 2) | 0) * 3 + (i % 2)] * 1.1), 2));
-  shade(inst(shrub, solid, pots, ([u, v, y = 0.04], d) => { d.position.set(...k.P(u, v, y + 0.72)); d.rotation.y = r() * 6; d.scale.set(0.8 + r() * 0.4, 0.8 + r() * 0.6, 0.8 + r() * 0.4); const t = r(); return t < 0.3 ? '#d46aa6' : t < 0.4 ? '#e7dfce' : t < 0.6 ? '#c9d06a' : '#a9c07a'; }));
+  shade(inst(shrub, solid, pots, ([u, v, y = 0.04], d) => { d.position.set(...k.P(u, v, y + 0.72)); d.rotation.y = r() * 6; d.scale.set(0.8 + r() * 0.4, 0.8 + r() * 0.6, 0.8 + r() * 0.4); const t = r(), [px, , pz] = k.P(u, v, 0); leafBall(px, y + 0.74, pz, 0.46, 0.42, t < 0.4 ? '#7f9a55' : t < 0.6 ? '#a9ae55' : '#7f9a55', { flower: t < 0.3 ? '#c84f94' : t < 0.4 ? '#e7dfce' : null, flowers: 0.5, size: 0.22, bright: 1.5 }); return t < 0.3 ? '#d46aa6' : t < 0.4 ? '#e7dfce' : t < 0.6 ? '#c9d06a' : '#a9c07a'; }));
   // clipped golden shrubs along the stage front, boulders on the north-west lawn
-  const low = []; for (let v = -96; v < -69; v += 1.45) low.push([-210.5, v]); shade(inst(shrub, solid, low, ([u, v], d) => { d.position.set(...k.P(u, v, 0.4)); d.rotation.y = r() * 6; d.scale.set(1.3, 1, 1.3); return r() < 0.75 ? '#d2cf5a' : '#8fae58'; }));
+  const low = []; for (let v = -96; v < -69; v += 1.45) low.push([-210.5, v]); shade(inst(shrub, solid, low, ([u, v], d) => { d.position.set(...k.P(u, v, 0.4)); d.rotation.y = r() * 6; d.scale.set(1.3, 1, 1.3); const c = r() < 0.75 ? '#d2cf5a' : '#8fae58', [px, , pz] = k.P(u, v, 0); leafBall(px, 0.4, pz, 0.62, 0.42, c, { clipped: true, bright: 1.05 }); return c; }));
   const rock = blob(1, 2, 0.62, 77, '#a39a8c', '#7a7266', 0.35); rock.deleteAttribute('color');
   inst(rock, flatMat({ color: '#a2988a' }), [[-251.5, -113.5, 2.1], [-258, -107, 1], [-256, -108.3, 0.8], [-254.8, -106.6, 0.9], [-216, -60, 0.9], [-214, -102, 0.8]], ([u, v, s], d) => { d.position.set(...k.P(u, v, s * 0.15)); d.rotation.y = r() * 6; d.scale.set(s * 1.2, s, s); });
   const posts = []; for (const [a, b] of [[[-274, -114], [-250, -114]], [[-238, -114], [-217, -114]], [[-274, -50.8], [-250, -50.8]], [[-238, -50.8], [-217, -50.8]]]) for (let i = 0; i <= 8; i++) posts.push([a[0] + (b[0] - a[0]) * i / 8, a[1]]);

@@ -3,7 +3,9 @@ import { surfaceMaterial } from './surfaces.js';
 import * as THREE from 'three';
 import { Geo, addFlatPoly } from './geo.js';
 import { rng, canvasTex, paverTex, grassTex, plainTex } from './textures.js';
-import { leafTex, blob, merge, plantMaterials, extraPlants, noTreeZones, foliageGlow } from './plants.js';
+import { blob, merge, plantMaterials, extraPlants, noTreeZones } from './plants.js';
+import { hedgeLine, hedgeMesh } from './garden.js';
+import { leafBall } from './flora/sprigs.js';
 
 // Entrance roundabout just inside the main gate (centre and radius of the mapped ring road)
 export const RB = { x: -66.9, z: -369.4, r: 31.2, roadW: 5.6 };
@@ -30,28 +32,10 @@ function ring(geo, r0, r1, y, a0 = 0, a1 = Math.PI * 2, uvS = 0.3) {
     geo.quad(p(t0, r0), p(t1, r0), p(t1, r1), p(t0, r1), [0, 1, 0], u(t0, r0), u(t1, r0), u(t1, r1), u(t0, r1));
   }
 }
-// clipped hedge: a low wall with rounded-ish top following an arc
+// clipped hedge following an arc
 function hedge(geo, rad, w, h, a0, a1, colTop, colBot) {
-  const n = Math.max(4, Math.ceil(((a1 - a0) * rad) / 1.2));
-  const ct = new THREE.Color(colTop), cb = new THREE.Color(colBot);
-  const prof = [[-w / 2, 0, cb], [-w / 2, h * 0.8, ct], [-w / 4, h, ct], [w / 4, h, ct], [w / 2, h * 0.8, ct], [w / 2, 0, cb]];
-  for (let i = 0; i < n; i++) {
-    const t0 = a0 + ((a1 - a0) * i) / n, t1 = a0 + ((a1 - a0) * (i + 1)) / n;
-    const wob = (t) => 1 + 0.06 * Math.sin(t * 37) + 0.04 * Math.sin(t * 91);
-    for (let k = 0; k < prof.length - 1; k++) {
-      const A = prof[k], B = prof[k + 1];
-      const pt = (t, q) => { const rr = rad + q[0]; return [RB.x + Math.cos(t) * rr, q[1] * wob(t + q[0]), RB.z + Math.sin(t) * rr]; };
-      const a = pt(t0, A), b = pt(t0, B), c = pt(t1, B), d = pt(t1, A);
-      const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
-      let nn = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
-      const l = Math.hypot(...nn) || 1; nn = nn.map((v) => v / l);
-      const uv = (p) => [(p[0] + p[2]) * 0.5, p[1] * 0.9 + p[0] * 0.3];
-      const i0 = geo.vert(a, nn, ...uv(a)); geo.vert(b, nn, ...uv(b)); geo.vert(c, nn, ...uv(c)); geo.vert(d, nn, ...uv(d));
-      geo.i.push(i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3);
-      (geo.c ||= []).push(...A[2].toArray(), ...B[2].toArray(), ...B[2].toArray(), ...A[2].toArray());
-    }
-    if (i === 0 || i === n - 1) { /* open ends are hidden by neighbouring shrubs */ }
-  }
+  const n = Math.max(4, Math.ceil(((a1 - a0) * rad) / 1.2)), at = (i) => a0 + ((a1 - a0) * i) / n;
+  hedgeLine(geo, Array.from({ length: n + 1 }, (_, i) => [RB.x + Math.cos(at(i)) * rad, RB.z + Math.sin(at(i)) * rad]), w, h, colTop, colBot, () => 0, null, 0.05);
 }
 
 export function buildRoundabout(scene, env) {
@@ -75,14 +59,7 @@ export function buildRoundabout(scene, env) {
     hedge(hg, rIn - 5.6, 1.6, 1.25, a0 + 0.18, a1 - 0.3, '#4f7a34', '#2f4d24');
   }
   for (let k = 0; k < 5; k++) hedge(hg, 9.5 + (k % 2) * 1.2, 1.2, 0.7, k * 1.26, k * 1.26 + 0.8, k % 2 ? '#c8cf3e' : '#8a3a52', k % 2 ? '#7d8f2c' : '#5a2438');
-  const hgeo = hg.build(); hgeo.setAttribute('color', new THREE.Float32BufferAttribute(hg.c, 3));
-  const hedgeMat = new THREE.MeshLambertMaterial({ map: leafTex(), vertexColors: true, side: THREE.DoubleSide });
-  hedgeMat.onBeforeCompile = (sh) => {
-    sh.uniforms.uGlow = foliageGlow;
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uGlow;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uGlow;');
-  };
-  const hm = new THREE.Mesh(hgeo, hedgeMat); hm.castShadow = true; hm.receiveShadow = true; g.add(hm);
+  g.add(hedgeMesh(hg));
 
   // flower beds: low mounds of colour between the hedges and the lawn
   const r = rng(77);
@@ -99,6 +76,8 @@ export function buildRoundabout(scene, env) {
   const bm = new THREE.InstancedMesh(shrub, mats.solid, beds.length);
   const d = new THREE.Object3D(); const col = new THREE.Color();
   beds.forEach((b, i) => { d.position.set(RB.x + Math.cos(b.a) * b.rad, b.s * 0.45, RB.z + Math.sin(b.a) * b.rad); d.rotation.set(0, r() * 6, 0); d.scale.set(b.s * 1.3, b.s, b.s * 1.3); d.updateMatrix(); bm.setMatrixAt(i, d.matrix); bm.setColorAt(i, col.set(b.c)); });
+  // bright colours are flowers over green, the greens are foliage plants
+  for (const b of beds) { const leafy = /^#(c9d24a|9fc04a|7da84a|4f7a34|e8d84a)$/.test(b.c); leafBall(RB.x + Math.cos(b.a) * b.rad, b.s * 0.5, RB.z + Math.sin(b.a) * b.rad, b.s * 1.32, b.s * 0.74, leafy ? b.c : '#5f7c38', { flower: leafy ? null : b.c, flowers: 0.5, bright: leafy ? 1.25 : 1.6, size: 0.27 }); }
   bm.castShadow = true; g.add(bm);
 
   // potted topiary on the footpath
@@ -114,6 +93,7 @@ export function buildRoundabout(scene, env) {
     const a = 0.45 + (i / NP) * Math.PI * 2, rad = rIn - 2.55, s = 0.85 + r() * 0.45;
     d.position.set(RB.x + Math.cos(a) * rad, 0.09, RB.z + Math.sin(a) * rad); d.rotation.set(0, r() * 6, 0); d.scale.setScalar(s); d.updateMatrix();
     pots.setMatrixAt(i, d.matrix); balls.setMatrixAt(i, d.matrix); stems.setMatrixAt(i, d.matrix);
+    leafBall(d.position.x, 0.09 + 1.55 * s, d.position.z, 0.93 * s, 0.86 * s, '#56863a', { clipped: true, bright: 1.6 });
     pots.setColorAt(i, col.set(i % 3 === 1 ? '#d9924a' : '#c8704a')); balls.setColorAt(i, col.set('#ffffff'));
   }
   for (const m of [pots, balls, stems]) { m.castShadow = true; m.receiveShadow = true; g.add(m); }

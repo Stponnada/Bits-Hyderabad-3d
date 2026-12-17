@@ -31,7 +31,7 @@ const twigLine = (g, pts, w, col) => { g.strokeStyle = col; g.lineCap = 'round';
 
 // A leafy spray: shoots fan out from the base at the bottom centre of the tile, darkest leaves drawn
 // first so each card already carries some depth of its own.
-function spray(g, r, o) {
+export function spray(g, r, o) {
   const { shoots, leaves, len, wid, hue, sat, lum, spread = 1.25, reach = 430, droop = 0, hang = false, jitter = 0.5, hueVar = 10, tip } = o;
   const all = [];
   for (let k = 0; k < shoots; k++) {
@@ -160,14 +160,17 @@ const SOLID = new Set(['bark', 'pale', 'palmbark']);
 let texture = null;
 // photos: { bark } image elements already loaded for the woodland, used for the rough bark tile
 export function leafAtlas(photos = {}) {
-  if (texture) return texture;
-  const c = document.createElement('canvas'); c.width = c.height = TILE;
+  return (texture ||= packAtlas(TILES, PAINT, { photos, solid: SOLID }));
+}
+/** Draw `tiles` (name -> slot) with `paint` (name -> draw(g, r)) into one cut-out texture of cols x cols tiles of 512. */
+export function packAtlas(TILES, PAINT, { cols: COLS = 4, photos = {}, solid: SOLID = new Set(), seed = 5201 } = {}) {
+  const SIZE = COLS * TILE, c = document.createElement('canvas'); c.width = c.height = TILE;
   const g = c.getContext('2d', { willReadFrequently: true });
   const base = new Uint8Array(SIZE * SIZE * 4), solid = [];
   for (const [name, i] of Object.entries(TILES)) {
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, TILE, TILE);
     if (!SOLID.has(name)) { g.beginPath(); }
-    g.save(); PAINT[name](g, rng(5201 + i * 97)); g.restore();
+    g.save(); PAINT[name](g, rng(seed + i * 97)); g.restore();
     if (name === 'bark' && photos.bark) {
       // photographed ridges, bleached towards the grey-brown of sun-dried avenue trunks
       g.drawImage(photos.bark, 0, 0, TILE, TILE);
@@ -202,7 +205,7 @@ export function leafAtlas(photos = {}) {
       const a = (y * 2 * w + x * 2) * 4, b = a + 4, e = a + w * 4, f = e + 4, d = (y * size + x) * 4;
       for (let q = 0; q < 4; q++) to[d + q] = (from[a + q] + from[b + q] + from[e + q] + from[f + q] + 2) >> 2;
     }
-    if (size / COLS >= 4) for (let i = 0; i < 16; i++) if (!solid[i]) {
+    if (size / COLS >= 4) for (let i = 0; i < solid.length; i++) if (!solid[i]) {
       let lo = 0.5, hi = 5;
       for (let k = 0; k < 8; k++) { const m = (lo + hi) / 2; if (coverage(to, size, i, m) < target[i]) lo = m; else hi = m; }
       const t = size / COLS, ox = (i % COLS) * t, oy = (COLS - 1 - Math.floor(i / COLS)) * t;
@@ -210,7 +213,7 @@ export function leafAtlas(photos = {}) {
     }
     mips.push({ data: to, width: size, height: size });
   }
-  texture = new THREE.DataTexture(base, SIZE, SIZE, THREE.RGBAFormat);
+  const texture = new THREE.DataTexture(base, SIZE, SIZE, THREE.RGBAFormat);
   texture.mipmaps = mips; texture.generateMipmaps = false;
   texture.colorSpace = THREE.SRGBColorSpace; texture.minFilter = THREE.LinearMipmapLinearFilter; texture.magFilter = THREE.LinearFilter;
   texture.anisotropy = 4; texture.needsUpdate = true;

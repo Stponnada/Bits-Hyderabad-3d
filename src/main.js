@@ -27,6 +27,7 @@ import { createMenu, settingsPane } from './ui.js';
 import { buildSurroundings } from './surroundings.js';
 import { cullOutside, clampToBarrier, buildBackdrop, updateBackdrop } from './barrier.js';
 import { createInteriors } from './interiors/index.js';
+import { buildSprigs, updateSprigs, setSprigRange } from './flora/sprigs.js';
 
 const qs = new URLSearchParams(location.search);
 // Development only: Vite reloads the page on every saved file. The view is remembered per tab, so a
@@ -366,6 +367,7 @@ async function init() {
   await stage('Scattering grass and ground cover', 0.7);
   buildGroundCover(scene, height, data);
   footprints.push(...buildTown(scene, data, height, env).footprints);
+  buildSprigs(scene);
   await stage('Naming every place', 1.5);
   await document.fonts.load('600 40px Satoshi').catch(() => {});
 
@@ -680,7 +682,7 @@ function applyQuality(key) {
   sunNear.visible = !!Q.sharp; smoothLeaves(Q.samples > 0);
   if (sun.shadow.mapSize.x !== Q.shadow) { sun.shadow.mapSize.set(Q.shadow, Q.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null; }
   shadowDirty = true;
-  setTreeRanges(Q.treeNear, Q.shell); setDetailScale(Q.detail, Q.treeShadows); setForestDetail(Q.forest, Q.treeShadows);
+  setSprigRange({ high: 62, medium: 46, low: 26 }[Object.keys(QUALITY).find((k) => QUALITY[k] === Q)] || 46); setTreeRanges(Q.treeNear, Q.shell); setDetailScale(Q.detail, Q.treeShadows); setForestDetail(Q.forest, Q.treeShadows);
   setRatio(Math.min(window.devicePixelRatio, Q.maxRatio));
   syncUI();
 }
@@ -700,7 +702,7 @@ function tuneResolution(now) {
   else if (fps > 56 && ratio < max) setRatio(Math.min(max, ratio + 0.05));
   if (qKey === 'auto') {
     slow = fps < 26 && ratio <= min + 0.01 ? slow + 1 : 0;
-    if (slow >= 4 && Q !== QUALITY.low) { Q = QUALITY.low; contactShading.setAO(false); contactShading.setSamples(0); smoothLeaves(false); setTreeRanges(Q.treeNear, Q.shell); setDetailScale(Q.detail, false); setForestDetail(Q.forest, false); shadowDirty = true; slow = 0; setRatio(Math.min(window.devicePixelRatio, Q.maxRatio)); syncUI(); }
+    if (slow >= 4 && Q !== QUALITY.low) { Q = QUALITY.low; contactShading.setAO(false); contactShading.setSamples(0); smoothLeaves(false); setSprigRange(26); setTreeRanges(Q.treeNear, Q.shell); setDetailScale(Q.detail, false); setForestDetail(Q.forest, false); shadowDirty = true; slow = 0; setRatio(Math.min(window.devicePixelRatio, Q.maxRatio)); syncUI(); }
   }
 }
 
@@ -741,7 +743,7 @@ function frame(now) {
   shadowDirty = false;
   stars.position.copy(camera.position); atmosphere.update(now); atmosphere.setIndoors(!atmosphere.sky.visible);
   updatePlantLOD(camera.position, now, 2.8 / Math.max(scene.fog.density, 0.0001));
-  updateGroundCover(camera.position, now);
+  updateGroundCover(camera.position, now); updateSprigs(camera, now);
   updateForest(camera, now, scene, TIMES[timeKey]);
   for (const t of waterTextures) t.offset.y += dt * 0.55;
   contactShading.render();

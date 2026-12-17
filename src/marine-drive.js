@@ -4,6 +4,7 @@ import { Geo, addFlatPoly, addRibbon, bbox, pip, distToPoly } from './geo.js';
 import { grassTex, plainTex, rng } from './textures.js';
 import { surfaceMaterial } from './surfaces.js';
 import { blob, merge, plantMaterials } from './plants.js';
+import { leafBall } from './flora/sprigs.js';
 import { MARINE_LAWNS, marineLayout, sampleLine, offsetPoint } from './marine-drive-layout.js';
 import { GARDEN } from './garden.js';
 
@@ -73,7 +74,9 @@ export function buildMarineDrive(scene) {
   const retainedPlants=new Set(clearShrubs);
   const clearFlowers=flowers.filter(p=>retainedPlants.has(p.plant)&&clearOfPaving(L.paving,p.x,p.z,p.s+.15));
   instances(clearShrubs,unit,plantMaterials().solid,p=>{object.position.set(p.x,p.pot?.95:.3,p.z);object.scale.set(p.s,p.s*.75,p.s);});
-  instances(clearFlowers,new THREE.IcosahedronGeometry(1,0),new THREE.MeshStandardMaterial({vertexColors:false,roughness:.9}),p=>{object.position.set(p.x,p.y??.63,p.z);object.scale.set(p.s,p.s*.6,p.s);});
+  // leaves and flowers over each of them: a bed's blooms sit on the plant they were sown with
+  const blooms=new Map();for(const f of clearFlowers)if(!blooms.has(f.plant))blooms.set(f.plant,f.c);
+  for(const p of clearShrubs)leafBall(p.x,(p.pot?.95:.3)+p.s*.06,p.z,p.s*1.04,p.s*.62,p.c,{flower:blooms.get(p),flowers:p.pot?.5:.16,bright:1.75,size:p.median?.22:.27,clipped:!!p.median});
   instances(clearShrubs.filter(p=>p.pot).map(p=>({...p,c:'#ac7154'})),new THREE.CylinderGeometry(.62,.4,.65,10),new THREE.MeshStandardMaterial({roughness:1}),p=>{object.position.set(p.x,.4,p.z);object.scale.setScalar(1);});
   const stone=new THREE.Mesh(new THREE.DodecahedronGeometry(1,1),new THREE.MeshStandardMaterial({color:'#a6a398',roughness:1}));
   const [x,z]=[82.5,-203.5];stone.position.set(x,.3,z);stone.scale.set(2.5,.75,3.1);stone.rotation.y=.5;stone.castShadow=stone.receiveShadow=true;group.add(stone);

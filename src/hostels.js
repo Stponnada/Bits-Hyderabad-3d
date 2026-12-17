@@ -1,3 +1,4 @@
+import { leafBall } from './flora/sprigs.js';
 import * as THREE from 'three';
 import { Geo, pip } from './geo.js';
 import { rng, canvasTex, plainTex, signTex } from './textures.js';
@@ -105,7 +106,7 @@ export function buildHostels(scene, data, height, env) {
     for (const s of [-1, 1]) {
       const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.2, 0.42, 10), new THREE.MeshStandardMaterial({ color: '#c8704a', roughness: 0.85 }));
       pot.position.copy(V(s * 2.9, e.lift + 0.21, 0.9)); g.add(pot);
-      const bush = new THREE.Mesh(new THREE.SphereGeometry(0.45, 8, 6), new THREE.MeshLambertMaterial({ color: '#5f9440' })); bush.position.copy(V(s * 2.9, e.lift + 0.85, 0.9)); bush.scale.y = 1.3; g.add(bush);
+      const bush = new THREE.Mesh(new THREE.SphereGeometry(0.45, 8, 6), new THREE.MeshLambertMaterial({ color: '#5f9440' })); bush.position.copy(V(s * 2.9, e.lift + 0.85, 0.9)); bush.scale.set(0.85, 1.1, 0.85); bush.material.color.multiplyScalar(0.35); g.add(bush); leafBall(bush.position.x, bush.position.y, bush.position.z, 0.45, 0.58, '#5f9440', { clipped: true, bright: 1.5, size: 0.16 });
     }
     // bicycles parked beside the steps
     e.bikes = []; for (let i = 0; i < 9; i++) e.bikes.push([...at(-(e.W / 2 + 1.6 + i * 0.75), e.D + e.run - 0.6 + (r() - 0.5) * 0.4), ang + (r() - 0.5) * 0.3]);

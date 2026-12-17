@@ -5,6 +5,7 @@ import { rng, canvasTex, grassTex, plainTex, noiseTex } from './textures.js';
 import { surfaceMaterial } from './surfaces.js';
 import { fbm, heightMods } from './world.js';
 import { leafTex, blob, merge, plantMaterials, extraPlants, noTreeZones, foliageGlow } from './plants.js';
+import { leafPatch, leafBall, bushCore } from './flora/sprigs.js';
 
 // The Rock Garden. Positions were measured by fitting the camera of the tour's aerial and garden
 // panoramas to the survey, then projecting landmarks back to the ground:
@@ -439,13 +440,15 @@ function makeRock(seed, detail = 3, rough = 0.3, cuts = 5, soft = 0.1, cut = 0.7
 
 // ------------------------------------------------------------------ geometry helpers
 // Clipped hedge following a line: rounded shoulders, uneven leafy surface, closed ends.
-// Points for loose leaf tufts are collected in geo.tufts; only the garden draws them.
+// This is the solid inside; leaves are planted over every face of it (flora/sprigs.js).
+const LEAF = 1.65;                 // leaves are brighter than the solid they cover
 export function hedgeLine(geo, pts, w, h, colTop, colBot, heightFn, skip, wobble = 0.07) {
   const ct = new THREE.Color(colTop), cb = new THREE.Color(colBot), c = new THREE.Color();
   const prof = [[-0.46, 0, 0], [-0.52, 0.42, 0.55], [-0.47, 0.82, 0.9], [-0.27, 1, 1], [0.27, 1, 1], [0.47, 0.82, 0.9], [0.52, 0.42, 0.55], [0.46, 0, 0]];
   const S = densify(pts, 0.6);
   let dist = 0;
-  geo.c ||= []; geo.tufts ||= [];
+  geo.c ||= [];
+  const T = ct.toArray(), leaves = (a, b, p, q, n = null) => leafPatch([a.q, b.q, p.q, q.q], n ? [n, n, n, n] : [a.n, b.n, p.n, q.n], [a, b, p, q].map((v) => v.c.map((x, i) => (x * 0.68 + T[i] * 0.32) * LEAF)), { size: Math.min(0.22, h * 0.36), density: h < 0.5 ? 78 : 60 });
   const rows = S.map((p, i) => {
     const a = S[Math.max(0, i - 1)], b = S[Math.min(S.length - 1, i + 1)];
     const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l;
@@ -465,8 +468,11 @@ export function hedgeLine(geo, pts, w, h, colTop, colBot, heightFn, skip, wobble
     if (!row) { prev = null; return; }
     const ids = emit(row);
     if (prev) for (let k = 0; k < prof.length - 1; k++) geo.i.push(prev[k], prev[k + 1], ids[k], prev[k + 1], ids[k + 1], ids[k]);
-    if (!prev || !rows[i + 1]) for (let k = 1; k < prof.length - 1; k++) geo.i.push(ids[0], ids[k], ids[k + 1]);      // end cap (drawn double sided)
-    for (let k = 1; k < prof.length - 1; k++) if (((i * 7 + k * 3) % 2) === 0) geo.tufts.push({ p: row[k].q, n: row[k].n, c: row[k].c });
+    if (prev) for (let k = 0; k < prof.length - 1; k++) leaves(rows[i - 1][k], rows[i - 1][k + 1], row[k + 1], row[k]);
+    if (!prev || !rows[i + 1]) {
+      for (let k = 1; k < prof.length - 1; k++) geo.i.push(ids[0], ids[k], ids[k + 1]);      // end cap (drawn double sided)
+      const o = prev ? S[i - 1] : S[i + 1] || S[i], l = Math.hypot(S[i][0] - o[0], S[i][1] - o[1]) || 1, n = [(S[i][0] - o[0]) / l, 0.25, (S[i][1] - o[1]) / l]; for (const [a, b] of [[0, 1], [1, 2], [2, 3]]) leaves(row[a], row[b], row[7 - b], row[7 - a], n);
+    }
     prev = ids;
   });
 }
@@ -478,7 +484,7 @@ export function hedgeMesh(geo) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uGlow;')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uGlow;');
   };
-  const m = new THREE.Mesh(g, mat); m.castShadow = true; m.receiveShadow = true;
+  const m = new THREE.Mesh(g, bushCore(mat)); m.castShadow = true; m.receiveShadow = true;
   return m;
 }
 function offsetLine(pts, d) {
@@ -879,14 +885,6 @@ export function buildGarden(scene, height, env) {
   // ---- planting
   const mats = plantMaterials();
   g.add(hedgeMesh(hg));
-  const tufts = hg.tufts.filter(() => r() < 0.8);
-  const clump = (x, y, z, rad, h, c, n, col2 = null, share = 0) => {       // loose leaves over a rounded shape
-    const a = new THREE.Color(c), b = col2 && new THREE.Color(col2);
-    for (let i = 0; i < n; i++) {
-      const t = r() * 6.283, u = r() * 1.5 - 0.5, q = Math.sqrt(1 - u * u), N = [Math.cos(t) * q, u, Math.sin(t) * q];
-      tufts.push({ p: [x + N[0] * rad, y + h / 2 + (N[1] * h) / 2, z + N[2] * rad], n: [N[0], Math.max(0.2, u + 0.5), N[2]], c: (b && r() < share ? b : a).clone().multiplyScalar(0.95 + 0.5 * (u + 0.5) + r() * 0.25).toArray() });
-    }
-  };
   // shrubs growing out of the rock mound
   for (const [al, dd, q, h, c] of [[0.3, 5.4, 1.15, 1.6, '#6d8a3a'], [0.4, 5.2, 1.2, 1.7, '#8da53c'], [0.22, 9, 1.0, 1.3, '#8c9a6a'], [0.3, 11, 1.1, 1.4, '#8c9a6a'], [0.42, 14, 1.0, 1.2, '#8ba63f'], [0.62, 9.5, 0.9, 0.8, '#5f8034'], [0.52, 9, 1.1, 0.8, '#5f8034'], [0.46, 8, 0.9, 0.7, '#6f8c36'], [0.36, 2.4, 0.8, 0.8, '#5d7f35'], [0.4, 2.0, 0.6, 0.7, '#6f9a3c'], [0.9, 4.5, 1.2, 1.1, '#4f7230'], [0.96, 6.5, 1.1, 1.2, '#55762f'], [0.82, 8.5, 1.3, 1.5, '#5d7d33'], [0.7, 13, 1.1, 1.0, '#7c8f48']]) { const [x, z] = onMound(dd, al); bush(x, z, q, h, c, null, 0.15); }
   // the big yellow-flowering bush by the flat boulders, pink and white flowers among the northern rocks
@@ -895,9 +893,10 @@ export function buildGarden(scene, height, env) {
     [-17, -70, 1.0, 1.2, '#7d8a5a'], [-19.5, -76.5, 1.3, 1.6, '#77835a'], [-38, -60.5, 1.0, 1.0, '#5d7c34'], [-39.5, -70, 0.9, 0.9, '#8ba03a'], [-23, -57, 0.9, 0.9, '#5d7c34'], [23.2, -55.4, 0.9, 0.6, '#5d8a35'], [-1.4, -106.5, 0.9, 0.6, '#b4bb3a'], [0.6, -107.4, 0.9, 0.5, '#a9b83c'], [-2.6, -108, 1.0, 0.7, '#557a33']]) bush(x, z, q, h, c, f);
   // flowering ring on the pond island
   for (let i = 0; i < 26; i++) { const a = i * 0.2417 + r() * 0.1; if (Math.abs(((a + 2.76) % 6.283) - 0) < 0.2) continue; bushes.push({ x: POND.x + Math.cos(a) * 3.05, z: POND.z + Math.sin(a) * 3.05, y: PY + 0.34, rad: 0.42, h: 0.42, c: i % 4 ? '#5c6a34' : '#6f5a44', flower: '#b0402a', n: 14 }); }
-  for (const b of bushes) clump(b.x, b.y, b.z, b.rad * 0.98, b.h, b.c, b.n ?? Math.round(26 + b.rad * b.h * 20), b.flower, 0.3);
+  for (const b of bushes) leafBall(b.x, b.y + b.h * 0.47, b.z, b.rad, b.h * 0.54, b.c, { flower: b.flower, flowers: 0.3, bright: 1.9, size: 0.34, clipped: !b.flower && b.h < 1 });
   instances(merge([{ geo: blob(1, 2, 1, 3, '#ffffff', '#8c8c8c', 0.3), up: 0.7, uvWorld: true }]), mats.solid, bushes, (s) => { d.position.set(s.x, s.y + s.h * 0.46, s.z); d.rotation.y = r() * 6; d.scale.set(s.rad * 0.96, s.h * 0.52, s.rad * 0.96); }, (s) => new THREE.Color(s.c).multiplyScalar(1.7 + r() * 0.35), { receive: false });
   instances(merge([{ geo: blob(1, 2, 1, 5, '#ffffff', '#6f6f6f', 0.12), up: 0.6, uvWorld: true }]), mats.solid, topiary, (s) => { d.position.set(s[0], 0.1 + s[2] * 0.85, s[1]); d.scale.set(s[2] * 0.62, s[2] * 0.95, s[2] * 0.62); }, () => new THREE.Color('#54733a'));
+  for (const t of topiary) leafBall(t[0], 0.1 + t[2] * 0.85, t[1], t[2] * 0.62, t[2] * 0.95, '#54733a', { clipped: true, bright: 1.6 });
   // pots with bougainvillea along the steps and the wall, small ones on the channel's kerb
   {
     const prof = [[0.0, 0], [0.3, 0], [0.34, 0.05], [0.5, 0.5], [0.58, 0.53], [0.58, 0.62], [0.48, 0.62], [0.46, 0.56], [0, 0.54]].map(([x, y]) => new THREE.Vector2(x, y));
@@ -906,7 +905,7 @@ export function buildGarden(scene, height, env) {
     const c = new THREE.Color();
     instances(new THREE.LatheGeometry(prof, 14), new THREE.MeshStandardMaterial({ map: plainTex('#b3694a', 433, 0.12), roughness: 0.9 }), spots, (s) => { d.position.set(s[0], s[1], s[2]); d.rotation.y = r() * 6; d.scale.setScalar(s[3]); }, () => c.setScalar(0.85 + r() * 0.3));
     instances(merge([{ geo: blob(0.8, 2, 0.85, 7, '#ffffff', '#777777', 0.4), up: 0.7, uvWorld: true }]), mats.solid, spots, (s) => { d.position.set(s[0], s[1] + 0.98 * s[3], s[2]); d.rotation.y = r() * 6; d.scale.setScalar(s[3] * 0.92); }, (s) => c.set(s[4]).lerp(new THREE.Color('#55702f'), s[3] < 1 ? 0 : 0.3));
-    for (const s of spots) clump(s[0], s[1] + 0.42 * s[3], s[2], 0.8 * s[3], 1.2 * s[3], '#5f7d38', s[3] < 1 ? 14 : 34, s[4], 0.62);
+    for (const s of spots) leafBall(s[0], s[1] + 1.0 * s[3], s[2], 0.78 * s[3], 0.66 * s[3], '#5f7d38', { flower: s[3] < 1 ? null : s[4], flowers: 0.55, bright: 1.8, size: 0.27 });
   }
   // sago palms: rosettes of stiff arching fronds on a short stem
   {
@@ -923,14 +922,6 @@ export function buildGarden(scene, height, env) {
     for (let i = 0; i < 9; i++) list.push([0.4 + r() * 4.2 - 2, -106.5 - r() * 3.6, 0.4 + r() * 0.28, undefined, r() < 0.6 ? '#d0d268' : '#93ad5c']);
     instances(merge(parts), mats.frond, list, (s) => { d.position.set(s[0], s[3] ?? height(s[0], s[1]), s[1]); d.rotation.y = r() * 6; d.scale.setScalar(s[2]); }, (s) => new THREE.Color(s[4] || '#86a35c'), { receive: false });
   }
-  // loose leaf tufts break up every clipped surface and silhouette
-  {
-    const q = new THREE.PlaneGeometry(1, 1); q.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(12).fill(1), 3));
-    for (let i = 0; i < 4; i++) q.attributes.uv.setXY(i, q.attributes.uv.getX(i) * 0.3, q.attributes.uv.getY(i) * 0.3);
-    const n = new THREE.Vector3(), c = new THREE.Color(), mat = mats.shell.clone(); mat.side = THREE.DoubleSide; mat.onBeforeCompile = mats.shell.onBeforeCompile;
-    instances(q, mat, tufts, (t) => { n.set(t.n[0] + (r() - 0.5) * 0.9, t.n[1] + (r() - 0.5) * 0.7, t.n[2] + (r() - 0.5) * 0.9).normalize(); d.position.set(...t.p); d.lookAt(t.p[0] + n.x, t.p[1] + n.y, t.p[2] + n.z); d.rotateZ(r() * 6.28); d.scale.setScalar(0.28 + r() * 0.24); }, (t) => c.setRGB(...t.c).multiplyScalar(0.95 + r() * 0.35), { cast: false });
-  }
-
   // ---- lamp posts with a tilted solar panel, spike lights around the pond and the mound
   const steel = new THREE.MeshStandardMaterial({ color: '#b9bcbd', roughness: 0.55, metalness: 0.35 });
   const lampMat = new THREE.MeshStandardMaterial({ color: '#d9d9d6', emissive: '#fff1cf', emissiveIntensity: 0 });

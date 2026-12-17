@@ -5,6 +5,7 @@ import { canvasTex, plainTex, signTex, rng } from './textures.js';
 import { STYLES, weatheredMaterial } from './facades.js';
 import { extraPlants, noTreeZones } from './plants.js';
 import { hedgeLine, hedgeMesh } from './garden.js';
+import { leafBall } from './flora/sprigs.js';
 
 // Three generations of hostel, told apart by their facades in the drone and street views, with the
 // parts that stand proud of the wall built for real: fins, galleries, porches, railings, washing.
@@ -197,7 +198,7 @@ export function finishHostelBlocks(group) {
     const pot = inst(new THREE.CylinderGeometry(0.17, 0.12, 0.28, 10).translate(0, 0.14, 0), new THREE.MeshStandardMaterial({ roughness: 0.75 }), state.pots.length, 'porch pots'), leaf = new THREE.IcosahedronGeometry(0.3, 1), lp = leaf.attributes.position;
     for (let i = 0; i < lp.count; i++) { const k = 0.7 + ((i * 7919) % 13) / 20; lp.setXYZ(i, lp.getX(i) * k, lp.getY(i) * k * 1.3 + 0.55, lp.getZ(i) * k); } leaf.computeVertexNormals();
     const bush = inst(leaf, new THREE.MeshStandardMaterial({ roughness: 0.9, side: THREE.DoubleSide }), state.pots.length, 'porch plants'), pc = ['#a5553a', '#8f3d31', '#b59a35', '#4f7d4a', '#3a6a8c', '#a5553a'];
-    state.pots.forEach((c, i) => { d.position.set(c[0], c[2], c[1]); d.rotation.y = c[3] * 6; d.scale.setScalar(0.85 + c[3] * 0.6); d.updateMatrix(); pot.setMatrixAt(i, d.matrix); bush.setMatrixAt(i, d.matrix); pot.setColorAt(i, col.set(pc[Math.floor(c[3] * 91) % 6])); bush.setColorAt(i, col.set('#4c6b30').multiplyScalar(0.7 + c[3] * 0.6)); });
+    state.pots.forEach((c, i) => { d.position.set(c[0], c[2], c[1]); d.rotation.y = c[3] * 6; d.scale.setScalar(0.85 + c[3] * 0.6); d.updateMatrix(); pot.setMatrixAt(i, d.matrix); bush.setMatrixAt(i, d.matrix); pot.setColorAt(i, col.set(pc[Math.floor(c[3] * 91) % 6])); bush.setColorAt(i, col.set('#4c6b30').multiplyScalar(0.3)); const k = 0.85 + c[3] * 0.6; leafBall(c[0], c[2] + 0.55 * k, c[1], 0.3 * k, 0.4 * k, '#5d7f3a', { bright: 1.3 + c[3] * 0.5, size: 0.2, tile: c[3] < 0.5 ? 'leafy' : 'narrow' }); });
   }
   for (const s of state.signs) {
     const B = s.fam === 'hostelB', w = B ? 3.3 : 4.2, h = B ? 1.15 : 1.3;
