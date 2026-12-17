@@ -4,7 +4,7 @@
 import { THREE, Batch, mat, glass, windowPane, xf } from '../core-kit.js';
 import { setDaylight } from '../bake.js';
 import { M, notice, signMat, proto } from '../plans/furniture.js';
-import { STYLE, Faces, spread, setPlaces, getRoom, getCorridor, stairHeight, stairFar, STAIR, MAX_OPEN, PITCH } from './modules.js';
+import { STYLE, Faces, spread, setPlaces, getRoom, sunSide, getCorridor, stairHeight, stairFar, STAIR, MAX_OPEN, PITCH } from './modules.js';
 import { planFloor, corridorsOf, spans, ROOM_SIZE, WALL, DOOR_H } from './layout.js';
 
 const PI = Math.PI, R = 0.22, REACH = 2.1, KEEP_OPEN = 9, SWING = 1.75, LABS = 3;
@@ -20,9 +20,13 @@ export const entrancesOf = (b, clear) => { const F = corridorsOf(b, clear); retu
 export function buildBuilding(b, { renderer, time, clear, roomById }) {
   const F = planFloor(b, { clear, doorOf: (id) => doorOf(roomById(id)) }), S = STYLE[F.prof.style], H = F.prof.h, storey = F.prof.storey, group = new THREE.Group(), T = (m) => skin(m);
   const C = getCorridor(F.prof.style, renderer, time, { half: 1.3, h: H }); let skin = C.skin, level = 0, feet = 0, shown = '', host = null, busy = null;
-  const doors = F.doors, rooms = new Map(), labs = new Map();
-  const types = [...new Set(doors.filter((d) => d.type || d.kind === 'stairs').map((d) => d.type || 'stairs:' + storey))];
-  for (const t of types) { const r = getRoom(t, renderer, time); rooms.set(t, r); group.add(r.group); }
+  let lit = time; const doors = F.doors, rooms = new Map(), labs = new Map();
+  // each standard room, in the light of the side of the building it is on
+  function lightRooms() {
+    for (const r of rooms.values()) group.remove(r.group); rooms.clear(); const turn = (v) => F.toCampus(v[0], v[1]);
+    for (const d of doors) if (d.type || d.kind === 'stairs') { const type = d.type || 'stairs:' + storey, face = sunSide(turn(d.n), turn([Math.cos(d.yaw), -Math.sin(d.yaw)]), time); d.key = type + '|' + face; if (!rooms.has(d.key)) { const r = getRoom(type, face, renderer, time); rooms.set(d.key, r); group.add(r.group); } }
+  }
+  lightRooms();
 
   // ---- which stretch of baked corridor lights a point: bays are centred on the lamps
   for (const c of F.corridors) { c.n = Math.max(1, Math.round((c.s1 - c.s0) / PITCH)); c.step = (c.s1 - c.s0) / c.n; c.yaw = c.along === 'x' ? 0 : -PI / 2; }
@@ -120,7 +124,7 @@ export function buildBuilding(b, { renderer, time, clear, roomById }) {
   /** Put the standard rooms behind the doors that are open, and the stairwells near you. */
   let stairNear = [];
   function showRooms() {
-    for (const [t, r] of rooms) { const list = t.startsWith('stairs') ? stairNear : doors.filter((d) => d.type === t && d.open > 0); setPlaces(r.group, list.slice(0, MAX_OPEN).map((d) => ({ m: d.m, bay: [d.x, d.z, Math.cos(d.yaw), Math.sin(d.yaw)] }))); }
+    for (const [t, r] of rooms) { const list = t.startsWith('stairs') ? stairNear.filter((d) => d.key === t) : doors.filter((d) => d.key === t && d.open > 0); setPlaces(r.group, list.slice(0, MAX_OPEN).map((d) => ({ m: d.m, bay: [d.x, d.z, Math.cos(d.yaw), Math.sin(d.yaw)] }))); }
     for (const d of doors) if (d.kind === 'special' && labs.has(d.id)) labs.get(d.id).group.visible = d.open > 0;
   }
   // ---- special rooms: built when their door is first opened
@@ -138,7 +142,7 @@ export function buildBuilding(b, { renderer, time, clear, roomById }) {
   const local = (d, x, z) => { const c = Math.cos(d.yaw), s = Math.sin(d.yaw), a = x - d.x, e = z - d.z; return [a * c - e * s, a * s + e * c]; };
   const within = (d, x, z) => inBox(d.box, x, z, 0);
   const passable = (d) => d.kind === 'stairs' || (d.open > 0.55 && d.kind !== 'link');
-  const colliders = (d) => (d.kind === 'room' ? rooms.get(d.type).colliders : null);
+  const colliders = (d) => (d.kind === 'room' ? rooms.get(d.key).colliders : null);
   function hit(x, z) {
     let ok = F.corridors.some((c) => inBox(c.box, x, z));
     if (ok) return props.some((c) => x > c[0] - R && x < c[2] + R && z > c[1] - R && z < c[3] + R);
@@ -206,7 +210,7 @@ export function buildBuilding(b, { renderer, time, clear, roomById }) {
       if (moved) { leafList.forEach(pose); setPlaces(leaves, leafList); } if (dirty) showRooms();
       for (const l of labs.values()) if (l.d.open > 0) l.room.update?.(t);
     },
-    light(r, tm) { time = tm; getCorridor(F.prof.style, r, tm, { half: 1.3, h: H }); for (const t of types) getRoom(t, r, tm); setDaylight(group, tm); showRooms(); return { exposure: 1 }; },
+    light(r, tm) { time = tm; getCorridor(F.prof.style, r, tm, { half: 1.3, h: H }); if (lit !== tm) lightRooms(); lit = tm; for (const s of shells.values()) setDaylight(s, tm); showRooms(); return { exposure: 1 }; },
     dispose() { for (const l of labs.values()) l.room.dispose?.(); for (const r of rooms.values()) r.group.parent === group && group.remove(r.group); plateTex.dispose(); },
   };
 }

@@ -10,6 +10,7 @@ import { buildFloor } from '../plans/builder.js';
 import { FLOORS, M, proto } from '../plans/furniture.js';
 import * as L from '../life-kit.js';
 import { ROOM_SIZE, DOOR_H } from './layout.js';
+import { SUN } from '../../sun.js';
 
 export const MAX_OPEN = 6, PITCH = 3.6;
 const PI = Math.PI;
@@ -66,7 +67,7 @@ function planned(type, { windows, room = {} }) {
   const r = buildFloor({ id: 'std-' + type, name: type, H, t: 0.1, walls: [[x0 - e, -e, x1 + e, -e], [x1 + e, -e, x1 + e, d + e], [x1 + e, d + e, x0 - e, d + e], [x0 - e, d + e, x0 - e, -e]],
     openings: [{ at: [0, -e], w: 1.0, kind: 'gap', y1: DOOR_H, out: true }, ...windows.map(([at, ww]) => ({ at: [x0 + at, d + e], w: ww, kind: 'window', y0: 0.95, y1: 2.45 }))],
     rooms: [{ id: 'r', name: '', type, rect: [x0 - e, -e, x1 + e, d + e], h: 3.0, ...room }], spawn: [0, 0.6, 180] }, { roomById: () => null });
-  return { group: r.group, colliders: r.colliders };
+  return { group: r.group, colliders: r.colliders, panes: windows.map(([at, ww]) => [x0 + at - ww / 2, 0.95, x0 + at + ww / 2, 2.45]) };
 }
 /** Four plastered walls, floor and ceiling around a room's box; returns wall placers n (door side), e, s (windows), w. */
 function box(b, { w, d, door }, h, { floor, walls, skirt, window = null, gap = 1.0 }) {
@@ -100,7 +101,7 @@ function bedroom(type, beds) {
     for (const x of [x1 - 0.5, x1 - 1.46]) { b.at(x, 0, 0.27, 0, () => L.almirah(b)); colliders.push(solid(x, 0.27, 0.94, 0.52)); }
   } else { desk(-1, d - 0.95, 0); b.at(x1 - 0.28, 0, 0.62, -PI / 2, () => L.almirah(b)); colliders.push(solid(x1 - 0.28, 0.62, 0.52, 0.94)); }
   tubeLight(b, mid, 2.9, 1.5, { len: 1.2, power: 24 }); ceilingFan(b, mid, 2.9, d - 1.5, { drop: 0.35, r: 0.58 }); switchPlate(b, W.n.place(R.door + 0.75, 1.3), 4);
-  const g = new THREE.Group(); g.add(b.mesh()); return { group: g, colliders };
+  const g = new THREE.Group(); g.add(b.mesh()); return { group: g, colliders, panes: [[mid - win.w / 2, win.y0, mid + win.w / 2, win.y1]] };
 }
 
 const BUILD = {
@@ -116,7 +117,7 @@ const BUILD = {
     put('sofa3', 0, x1 - 0.5, d / 2, -PI / 2); put('coffee', 0, x1 - 1.5, d / 2, PI / 2); put('planter', 2, x0 + 0.4, d - 0.4, 0); put('files', 1, x1 - 0.6, 0.22, 0);
     b.boxOn(M.dark(), 0.4, 0.45, 1.5, x0 + 0.24, 0, d / 2 + 0.2, { bevel: 0.006 }); b.at(x0 + 0.02, 1.15, d / 2 + 0.2, PI / 2, () => b.box(mat('plastic', '#121315', { rough: 0.2 }), 1.2, 0.7, 0.05, 0, 0, 0.04, { bevel: 0.006 }));
     tubeLight(b, (x0 + x1) / 2, 2.9, 1.1, { power: 24 }); panelLight(b, (x0 + x1) / 2, 2.9, 2.9); ceilingFan(b, (x0 + x1) / 2, 2.9, d / 2, { drop: 0.35 }); switchPlate(b, W.w.place(R.d - 1.2, 1.3), 4);
-    const g = new THREE.Group(); g.add(b.mesh()); return { group: g, colliders: [solid(x1 - 0.5, d / 2, 0.85, 1.95), solid(x1 - 1.5, d / 2, 0.55, 1.0), solid(x0 + 0.24, d / 2 + 0.2, 0.42, 1.5), solid(x0 + 0.4, d - 0.4, 0.4, 0.4), solid(x1 - 0.6, 0.22, 0.9, 0.36)] };
+    const g = new THREE.Group(); g.add(b.mesh()); return { group: g, colliders: [solid(x1 - 0.5, d / 2, 0.85, 1.95), solid(x1 - 1.5, d / 2, 0.55, 1.0), solid(x0 + 0.24, d / 2 + 0.2, 0.42, 1.5), solid(x0 + 0.4, d - 0.4, 0.4, 0.4), solid(x1 - 0.6, 0.22, 0.9, 0.36)], panes: [[(x0 + x1) / 2 - win.w / 2, win.y0, (x0 + x1) / 2 + win.w / 2, win.y1]] };
   },
 };
 
@@ -144,26 +145,49 @@ function stairs(storey) {
   for (const y of halves) if (y > lo + 0.1) { b.box(st, R.w, 0.18, d - far, 0, y - 0.09, (far + d) / 2, { world: true }); b.box(under, R.w, 0.01, d - far, 0, y - 0.186, (far + d) / 2); if (y - 0.4 > lo) panelLight(b, 0, y - 0.19, (far + d) / 2, { power: 9 }); }
   // the corridors above and below, as far as they can be seen from the half landings
   for (const n of [-1, 1]) { const y = n * storey, z = -1.5; b.box(FLOORS.granite(), 5, 0.1, 2.9, 0, y - 0.05, z, { world: true }); b.box(under, 5, 0.1, 2.9, 0, y + 3.1, z); b.box(cream, 5, 3.1, 0.1, 0, y + 1.55, -2.95, { world: true }); for (const s of [-1, 1]) b.box(cream, 0.1, 3.1, 2.9, s * 2.5, y + 1.55, z); panelLight(b, 0, y + 3.04, z, { power: 12 }); }
-  const g = new THREE.Group(); g.add(b.mesh()); return { group: g, colliders: [], bounds: [-1.6, -0.1, 1.6, d + 0.25], probe: [0, 1.5, 1], cells: 120000 };
+  const g = new THREE.Group(); g.add(b.mesh()); return { group: g, colliders: [], bounds: [-1.6, -0.1, 1.6, d + 0.25], probe: [0, 1.5, 1], cells: 120000, panes: halves.filter((y) => y + 2.2 <= hi).map((y) => [-0.8, y + 1.0, 0.8, y + 2.2]) };
 }
 
 // ------------------------------------------------------------------ bake once, use everywhere
-const cache = new Map();
-/** A standard room, lit: { group (instanced, MAX_OPEN places), colliders, skin, info }. type: a ROOM_SIZE name, or 'stairs:<storey>'. */
-export function getRoom(type, renderer, time) {
-  let r = cache.get(type);
-  if (!r) {
-    const [kind, storey] = type.split(':'), size = ROOM_SIZE[kind], made = kind === 'stairs' ? stairs(+storey) : BUILD[kind](), pieces = flatten(made.group);
-    const x0 = -size.door, x1 = size.w - size.door;
-    r = { type, group: spread(pieces, [{ m: new THREE.Matrix4(), bay: BAY0 }], MAX_OPEN), bounds: made.bounds || [x0, 0, x1, size.d], probe: made.probe, cells: made.cells || 260000, time: null,
-      colliders: made.colliders.filter((c) => { const x = (c[0] + c[2]) / 2, z = (c[1] + c[3]) / 2; return x > x0 + 0.02 && x < x1 - 0.02 && z > 0.02 && z < size.d - 0.02; }) };      // walls are the building's business
-    made.group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); o.geometry?.dispose(); }); cache.set(type, r);
-  }
-  if (r.time !== time) light(r, renderer, time); return r;
+// Every standard room is lit once for each way it can face: towards the sun (at a few angles) or away from it. All of them
+// share one exposure, so a room with the sunset in its window really is brighter than the one across the corridor.
+//   light: colour and strength of the daylight in the windows; lamps: share of the ceiling lights that are on;
+//   sun: colour and strength of direct sunlight; gain: how far the exposure opens for a room without sun.
+const MOOD = {
+  day: { shade: { light: ['#f4f8ff', 0.9], lamps: 1 }, sunny: { light: ['#ffffff', 1.15], lamps: 0.8 }, sun: ['#fff0da', 5], gain: 0.95 },
+  evening: { shade: { light: ['#c8b6c6', 0.3], lamps: 0.45 }, sunny: { light: ['#ffd9b4', 0.75], lamps: 0.3 }, sun: ['#ffc069', 6], gain: 0.62 },
+  night: { shade: { light: 'night', lamps: 1 }, gain: 1 },
+};
+const STEP = 25;
+/** How a window looks at the sun: 'shade', or the sun's bearing from the window's outward direction in steps of 25 degrees. n, x: outward and local +x directions in campus axes. */
+export function sunSide(n, x, time) {
+  if (!MOOD[time].sun) return 'shade'; const az = (SUN[time].az * Math.PI) / 180, s = [Math.sin(az), -Math.cos(az)], a = (Math.atan2(s[0] * x[0] + s[1] * x[1], s[0] * n[0] + s[1] * n[1]) * 180) / Math.PI;
+  return Math.abs(a) > 70 ? 'shade' : 'sun' + Math.round(a / STEP) * STEP;
 }
-function light(r, renderer, time) {
+const shapes = new Map(), cache = new Map();
+/** A room's geometry, shared by all its lightings. */
+function shapeOf(type) {
+  let q = shapes.get(type); if (q) return q;
+  const [kind, storey] = type.split(':'), size = ROOM_SIZE[kind], made = kind === 'stairs' ? stairs(+storey) : BUILD[kind](), x0 = -size.door, x1 = size.w - size.door;
+  q = { kind, size, pieces: flatten(made.group), bounds: made.bounds || [x0, 0, x1, size.d], probe: made.probe, cells: made.cells || 100000, panes: made.panes || [],
+    colliders: made.colliders.filter((c) => { const x = (c[0] + c[2]) / 2, z = (c[1] + c[3]) / 2; return x > x0 + 0.02 && x < x1 - 0.02 && z > 0.02 && z < size.d - 0.02; }) };      // walls are the building's business
+  made.group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); o.geometry?.dispose(); }); shapes.set(type, q); return q;
+}
+/** A standard room, lit: { group (instanced, MAX_OPEN places), colliders }. type: a ROOM_SIZE name or 'stairs:<storey>'; face: from sunSide(). */
+export function getRoom(type, face, renderer, time) {
+  const key = type + '|' + face, q = shapeOf(type); let r = cache.get(key);
+  if (!r) cache.set(key, (r = { ...q, group: spread(q.pieces, [{ m: new THREE.Matrix4(), bay: BAY0 }], MAX_OPEN), time: null }));
+  if (r.time === time) return r;
+  const mood = MOOD[time], sunny = face !== 'shade' && mood.sun, look = sunny ? mood.sunny : mood.shade, base = sunny ? getRoom(type, 'shade', renderer, time).light.level : 0; let sun = null;
+  if (sunny) {
+    const a = (+face.slice(3) * Math.PI) / 180, el = (SUN[time].el * Math.PI) / 180, color = new THREE.Color(mood.sun[0]).multiplyScalar(mood.sun[1]);
+    sun = { dir: new THREE.Vector4(Math.sin(a) * Math.cos(el), Math.sin(el), Math.cos(a) * Math.cos(el), q.size.d + 0.02), color, windows: [0, 1, 2, 3].map((i) => new THREE.Vector4(...(q.panes[i] || [0, 0, 0, 0]))) };
+  }
   const home = r.group.parent, scene = new THREE.Scene(); r.light?.dispose(); scene.add(r.group); setPlaces(r.group, [{ m: new THREE.Matrix4(), bay: BAY0 }]);
-  r.light = lightRoom(renderer, scene, r, time, { bay: true }); r.time = time; setPlaces(r.group, []); home ? home.add(r.group) : scene.remove(r.group);
+  r.light = lightRoom(renderer, scene, r, look.light, { bay: true, lamps: q.kind === 'stairs' ? 1 : look.lamps, sun }); r.time = time;
+  // a sunny room ends up 1.25 to 2 times as bright as a shaded one, depending on how much sun it really gets
+  r.light.setGain(((1.9 * mood.gain) / Math.max(0.01, r.light.level)) * (sunny ? THREE.MathUtils.clamp(Math.pow(r.light.level / base, 0.7), 1.25, 2) : 1));
+  setPlaces(r.group, []); home ? home.add(r.group) : scene.remove(r.group); return r;
 }
 /** The light of a corridor: five bays are modelled and solved, and every real bay looks itself up in the middle one. */
 export function getCorridor(styleName, renderer, time, { half = 1.3, h = 3.1 } = {}) {
@@ -172,7 +196,7 @@ export function getCorridor(styleName, renderer, time, { half = 1.3, h = 3.1 } =
     const f = new Faces(), X = PITCH * 2.5, g = new THREE.Group(); corridorFaces(f, S, -X, X, half, h);
     for (const s of [-1, 1]) f.quad(S.wall(), [[s * X, 0, -half], [s * X, 0, half], [s * X, h, half], [s * X, h, -half]], [-s, 0, 0], BAY0);
     const b = new Batch(); S.lamp(b, h); g.add(f.mesh(), spread(b.pieces(), [-2, -1, 0, 1, 2].map((i) => ({ m: xf(i * PITCH, 0, 0), bay: BAY0 }))));
-    r = { group: g, bounds: [-X, -half, X, half], probe: [0, 1.6, 0], cells: 260000, fold: true, time: null }; cache.set(key, r);
+    r = { group: g, bounds: [-X, -half, X, half], probe: [0, 1.6, 0], cells: 140000, fold: true, time: null }; cache.set(key, r);
   }
   if (r.time !== time) { r.light?.dispose(); const scene = new THREE.Scene(); scene.add(r.group); r.light = lightRoom(renderer, scene, r, time, { bay: true }); r.time = time; }
   return r;

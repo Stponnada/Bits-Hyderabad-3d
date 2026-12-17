@@ -23,7 +23,7 @@ const SHARED = { rMirror: { value: null }, rMirrorOn: { value: 0 }, rMirrorY: { 
 const makeU = () => ({
   rVol0: { value: null }, rVol1: { value: null }, rMin: { value: new THREE.Vector3() }, rDim: { value: new THREE.Vector3(1, 1, 1) },
   rCell: { value: 0.1 }, rGrid: { value: new THREE.Vector2(1, 1) }, rBoxA: { value: new THREE.Vector3() }, rBoxB: { value: new THREE.Vector3() },
-  rProbe: { value: new THREE.Vector3() }, rRef: { value: 1 }, rGain: { value: 1 }, rFold: { value: 0 }, rBay: { value: new THREE.Vector4(0, 0, 1, 0) }, ...SHARED,
+  rProbe: { value: new THREE.Vector3() }, rRef: { value: 1 }, rGain: { value: 1 }, rFold: { value: 0 }, rSun: { value: new THREE.Vector4() }, rSunCol: { value: new THREE.Color(0) }, rWin: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, rBay: { value: new THREE.Vector4(0, 0, 1, 0) }, ...SHARED,
 });
 
 const EVAL = /* glsl */`
@@ -40,6 +40,7 @@ const FRAG_PARS = /* glsl */`
   uniform sampler2D rMirror; uniform float rMirrorOn; uniform float rMirrorY; uniform vec2 rRes; uniform float rCap; uniform float rGain; uniform float rFold;
   #ifdef ROOM_BAY
     varying vec4 vBay;
+    uniform vec4 rSun; uniform vec3 rSunCol; uniform vec4 rWin[4];      // direction to the sun and the window plane's z; its light; window rectangles
   #else
     uniform vec4 rBay;
     #define vBay rBay
@@ -57,7 +58,17 @@ const FRAG_PARS = /* glsl */`
     // half a slice is added before dividing: 7.0 / 7.0 may come out just under 1, which picks the wrong slice and draws dark bands
     vec2 r0 = vec2(0.0, floor((y0 + 0.5) / rGrid.x)), r1 = vec2(0.0, floor((y1 + 0.5) / rGrid.x)); r0.x = y0 - r0.y * rGrid.x; r1.x = y1 - r1.y * rGrid.x;
     vec2 a = (c.xz + r0 * rDim.xz) / size, b = (c.xz + r1 * rDim.xz) / size;
-    S.x *= side; return evalVolume(mix(texture2D(rVol0, a).rgb, texture2D(rVol0, b).rgb, f), mix(texture2D(rVol1, a).rgb, texture2D(rVol1, b).rgb, f), S);
+    S.x *= side;
+    vec4 va = texture2D(rVol0, a), vb = texture2D(rVol0, b); vec3 sunlight = vec3(0.0);
+    #ifdef ROOM_BAY
+      // sunlight straight through the windows: crisp window shapes from geometry, shadows of furniture and blinds from the bake
+      if (rSun.z > 0.0) {
+        vec3 q = roomWorld(); float reach = (rSun.w - q.z) / rSun.z, soft = 0.012 + reach * 0.014, open = 0.0; vec2 h = q.xy + rSun.xy * reach;
+        for (int i = 0; i < 4; i++) { vec2 e = smoothstep(rWin[i].xy - soft, rWin[i].xy + soft, h) * (1.0 - smoothstep(rWin[i].zw - soft, rWin[i].zw + soft, h)); open = max(open, e.x * e.y); }
+        sunlight = rSunCol * max(0.0, dot(S, rSun.xyz)) * open * smoothstep(0.12, 0.8, mix(va.a, vb.a, f));
+      }
+    #endif
+    return sunlight + evalVolume(mix(va.rgb, vb.rgb, f), mix(texture2D(rVol1, a).rgb, texture2D(rVol1, b).rgb, f), S);
   }`;
 
 // Kit materials are shared and cached, so each room draws with its own copies (textures and programs stay shared).
@@ -215,9 +226,13 @@ const COMMON = /* glsl */`
   float hash(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
   ${EVAL}`;
 const VERT = 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }';
-const shader = (body, uniforms) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: COMMON + body, uniforms, depthTest: false, depthWrite: false });
+const solvers = new Map();       // kept between rooms, so only the first bake waits for these shaders
+const shader = (body, uniforms) => {
+  let m = solvers.get(body); if (!m) solvers.set(body, (m = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: COMMON + body, uniforms: {}, depthTest: false, depthWrite: false })));
+  for (const [k, u] of Object.entries(uniforms)) { if (m.uniforms[k]) m.uniforms[k].value = u.value; else m.uniforms[k] = { value: u.value }; } m.uniformsNeedUpdate = true; return m;
+};
 
-function solve(renderer, V) {
+function solve(renderer, V, sun = null) {
   const { nx, ny, nz, cell } = V, cols = Math.max(1, Math.min(ny, Math.round(Math.sqrt((ny * nz) / nx)))), rows = Math.ceil(ny / cols), w = nx * cols, h = nz * rows;
   const occ = new Uint8Array(w * h * 4);
   for (let y = 0; y < ny; y++) for (let z = 0; z < nz; z++) for (let x = 0; x < nx; x++) {
@@ -238,7 +253,7 @@ function solve(renderer, V) {
   };
   const auto = renderer.autoClear; renderer.autoClear = false;
   const direct = shader(/* glsl */`
-    uniform sampler2D tEmit; uniform int ne; uniform vec3 org;
+    uniform sampler2D tEmit; uniform int ne; uniform vec3 org; uniform vec4 sun; uniform vec3 sunCol; uniform vec4 win[4];
     float clearTo(vec3 a, vec3 b) {           // transmittance between two points in cell units
       vec3 d = b - a; float l = length(d); d /= l; float T = 1.0, n = l - 1.4;
       for (float t = 1.25; t < n && T > 0.02; t += 0.8) { ivec3 c = ivec3(floor(a + d * t)); if (!inside(c)) continue; T *= 1.0 - min(1.0, texelFetch(tOcc, slot(c), 0).a * 0.85); }
@@ -255,15 +270,21 @@ function solve(renderer, V) {
         for (int k = 0; k < 2; k++) { float a = hash(p + float(i) * 3.7 + float(k) * 19.1) - 0.5, b = hash(p.zxy + float(i) * 5.1 + float(k) * 7.3) - 0.5; V += 0.5 * clearTo(p, q + (t1 * a + t2 * b) * e.w / cell + n * 0.5); }
         L0 += I * V; L1 += l * lum * V;
       }
-      o0 = vec4(L0, 1.0); o1 = vec4(L1, 1.0);
-    }`, { ...base, tEmit: { value: tEmit }, ne: { value: E.length }, org: { value: V.box.min } });
+      // sun: what reaches this cell through a window. The share that gets past blinds and furniture is kept in alpha
+      float seen = 1.0;
+      if (sun.z > 0.0) {
+        vec3 at = org + p * cell; float reach = (sun.w - at.z) / sun.z; vec2 h = at.xy + sun.xy * reach;
+        if (reach > 0.0) { seen = clearTo(p, p + sun.xyz * (reach / cell + 1.4)); for (int i = 0; i < 4; i++) if (all(greaterThan(h, win[i].xy)) && all(lessThan(h, win[i].zw))) { L0 += sunCol * seen; L1 += sun.xyz * dot(sunCol, vec3(0.2126, 0.7152, 0.0722)) * seen; break; } }
+      }
+      o0 = vec4(L0, seen); o1 = vec4(L1, 1.0);
+    }`, { ...base, sun: { value: sun?.dir || new THREE.Vector4() }, sunCol: { value: sun?.color || new THREE.Color(0) }, win: { value: sun?.windows || [0, 1, 2, 3].map(() => new THREE.Vector4()) }, tEmit: { value: tEmit }, ne: { value: E.length }, org: { value: V.box.min } });
   const bounce = shader(/* glsl */`
-    uniform sampler2D tD0; uniform sampler2D tD1; uniform sampler2D tP0; uniform sampler2D tP1; uniform float gain;
+    uniform sampler2D tD0; uniform sampler2D tD1; uniform sampler2D tP0; uniform sampler2D tP1; uniform float gain; uniform int rays;
     void main() {
       ivec3 c; o0 = o1 = vec4(0.0); if (!here(c)) return;
       vec3 p = vec3(c) + 0.5, L0 = vec3(0.0), L1 = vec3(0.0); float turn = hash(vec3(c % 3) + 1.7) * 6.2832;
-      for (int i = 0; i < ${RAYS}; i++) {
-        float z = 1.0 - (2.0 * float(i) + 1.0) / ${RAYS}.0, r = sqrt(1.0 - z * z), a = float(i) * 2.39996323 + turn; vec3 d = vec3(r * cos(a), z, r * sin(a));
+      for (int i = 0; i < rays; i++) {
+        float z = 1.0 - (2.0 * float(i) + 1.0) / float(rays), r = sqrt(1.0 - z * z), a = float(i) * 2.39996323 + turn; vec3 d = vec3(r * cos(a), z, r * sin(a));
         float T = 1.0, t = 1.2, s = 1.0; ivec3 last = c;
         for (int k = 0; k < 90 && T > 0.03; k++) {
           ivec3 q = ivec3(floor(p + d * t)); if (!inside(q)) break;
@@ -273,9 +294,9 @@ function solve(renderer, V) {
           if (cv < 0.5) last = q; t += s; s = min(1.8, s * 1.02);
         }
       }
-      float k = 12.5664 / ${RAYS}.0; ivec2 u = ivec2(gl_FragCoord.xy);
-      o0 = vec4(texelFetch(tD0, u, 0).rgb + L0 * k, 1.0); o1 = vec4(texelFetch(tD1, u, 0).rgb + L1 * k, 1.0);
-    }`, { ...base, tD0: { value: null }, tD1: { value: null }, tP0: { value: null }, tP1: { value: null }, gain: { value: 1 } });
+      float k = 12.5664 / float(rays); ivec2 u = ivec2(gl_FragCoord.xy);
+      o0 = vec4(texelFetch(tD0, u, 0).rgb + L0 * k, texelFetch(tD0, u, 0).a); o1 = vec4(texelFetch(tD1, u, 0).rgb + L1 * k, 1.0);
+    }`, { ...base, tD0: { value: null }, tD1: { value: null }, tP0: { value: null }, tP1: { value: null }, gain: { value: 1 }, rays: { value: sun ? RAYS * 2 + 24 : RAYS } });      // a small bright patch of sun needs more rays to spread evenly
   const smooth = shader(/* glsl */`
     uniform sampler2D tP0; uniform sampler2D tP1;
     void main() {
@@ -288,11 +309,13 @@ function solve(renderer, V) {
       o0 = A / W; o1 = B / W;
     }`, { ...base, tP0: { value: null }, tP1: { value: null } });
 
-  const D = mk(); let P = mk(), N = mk();
+  // The sun's first strike is drawn sharply by the materials, so it feeds the bounces (S) but is left out of the result (D).
+  const D = mk(), S = sun ? mk() : D; let P = mk(), N = mk();
+  if (sun) { run(direct, S); direct.uniforms.sunCol.value = new THREE.Color(0); direct.uniformsNeedUpdate = true; }
   run(direct, D);
-  let src = D;
+  let src = S;
   for (let i = 0; i < BOUNCES; i++) {
-    Object.assign(bounce.uniforms.tD0, { value: D.textures[0] }); bounce.uniforms.tD1.value = D.textures[1]; bounce.uniforms.tP0.value = src.textures[0]; bounce.uniforms.tP1.value = src.textures[1];
+    const first = i === BOUNCES - 1 ? D : S; bounce.uniforms.tD0.value = first.textures[0]; bounce.uniforms.tD1.value = first.textures[1]; bounce.uniforms.tP0.value = src.textures[0]; bounce.uniforms.tP1.value = src.textures[1];
     bounce.uniforms.gain.value = i === BOUNCES - 1 ? 1.12 : 1;       // stand-in for the bounces not traced
     run(bounce, N); src = N; N = P; P = src;
   }
@@ -307,26 +330,27 @@ function solve(renderer, V) {
   }
   vals.sort((a, b) => a - b); const level = vals.length ? vals[Math.floor(vals.length * 0.5)] * 0.25 : 1;
   renderer.setRenderTarget(null); renderer.autoClear = auto;
-  P.dispose(); D.dispose(); tOcc.dispose(); tEmit.dispose(); for (const m of [direct, bounce, smooth]) m.dispose();
+  P.dispose(); D.dispose(); if (sun) S.dispose(); tOcc.dispose(); tEmit.dispose();
   return { vol: N, cols, rows, level };
 }
 
 // ------------------------------------------------------------------ entry point
-let black = null;
-/** Dim or tint everything that stands for daylight. */
-export function setDaylight(group, time = 'day') {
-  const [dc, dk] = DAYLIGHT[time] || DAYLIGHT.day;
-  group.traverse((o) => { for (const m of [].concat(o.material || [])) if (m.userData?.daylight) { m.emissive.set(dc); m.emissiveIntensity = m.userData.power * dk; } });
+let black = null, pmrem = null;       // kept: building either again costs more than a small room's light
+/** Dim or tint everything that stands for daylight: `time` is a time of day or [colour, strength]. lamps: share of the ceiling lights left on. */
+export function setDaylight(group, time = 'day', lamps = 1) {
+  const [dc, dk] = Array.isArray(time) ? time : DAYLIGHT[time] || DAYLIGHT.day;
+  group.traverse((o) => { for (const m of [].concat(o.material || [])) if (m.userData?.daylight) { m.emissive.set(dc); m.emissiveIntensity = m.userData.power * dk; } else if (m.userData?.power > 5) m.emissiveIntensity = m.userData.power * lamps; });
 }
 /**
  * bay: materials find their place in the baked volume from the attribute aBay (x, z, cos yaw, sin yaw) instead of a uniform,
  * so one baked room can stand in many places. The exposure then goes into the materials; skin() gives the same light to others.
  */
-export function lightRoom(renderer, scene, room, time = 'day', { bay = false } = {}) {
+export function lightRoom(renderer, scene, room, time = 'day', { bay = false, lamps = 1, sun = null } = {}) {
   const t0 = performance.now(), U = (room.lightU ||= makeU()), skin = (room.skin ||= makeSkin(U, bay));
-  skin.apply(room.group); setDaylight(room.group, time); U.rGain.value = 1; U.rFold.value = room.fold ? 1 : 0;
-  const V = voxelise(room.group, room.bounds, room.cells), t1 = performance.now(), S = solve(renderer, V);
-  const pm = new THREE.PMREMGenerator(renderer);
+  skin.apply(room.group); setDaylight(room.group, time, lamps); U.rGain.value = 1; U.rFold.value = room.fold ? 1 : 0;
+  const V = voxelise(room.group, room.bounds, room.cells), t1 = performance.now(), S = solve(renderer, V, sun);
+  U.rSun.value.set(0, 0, 0, 0); if (sun) { U.rSun.value.copy(sun.dir); U.rSunCol.value.copy(sun.color); sun.windows.forEach((w, i) => U.rWin.value[i].copy(w)); }
+  const pm = (pmrem ||= new THREE.PMREMGenerator(renderer));
   if (!black) { const s = new THREE.Scene(); s.background = new THREE.Color(0); black = pm.fromScene(s); }
   const B = room.bounds, c = new THREE.Vector3((B[0] + B[2]) / 2, 0, (B[1] + B[3]) / 2); if (room.probe) c.set(...room.probe);
   else c.y = THREE.MathUtils.clamp(V.box.min.y + (V.box.max.y - V.box.min.y) * 0.5, 1.4, 5);
@@ -339,10 +363,11 @@ export function lightRoom(renderer, scene, room, time = 'day', { bay = false } =
   if (bay) skin.setEnv(black.texture); scene.environment = black.texture; scene.environmentIntensity = 1;
   const rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType }), cube = new THREE.CubeCamera(0.05, 200, rt); cube.position.copy(c);
   U.rCap.value = 1e4; U.rMirrorOn.value = 0; cube.update(renderer, scene);
-  const env = pm.fromCubemap(rt.texture); rt.dispose(); pm.dispose(); if (bay) skin.setEnv(env.texture); scene.environment = env.texture;
+  const env = pm.fromCubemap(rt.texture); rt.dispose(); if (bay) skin.setEnv(env.texture); scene.environment = env.texture;
   const info = { cells: `${V.nx}x${V.ny}x${V.nz}`, cell: +V.cell.toFixed(3), emitters: V.emitters.length, level: +S.level.toFixed(3), voxelMs: Math.round(t1 - t0), ms: Math.round(performance.now() - t0) };
   const exposure = 1.9 / Math.max(S.level, 0.01); if (bay) U.rGain.value = exposure;
-  return { exposure, skin, use: () => { use(); }, info, dispose() { S.vol.dispose(); env.dispose(); } };
+  return { exposure, level: S.level, // sunlit patches stay below white, so that they keep the colour of the light
+    setGain(g) { U.rGain.value = g; if (sun) { const c = sun.color, top = Math.max(c.r, c.g, c.b) * g * 0.24; U.rSunCol.value.copy(c).multiplyScalar(Math.min(1, 1.25 / top)); } }, skin, use: () => { use(); }, info, dispose() { S.vol.dispose(); env.dispose(); } };
 }
 
 // ------------------------------------------------------------------ mirror floor

@@ -27,6 +27,7 @@ import { createMenu, settingsPane } from './ui.js';
 import { buildSurroundings } from './surroundings.js';
 import { cullOutside, clampToBarrier, buildBackdrop, updateBackdrop } from './barrier.js';
 import { createInteriors } from './interiors/index.js';
+import { SUN } from './sun.js';
 import { buildSprigs, updateSprigs, setSprigRange } from './flora/sprigs.js';
 
 const qs = new URLSearchParams(location.search);
@@ -92,17 +93,17 @@ const sunDir = new THREE.Vector3();
 // sky: zenith / mid / horizon (the horizon is `fog`), tint = how much the haze brightens toward the sun,
 // glow = halo round the sun, cloud = [colour, brightness, amount]. air = [extinction per metre rgb, scale height].
 const TIMES = {
-  day: { label: 'Midday', el: 54, az: 145, col: '#fff1dd', int: 3.3, skyLight: 1.5, envI: 0.9, exp: 1, fog: '#c9d8e2', dens: 0.00013,
+  day: { label: 'Midday', ...SUN.day, col: '#fff1dd', int: 3.3, skyLight: 1.5, envI: 0.9, exp: 1, fog: '#c9d8e2', dens: 0.00013,
     sky: { zenith: '#1a80d8', mid: '#93d0f3', gain: 1, tint: [0.35, 0.28, 0.2], glow: ['#fff3dd', 0.5], disc: ['#fff6e6', 40], cloud: ['#f6f9ff', 1, 1] },
     air: [[0.00022, 0.00030, 0.00042], 600], win: 0, lamps: false, glow: 0.10, grade: [1.03, 0.97, 0.01, 0], bloom: [0.05, 1.1] },
-  evening: { label: 'Golden hour', el: 11, az: 258, col: '#ffa45c', int: 3.8, skyLight: 1.5, envI: 0.9, exp: 1, fog: '#d9b9a6', dens: 0.00018,
+  evening: { label: 'Golden hour', ...SUN.evening, col: '#ffa45c', int: 3.8, skyLight: 1.5, envI: 0.9, exp: 1, fog: '#d9b9a6', dens: 0.00018,
     sky: { zenith: '#4a78b0', mid: '#bcc0c8', gain: 1, tint: [0.7, 0.35, 0.0], glow: ['#ffb066', 0.9], disc: ['#ffd9a0', 30], cloud: ['#ffc7a4', 0.9, 0.85] },
     air: [[0.00016, 0.00021, 0.00029], 450], win: 0.55, lamps: true, lampE: 0.25, glow: 0.10, grade: [1.05, 1.02, 0.02, 0], bloom: [0.09, 1.0] },
-  night: { label: 'Night', el: 46, az: 205, col: '#a9bfee', int: 0.07, skyLight: 1, envI: 1, exp: 1, fog: '#1b1c20', dens: 0.00016,
+  night: { label: 'Night', ...SUN.night, col: '#a9bfee', int: 0.07, skyLight: 1, envI: 1, exp: 1, fog: '#1b1c20', dens: 0.00016,
     sky: { zenith: '#03050d', mid: '#0b1018', gain: 1, tint: [0, 0, 0], glow: ['#6b7690', 0.1], disc: ['#fff3d0', 5], cloud: ['#1d222c', 1, 0.35] },
     air: [[0.0002, 0.00022, 0.00025], 300], win: 1.5, lamps: true, lampE: 4, night: true, glow: 0.01, grade: [1.04, 1.05, 0, 0], bloom: [0.16, 0.5] },
 };
-let timeKey = TIMES[qs.get('time')] ? qs.get('time') : TIMES[devView?.time] ? devView.time : 'day';
+let timeKey = TIMES[qs.get('time')] ? qs.get('time') : TIMES[devView?.time] ? devView.time : 'evening';      // visitors arrive at golden hour
 let nightMats = [];
 function applyTime(key) {
   timeKey = key;
