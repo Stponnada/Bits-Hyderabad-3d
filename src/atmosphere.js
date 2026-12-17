@@ -195,7 +195,7 @@ function dome() {
   }));
   // a direction at infinity: w comes from the projection of -z
   m.material.vertexShader = 'varying vec3 vDir; void main() { vDir = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = p.xyww; }';
-  m.frustumCulled = false; m.renderOrder = 50;
+  m.frustumCulled = false; m.renderOrder = 2000;      // after everything solid, so only the sky you can see is painted
   return m;
 }
 

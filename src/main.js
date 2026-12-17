@@ -28,6 +28,8 @@ import { buildSurroundings } from './surroundings.js';
 import { cullOutside, clampToBarrier, buildBackdrop, updateBackdrop } from './barrier.js';
 import { createInteriors } from './interiors/index.js';
 import { SUN } from './sun.js';
+import { buildSolids, slide, floorAt, roofAt, clearSpot, stuck, STEP, HOP } from './solid.js';
+import { warmTextures } from './interiors/warm.js';
 import { buildSprigs, updateSprigs, setSprigRange } from './flora/sprigs.js';
 
 const qs = new URLSearchParams(location.search);
@@ -161,7 +163,7 @@ let treePopulation = null;
 function startAtGate() {
   const ex = Math.cos(GATE.ang), ez = Math.sin(GATE.ang);      // along the gate beam
   const ox = Math.sin(GATE.ang), oz = -Math.cos(GATE.ang);     // outward, away from the campus
-  const x = GATE.x + ex * 8.75 + ox * 7, z = GATE.z + ez * 8.75 + oz * 7;
+  const x = GATE.x + ex * 6.3 + ox * 10, z = GATE.z + ez * 6.3 + oz * 10;      // in line with the open half of the gate, so that walking straight on leads in
   camera.position.set(x, height(x, z) + 1.7, z);
   player.yaw = Math.atan2(ox, oz); player.pitch = -0.02;
   setMode('fly');
@@ -279,6 +281,7 @@ function progress(f, text) {
 async function warmUp() {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   await stage('Compiling shaders', 14);
+  updateForest(camera, performance.now(), scene, TIMES[timeKey]); updateGroundCover(camera.position, 0); updateSprigs(camera, 0);      // the models near the gate are made on demand: make them now
   camera.updateMatrixWorld();
   contactShading.compile();
   const ready = () => renderer.info.programs.reduce((n, p) => n + (p.isReady() ? 1 : 0), 0);
@@ -293,10 +296,10 @@ async function warmUp() {
   groups.forEach((o) => { o.visible = false; });
   for (let i = 0, t = performance.now(); i < groups.length; i++) {
     const g = groups[i], undo = [];
-    g.traverse((o) => { undo.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
+    g.traverse((o) => { undo.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; if (o.isLOD) o.autoUpdate = false; });      // a LOD would hide its far-away detail again
     shadowDirty = true; sun.shadow.needsUpdate = true; sunNear.shadow.needsUpdate = true;
     contactShading.render();
-    for (const [o, v, c] of undo) { o.visible = v; o.frustumCulled = c; }
+    for (const [o, v, c] of undo) { o.visible = v; o.frustumCulled = c; if (o.isLOD) o.autoUpdate = true; }
     g.visible = false;
     if (performance.now() - t > 120) { progress((i + 1) / groups.length); await wait(0); t = performance.now(); }
   }
@@ -305,6 +308,7 @@ async function warmUp() {
 }
 
 async function init() {
+  warmTextures();                // on other processor cores, while this one builds the campus
   await stage('Downloading the campus survey', 0.5);
   data = await (await fetch('campus.json')).json();
   await stage('Surveying ' + data.areas.length + ' grounds, gardens and courts', 1);
@@ -381,12 +385,13 @@ async function init() {
     if (!l.name || seen.has(l.name)) continue; seen.add(l.name);
     l.tier = l.tier || (l.major ? 'major' : 'minor');
     const s = textSprite(l.name, { size: l.tier === 'detail' ? 30 : l.major ? 44 : 36 });
-    s.position.set(...l.at); s.userData = l; s.layers.set(1);
-    scene.add(s); labelSprites.push(s); named.push(l);
+    s.position.set(...l.at); s.userData = l;
+    contactShading.overlay.add(s); labelSprites.push(s); named.push(l);
   }
 
   lightTheLamps();
   buildUI();
+  window.__solids = buildSolids(scene, footprints);
   applyQuality(qs.get('q') || (() => { try { return localStorage.getItem('bits-quality'); } catch (e) { return null; } })() || 'auto');
   applyTime(timeKey);
   const start = qs.has('place') && PLACES.find((p) => p[0] === qs.get('place'));
@@ -402,6 +407,7 @@ async function init() {
   if (qs.has('ui')) document.body.classList.add('noui');
   $('stats').textContent = `${data.buildings.length} buildings · ${trees.count.toLocaleString()} trees · ${data.roads.length} road segments`;
   await warmUp();
+  await settle();
   await stage('Ready', 0);
   $('bar').style.transitionDuration = '200ms'; $('bar').style.transform = 'scaleX(1)'; $('pct').textContent = '100%';
   $('boot').classList.add('ready');
@@ -526,14 +532,20 @@ function move(dt) {
   }
   player.vel.lerp(tmp.multiplyScalar(speed), 1 - Math.exp(-dt * (walk ? 12 : 6)));
   const p = camera.position;
-  const nx = p.x + player.vel.x * dt, nz = p.z + player.vel.z * dt;
   let ny = p.y + player.vel.y * dt;
-  if (!blocked(nx, p.z, ny)) p.x = nx; else player.vel.x = 0;
-  if (!blocked(p.x, nz, ny)) p.z = nz; else player.vel.z = 0;
+  const ground = height(p.x, p.z) + stairHeight(p.x, p.z);
+  if (walk && (player.feet == null || Math.abs(p.y - 1.7 - player.feet) > 1.2)) player.feet = floorAt(p.x, p.z, p.y - 1.7, ground);      // just arrived here
+  // put down inside something (a click on the map, a new building since the last visit): step out to the nearest open spot
+  if (stuck(p.x, p.z, ny, walk ? player.feet : null)) [p.x, p.z] = clearSpot(p.x, p.z, ny, walk ? player.feet : ny - 1.1);
+  // Space hops: for a moment ledges up to a metre high can be stepped onto
+  if (walk && keys.has('Space') && !player.hop) player.hop = 0.6; else if (player.hop > 0) player.hop = Math.max(keys.has('Space') ? 1e-6 : 0, player.hop - dt);
+  const hopping = walk && player.hop > 0.01, step = hopping ? HOP : STEP;
+  const ox = p.x, oz = p.z; [p.x, p.z] = slide(p.x, p.z, player.vel.x * dt, player.vel.z * dt, ny, walk ? player.feet : null, step);
+  if (dt > 0) { const k = 1 - Math.exp(-dt * 25); player.vel.x += ((p.x - ox) / dt - player.vel.x) * k; player.vel.z += ((p.z - oz) / dt - player.vel.z) * k; }      // lose the speed the wall took
   [p.x, p.z] = clampToBarrier(p.x, p.z);      // the virtual wall: REACH metres outside the campus walls, short of the painted treeline
   const g = height(p.x, p.z) + stairHeight(p.x, p.z);
-  if (walk) ny = THREE.MathUtils.lerp(p.y, g + 1.7, 1 - Math.exp(-dt * 10));
-  else ny = Math.max(g + 1.2, Math.min(1500, ny));
+  if (walk) { player.feet = floorAt(p.x, p.z, player.feet, g, step); ny = THREE.MathUtils.lerp(p.y, player.feet + 1.7 + (hopping ? 0.55 * Math.sin((player.hop / 0.6) * Math.PI) : 0), 1 - Math.exp(-dt * 14)); }
+  else ny = Math.max(g + 1.2, roofAt(p.x, p.z, p.y), Math.min(1500, ny));
   p.y = ny;
   camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
 }
@@ -664,8 +676,8 @@ let Q = QUALITY.medium, qKey = 'auto', ratio = 1, shadowDirty = true;
 function setRatio(r) {
   ratio = r; renderer.setPixelRatio(r); renderer.setSize(innerWidth, innerHeight); contactShading.resize(innerWidth, innerHeight);
 }
-// With multisampling on, cut-out leaves and grass can use the samples for soft edges instead of a hard
-// cut; without it the plain alpha test stays.
+// Cut-out leaves and grass use the multisamples for soft edges. Switched on once, before the shaders are built, and left
+// on at every quality level (it does nothing without multisampling): changing it later rebuilds every leaf shader.
 let leavesSmooth = false;
 function smoothLeaves(on) {
   if (on === leavesSmooth) return; leavesSmooth = on;
@@ -680,7 +692,7 @@ function applyQuality(key) {
   Q = QUALITY[qKey === 'auto' ? 'medium' : qKey];
   try { localStorage.setItem('bits-quality', qKey); } catch (e) { /* private mode */ }
   contactShading.setAO(Q.ao); contactShading.setSamples(Q.samples); contactShading.setFinish(!!Q.sharp);
-  sunNear.visible = !!Q.sharp; smoothLeaves(Q.samples > 0);
+  sunNear.visible = !!Q.sharp; smoothLeaves(true);
   if (sun.shadow.mapSize.x !== Q.shadow) { sun.shadow.mapSize.set(Q.shadow, Q.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null; }
   shadowDirty = true;
   setSprigRange({ high: 62, medium: 46, low: 26 }[Object.keys(QUALITY).find((k) => QUALITY[k] === Q)] || 46); setTreeRanges(Q.treeNear, Q.shell); setDetailScale(Q.detail, Q.treeShadows); setForestDetail(Q.forest, Q.treeShadows);
@@ -689,22 +701,33 @@ function applyQuality(key) {
 }
 // dynamic resolution: nudge the pixel ratio so frames stay near 50 fps; in auto mode fall
 // back to the low preset if even the minimum resolution cannot keep up
-let frames = 0, tick = 0, slow = 0, fps = 60;
+let frames = 0, tick = 0, slow = 0, quick = 0, fps = 60;
+const floorRatio = () => Math.min(window.devicePixelRatio, Q.maxRatio, Q === QUALITY.low ? 1 : window.devicePixelRatio >= 2 ? 1.25 : 1);
+// Everything that changes here can change without a new shader or a pause: samples, contact shading, reach, resolution.
+function dropToLow() {
+  Q = QUALITY.low; contactShading.setAO(false); contactShading.setSamples(0); setSprigRange(26); setTreeRanges(Q.treeNear, Q.shell); setDetailScale(Q.detail, false); setForestDetail(Q.forest, false); shadowDirty = true; syncUI();
+}
+/** Behind the loading screen: draw the first view at each level and start with the best one this computer runs smoothly. */
+async function settle() {
+  if (qKey !== 'auto' || qs.has('shot')) return;
+  const gl = renderer.getContext(), px = new Uint8Array(4), cost = () => { const t = []; for (let i = 0; i < 7; i++) { const a = performance.now(); frame(a); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); if (i > 1) t.push(performance.now() - a); } return t.sort((a, b) => a - b)[2]; };
+  for (const [low, r, limit] of [[false, 1.5, 24], [false, 1.25, 26], [true, 1.25, 36], [true, 1]]) {
+    if (low && Q !== QUALITY.low) dropToLow(); setRatio(Math.min(window.devicePixelRatio, r)); const ms = cost(); await new Promise((q) => setTimeout(q, 0)); window.__settle = [...(window.__settle || []), [low, r, Math.round(ms)]]; if (ms < limit) break;
+  }
+  frames = 0; tick = 0; slow = quick = 0;
+}
+// While walking the resolution follows the frame rate, slowly: each change costs a moment, so it takes a few seconds of evidence.
 function tuneResolution(now) {
   frames++;
   if (!tick) { tick = now; return; }
-  if (now - tick < 700) return;
+  if (now - tick < 1000) return;
   fps = (frames * 1000) / (now - tick); frames = 0; tick = now;
   const el = $('fps'); if (el) el.textContent = Math.round(fps) + ' fps';
   if (qs.has('shot') || document.hidden) return;
-  // never below a crisp image: on a retina panel the floor is 1.25 device pixels per CSS pixel
-  const max = Math.min(window.devicePixelRatio, Q.maxRatio), min = Math.min(max, window.devicePixelRatio >= 2 ? 1.25 : 1);
-  if (fps < 40 && ratio > min) setRatio(Math.max(min, ratio - 0.1));
-  else if (fps > 56 && ratio < max) setRatio(Math.min(max, ratio + 0.05));
-  if (qKey === 'auto') {
-    slow = fps < 26 && ratio <= min + 0.01 ? slow + 1 : 0;
-    if (slow >= 4 && Q !== QUALITY.low) { Q = QUALITY.low; contactShading.setAO(false); contactShading.setSamples(0); smoothLeaves(false); setSprigRange(26); setTreeRanges(Q.treeNear, Q.shell); setDetailScale(Q.detail, false); setForestDetail(Q.forest, false); shadowDirty = true; slow = 0; setRatio(Math.min(window.devicePixelRatio, Q.maxRatio)); syncUI(); }
-  }
+  const max = Math.min(window.devicePixelRatio, Q.maxRatio), min = floorRatio();
+  slow = fps < 38 ? slow + 1 : 0; quick = fps > 57 ? quick + 1 : 0;
+  if (slow >= 3 && ratio > min) { setRatio(Math.max(min, ratio - 0.15)); slow = 0; } else if (slow >= 6 && fps < 28 && qKey === 'auto' && Q !== QUALITY.low) { dropToLow(); slow = 0; }
+  if (quick >= 8 && ratio < max) { setRatio(Math.min(max, ratio + 0.15)); quick = 0; }
 }
 
 // Centre a sun shadow window on the viewer. The centre is snapped to whole texels of the map measured
@@ -759,7 +782,9 @@ window.__go = (x, y, z, yaw, pitch) => { camera.position.set(x, y, z); player.ya
 window.__time = applyTime;
 window.__TIMES = TIMES; window.__AIR = AIR; window.THREE = THREE;
 window.__scene = scene; window.__renderer = renderer; window.__sun = sun;
-window.__quality = applyQuality;
+// for tools/walls.mjs: walk without drawing. step() returns the eye position
+window.__walk = { slide, floorAt, stuck, ground: (x, z) => height(x, z) + stairHeight(x, z), blocked: (x, z) => blocked(x, z, height(x, z) + 1.7), start(x, z, yaw, mode) { keys.clear(); camera.position.set(x, height(x, z) + stairHeight(x, z) + 1.7, z); player.yaw = yaw; player.pitch = 0; player.vel.set(0, 0, 0); player.mode = mode; player.feet = null; }, step(dt) { keys.add('KeyW'); move(dt); keys.clear(); return camera.position.toArray(); } };
+window.__quality = applyQuality; window.__contact = contactShading; window.__ratio = setRatio; window.__frame = (t) => frame(t);
 // GPU-synchronised frame cost in ms (median and best of n), for tools/bench.mjs
 window.__bench = (n = 20) => {
   const gl = renderer.getContext(), px = new Uint8Array(4), t = [];

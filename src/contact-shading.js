@@ -105,7 +105,9 @@ export function createContactShading(renderer, scene, camera) {
 
   let aoOn = true, isNight = false;
   const strength = () => { output.uniforms.contactStrength.value = aoOn ? (isNight ? 0.22 : 0.38) : 0; };
+  const overlay = new THREE.Scene();
   return {
+    overlay,
     setNight(night) { isNight = night; strength(); },
     // bloom and the final antialiasing pass (High only)
     setFinish(on) { finish = on; output.uniforms.bloom.value = on ? glowAmount : 0; },
@@ -140,13 +142,10 @@ export function createContactShading(renderer, scene, camera) {
         output.renderToScreen = false; output.render(renderer, finished, target); output.renderToScreen = true;
         renderer.setRenderTarget(null); fxaa.render(renderer);
       } else output.render(renderer, null, target);
-      // Labels use a separate layer so contact shading never dirties the text
-      // or mistakes a screen-facing name plate for world geometry.
-      const background = scene.background, autoClear = renderer.autoClear;
-      scene.background = null; renderer.autoClear = false;
-      camera.layers.set(1); renderer.clearDepth();
-      renderer.render(scene, camera);
-      camera.layers.set(0); renderer.autoClear = autoClear; scene.background = background;
+      // Labels are drawn afterwards so contact shading never dirties the text. They have a scene of their own: drawing
+      // the campus scene a second time, without its lights, made three.js re-check every shader on every frame.
+      if (!overlay.children.some((o) => o.visible)) return;
+      const autoClear = renderer.autoClear; renderer.autoClear = false; renderer.clearDepth(); renderer.render(overlay, camera); renderer.autoClear = autoClear;
     },
   };
 }

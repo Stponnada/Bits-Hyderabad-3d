@@ -22,7 +22,7 @@ import { buildBuilding, entrancesOf } from './buildings/building.js';
 import { LAYOUTS } from './buildings/layouts.js';
 import { buildEntrances } from './buildings/outside.js';
 import { hostelWalls } from '../hostel-blocks.js';
-import { warmTextures } from './warm.js';
+import { warmTextures, warmHalls, warmLabs } from './warm.js';
 
 const modules = import.meta.glob('./rooms/*.js', { eager: true, import: 'default' });
 export const ROOMS = Object.values(modules).filter((r) => r && r.id && r.build).sort((a, b) => a.name.localeCompare(b.name));
@@ -109,9 +109,11 @@ export function createStage({ renderer, camera, player, keys, quality = () => ({
       const hit = room.hit ? (x, z) => room.hit(x, z) || Math.abs(floor(x, z) - y0) > 0.5 : (x, z) => x < B[0] + RADIUS || x > B[2] - RADIUS || z < B[1] + RADIUS || z > B[3] - RADIUS || Math.abs(floor(x, z) - y0) > 0.5
         || room.colliders.some((c) => x > c[0] - RADIUS && x < c[2] + RADIUS && z > c[1] - RADIUS && z < c[3] + RADIUS);
       if (!freeCamera || vel.lengthSq() > 0.01) {
-        const stuck = hit(p.x, p.z), nx = p.x + vel.x * dt, nz = p.z + vel.z * dt;       // never trap someone who starts inside a collider
-        if (stuck || !hit(nx, p.z)) p.x = nx; else vel.x = 0;
-        if (stuck || !hit(p.x, nz)) p.z = nz; else vel.z = 0;
+        // someone who ends up inside a piece of furniture is set down beside it; nobody ever walks through a wall
+        if (hit(p.x, p.z)) out: for (let r = 0.1; r < 3; r += 0.1) for (let k = 0; k < 20; k++) { const a = k * 0.31416, x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r; if (!hit(x, z)) { p.x = x; p.z = z; break out; } }
+        const nx = p.x + vel.x * dt, nz = p.z + vel.z * dt;
+        if (!hit(nx, p.z)) p.x = nx; else vel.x = 0;
+        if (!hit(p.x, nz)) p.z = nz; else vel.z = 0;
         p.y = THREE.MathUtils.lerp(p.y, floor(p.x, p.z) + EYE, 1 - Math.exp(-dt * 10));
       }
       room.update?.(now / 1000, dt, camera);
@@ -164,7 +166,6 @@ export function createInteriors(g) {
   // Map clicks and the Locations list move the outdoor camera: step outside first.
   document.addEventListener('click', (e) => { if (inside && e.target.closest?.('#places, #map')) leave(); }, true);
 
-  warmTextures();
   const fade = () => new Promise((r) => { veil.classList.add('on'); setTimeout(r, qs.has('shot') ? 0 : 270); });
   const menuOpen = () => !document.getElementById('menu').hidden || !!document.getElementById('boot');
 
@@ -182,7 +183,7 @@ export function createInteriors(g) {
       say(''); await fade();
       camera.near = 0.04; camera.far = 160; camera.fov = 68; camera.updateProjectionMatrix();
       veil.textContent = 'Opening ' + (roomById(id)?.name || 'room') + '\u2026'; await new Promise((r) => setTimeout(r, 30));
-      if (roomById(id)?.building) await warmTextures(); stage.open(id, spawn); await stage.prepare(); back = was; inside = true;
+      await Promise.all([warmTextures(), roomById(id)?.building ? 0 : warmHalls()]); stage.open(id, spawn); if (housed.size && roomById(id)?.building?.id === 5372151) warmLabs(); await stage.prepare(); back = was; inside = true;
       document.body.classList.add('inside'); keys.clear();
       title = '';
     } catch (e) { console.error(e); } finally { busy = false; setTimeout(() => { veil.classList.remove('on'); veil.textContent = ''; }, 60); }
@@ -234,7 +235,7 @@ export function createInteriors(g) {
       if (now - lastCheck > 150) {
         lastCheck = now; near = null;
         const p = camera.position;
-        if (p.y - g.ground(p.x, p.z) < 7) { let d = DOOR_RANGE; for (const r of doors) { const st = steps.get(r) || steps.set(r, doorstep(r)).get(r), q = Math.min(Math.hypot(p.x - r.entrance[0], p.z - r.entrance[1]), Math.hypot(p.x - st[0], p.z - st[1])); if (q < d) { d = q; near = r; } }
+        if (p.y - g.ground(p.x, p.z) < 7) { let d = DOOR_RANGE; for (const r of doors) { if (Math.hypot(p.x - r.entrance[0], p.z - r.entrance[1]) < 45) warmHalls(); const st = steps.get(r) || steps.set(r, doorstep(r)).get(r), q = Math.min(Math.hypot(p.x - r.entrance[0], p.z - r.entrance[1]), Math.hypot(p.x - st[0], p.z - st[1])); if (q < d) { d = q; near = r; } }
           d = Math.min(d, 3.4); for (const f of fronts) { const q = Math.hypot(p.x - f.e.wall[0], p.z - f.e.wall[1]); if (q < d) { d = q; near = f; } } }
         say(near && !busy ? (near.def ? `Open the door · ${near.def.name}` : `Enter ${near.name}`) : '');
       }

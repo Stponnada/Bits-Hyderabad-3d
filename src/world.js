@@ -129,7 +129,7 @@ export function buildGround(data, scene, height, hole, rect, hole2, rect2) {
       diffuseColor.rgb = c;`);
   };
   groundMaterial(mat, true);
-  const mesh = new THREE.Mesh(geo, mat);
+  const mesh = new THREE.Mesh(geo, mat); mesh.name = 'Terrain'; mesh.renderOrder = 950;      // last of the solid things: most of it lies hidden under the rest
   mesh.receiveShadow = true;
   scene.add(mesh);
   return mesh;
@@ -205,7 +205,7 @@ export function buildRoads(data, scene, height) {
     addFlatPoly(layers.main.geo, Array.from({ length: 12 }, (_, i) => gateWorld(-3.8 + 3.4 * Math.cos(-i * Math.PI / 6), -13.2 + 3.4 * Math.sin(-i * Math.PI / 6))), [], y, 1 / 8);
     record(layers.main.geo, 0, 8);
   }
-  const group = new THREE.Group();
+  const group = new THREE.Group(); group.name = 'Roads';
   let order = 1;
   for (const k of ['path', 'kerb', 'foot', 'service', 'main']) {
     const L = layers[k];

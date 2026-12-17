@@ -96,7 +96,8 @@ const place = (shadow) => `
   bool flow = ff.x + ff.y < 1.0;
   vFrA = vec4(fcell + (flow ? vec2(0.0) : vec2(1.0)), fcell + (flow ? vec2(1.0, 0.0) : vec2(0.0, 1.0))); vFrB = fcell + (flow ? vec2(0.0, 1.0) : vec2(1.0, 0.0));
   vWeight = flow ? vec3(1.0 - ff.x - ff.y, ff.x, ff.y) : vec3(ff.x + ff.y - 1.0, 1.0 - ff.x, 1.0 - ff.y);
-  vWeight = pow(max(vWeight, vec3(0.0)), vec3(1.8)); vWeight /= vWeight.x + vWeight.y + vWeight.z;`}
+  // far away one photograph is enough, and a third of the work
+  vWeight = pow(max(vWeight, vec3(0.0)), vec3(mix(1.8, 16.0, smoothstep(70.0, 160.0, length(uCam - fo))))); vWeight /= vWeight.x + vWeight.y + vWeight.z;`}
   vec3 fr = normalize(vec3(fd.z, 0.0, -fd.x)), fu = cross(fd, fr);
   transformed = fcentre + (fr * position.x * fbox.x + fu * position.y * (sqrt(max(0.0, 1.0 - fd.y * fd.y)) * fbox.y + fd.y * fbox.x)) * ${(1 / PAD).toFixed(4)};
   ${shadow ? 'vUvA = vec4(floraUv(transformed - fcentre, fd, fbox), 0.0, 0.0); vUvB = vec2(0.0);' : `
@@ -112,7 +113,7 @@ const place = (shadow) => `
 `;
 const sample = (shadow) => `
   vec4 fA = vec4(0.0), fB = vec4(0.0);
-  #define FLORA_TAP(w, f, q) if (w > 0.01 && max(abs(q.x), abs(q.y)) < ${(1 / PAD).toFixed(4)}) { vec2 at = (vTile + (f + 0.5 + q * ${(PAD / 2).toFixed(4)}) / ${FRAMES}.0) / ${GRID}.0; fA += w * textureLod(uFloraColor, at, fLod); fB += w * textureLod(uFloraNormal, at, max(0.0, fLod - 1.0)); }
+  #define FLORA_TAP(w, f, q) if (w > 0.03 && max(abs(q.x), abs(q.y)) < ${(1 / PAD).toFixed(4)}) { vec2 at = (vTile + (f + 0.5 + q * ${(PAD / 2).toFixed(4)}) / ${FRAMES}.0) / ${GRID}.0; fA += w * textureLod(uFloraColor, at, fLod); fB += w * textureLod(uFloraNormal, at, max(0.0, fLod - 1.0)); }
   vec2 fpx = vUvA.xy * ${(FRAME_PX * PAD / 2).toFixed(2)}; float fLod = clamp(0.5 * log2(max(dot(dFdx(fpx), dFdx(fpx)), dot(dFdy(fpx), dFdy(fpx)))) - 0.35, 0.0, 5.0);
   FLORA_TAP(vWeight.x, vFrA.xy, vUvA.xy)
   ${shadow ? '' : 'FLORA_TAP(vWeight.y, vFrA.zw, vUvA.zw)\n  FLORA_TAP(vWeight.z, vFrB, vUvB)'}
@@ -143,6 +144,9 @@ export function impostorMaterials(baked, shared) {
   const uniforms = { ...shared, uBox: { value: baked.boxes }, uFloraColor: { value: baked.color }, uFloraNormal: { value: baked.normal } };
   const n = baked.boxes.length;
   const samplers = 'uniform sampler2D uFloraColor, uFloraNormal;\n varying vec4 vUvA; varying vec2 vUvB; varying vec3 vFloraPos; varying float vFade; flat varying vec4 vFrA; flat varying vec2 vFrB; flat varying vec3 vWeight; flat varying vec3 vToCam; flat varying vec3 vTurn; flat varying vec2 vTile;';
+  // Up close the quad writes the crown's true depth. That forbids the early depth test, so trees further off go without:
+  // whatever stands behind a nearer crown is then rejected before it is shaded.
+  const build = (deep) => {
   const material = new THREE.MeshLambertMaterial({ alphaTest: 0.5, alphaToCoverage: true, side: THREE.DoubleSide });
   material.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
@@ -158,8 +162,7 @@ export function impostorMaterials(baked, shared) {
         vec3 fPos = vFloraPos + vToCam * fOff;
         vec3 fNo = normalize(fB.xyz * 2.0 - 1.0);
         vec3 fNw = normalize(vec3(fNo.x * vTurn.x - fNo.z * vTurn.y, fNo.y, fNo.x * vTurn.y + fNo.z * vTurn.x));
-        vec4 fClip = projectionMatrix * viewMatrix * vec4(fPos, 1.0);
-        gl_FragDepth = clamp(fClip.z / fClip.w * 0.5 + 0.5, 0.0, 1.0);
+        ${deep ? 'vec4 fClip = projectionMatrix * viewMatrix * vec4(fPos, 1.0); gl_FragDepth = clamp(fClip.z / fClip.w * 0.5 + 0.5, 0.0, 1.0);' : ''}
         #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
           vec4 fShadow = directionalShadowMatrix[0] * vec4(fPos + fNw * 0.12, 1.0);
         #endif`)
@@ -168,7 +171,8 @@ export function impostorMaterials(baked, shared) {
       .replace('#include <lights_fragment_begin>', softShadow(THREE.ShaderChunk.lights_fragment_begin, '1.0').replace('vDirectionalShadowCoord[ i ]', 'fShadow'))
       .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n irradiance *= uAmbient;');
   };
-  material.customProgramCacheKey = () => 'flora-impostor-v2';
+  material.customProgramCacheKey = () => 'flora-impostor-v3' + deep;
+  return material; };
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, alphaTest: 0.5, side: THREE.DoubleSide });
   depth.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
@@ -179,5 +183,5 @@ export function impostorMaterials(baked, shared) {
       .replace('packDepthToRGBA( fragCoordZ )', 'packDepthToRGBA( clamp(fragCoordZ + 0.5 * projectionMatrix[2][2] * (fOff * length(vToCam) - 0.45), 0.0, 1.0) )');
   };
   depth.customProgramCacheKey = () => 'flora-impostor-depth-v1';
-  return { material, depth };
+  return { material: build(true), far: build(false), depth };
 }

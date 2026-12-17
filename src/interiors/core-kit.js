@@ -40,7 +40,7 @@ export function textureSet(key, o, fn) {
   if (texCache.has(key)) return texCache.get(key);
   const { size = 512, metres = [1, 1] } = o, { al, no, ro } = supplied.get(key) || paint(o, fn); supplied.delete(key); onPaint?.(key, { al, no, ro });
   const T = (d, srgb) => {
-    const t = new THREE.DataTexture(d, size, size, THREE.RGBAFormat);
+    const t = new THREE.DataTexture(d, size, size, THREE.RGBAFormat); if (srgb) t.userData.mean = meanOf(d); t.onUpdate = () => { t.image.data = null; t.onUpdate = null; };      // the graphics card has its own copy
     t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
     t.generateMipmaps = true; t.anisotropy = 8; t.repeat.set(1 / metres[0], 1 / metres[1]); t.needsUpdate = true; return t;
@@ -49,6 +49,8 @@ export function textureSet(key, o, fn) {
   texCache.set(key, set);
   return set;
 }
+/** Mean linear colour of sRGB pixels, for the light bake. */
+function meanOf(d) { const n = d.length / 4, step = Math.max(1, Math.floor(n / 4000)) | 1, c = [0, 0, 0]; let k = 0; for (let i = 0; i < n; i += step) { for (let j = 0; j < 3; j++) c[j] += d[i * 4 + j]; k++; } const m = new THREE.Color().setRGB(c[0] / k / 255, c[1] / k / 255, c[2] / k / 255, THREE.SRGBColorSpace); return [m.r, m.g, m.b]; }
 // Painting a texture takes 0.1-0.6 s, so texture-worker.js paints the common ones ahead of time and hands the pixels over here.
 const supplied = new Map(); let onPaint = null;
 export const supplyTexture = (key, data) => { if (!texCache.has(key)) supplied.set(key, data); };
@@ -70,6 +72,8 @@ function paint({ size = 512, color = '#888888', bump = 1 }, fn) {
   return { al, no, ro };
 }
 
+// Neutral grey that leaves headroom for highlights above a surface's own colour, and the factor that undoes it.
+const NEUTRAL = '#b4b4b4', TINT = 1 / new THREE.Color(NEUTRAL).r;
 // Surface recipes. Each: (color, options) => {texture set, material params}
 const RECIPES = {
   // emulsion on plaster: roller stipple, faint patchiness
@@ -135,7 +139,11 @@ export function mat(kind, color = '#cccccc', o = {}) {
   if (kind === 'chrome') p = { color, metalness: 1, roughness: 0.16 };
   else if (kind === 'metal') p = { color, metalness: 0.85, roughness: o.rough ?? 0.42 };
   else if (kind === 'flat') p = { color, roughness: o.rough ?? 0.7 };
-  else { p = { ...RECIPES[kind](color, o), roughness: 1 }; if (kind === 'brushed') p.metalness = 0.9; }
+  else {
+    // One neutral texture serves every colour of a surface and the material tints it; tiles differ, as their joints have a colour too.
+    const own = kind === 'tile'; p = { ...RECIPES[kind](own ? color : NEUTRAL, o), roughness: 1 }; if (!own) p.color = new THREE.Color(color).multiplyScalar(TINT);
+    if (kind === 'brushed') p.metalness = 0.9;
+  }
   const m = new THREE.MeshStandardMaterial({ ...p, ...(o.mat || {}) });
   m.name = kind; matCache.set(key, m);
   return m;

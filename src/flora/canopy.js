@@ -1,5 +1,5 @@
-// The one renderer behind every tree on campus. All trees are always present as impostors (one draw
-// call); those close to the viewer and inside the view are listed each time the camera moves and
+// The one renderer behind every tree on campus. All trees are always present as impostors, in blocks of
+// ground drawn nearest first; those close to the viewer and inside the view are listed each time the camera moves and
 // drawn as real geometry in two densities, with a dithered cross-fade at each change so nothing pops.
 import * as THREE from 'three';
 import { leafAtlas } from './atlas.js';
@@ -23,7 +23,7 @@ let level = LEVELS.high, castShadows = true, state = null, range = Infinity;
 
 export function setCanopyDetail(scale, shadows = true) {
   level = scale >= 1 ? LEVELS.high : scale > 0.5 ? LEVELS.medium : LEVELS.low; castShadows = shadows;
-  if (state) { state.impostors.castShadow = shadows; state.stamp = ''; applyLevels(); }
+  if (state) { for (const m of state.blocks) m.castShadow = shadows; state.stamp = ''; applyLevels(); }
 }
 export function setCanopyRange(r) { range = r; }
 function applyLevels() {
@@ -61,31 +61,34 @@ export function buildCanopy(scene, renderer, trees, photos) {
   const baked = bakeImpostors(renderer, near, atlas);
   const shared = { uCam: { value: new THREE.Vector3() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uFloraTime: { value: 0 }, uAmbient: { value: 1 }, uRange: { value: 1e5 }, uLod: { value: new THREE.Vector2() } };
   const uniforms = { shared, near: { uLodIn: { value: new THREE.Vector2() }, uLodOut: { value: new THREE.Vector2() } }, mid: { uLodIn: { value: new THREE.Vector2() }, uLodOut: { value: new THREE.Vector2() } }, far: shared };
-  const { material, depth } = impostorMaterials(baked, shared);
+  const { material, far, depth } = impostorMaterials(baked, shared);
 
   const n = trees.length, quad = new THREE.PlaneGeometry(2, 2);
-  const impostors = new THREE.InstancedMesh(quad, material, n); impostors.name = 'Canopy';
-  const variant = new Float32Array(n), matrices = impostors.instanceMatrix.array, colors = new Float32Array(n * 3), reach = new Float32Array(n);
+  const variant = new Float32Array(n), matrices = new Float32Array(n * 16), colors = new Float32Array(n * 3), reach = new Float32Array(n);
   const o = new THREE.Object3D();
-  const cells = new Map(), CELL = 32;
+  const cells = new Map(), CELL = 32, land = new Map();
   trees.forEach((t, i) => {
     const v = variantIndex[t.species] ?? 0; variant[i] = v;
     o.position.set(t.x, t.y, t.z); o.rotation.set(0, t.rot, 0); o.scale.set(t.w ?? t.s, t.s, t.w ?? t.s); o.updateMatrix(); o.matrix.toArray(matrices, i * 16);
     colors[i * 3] = t.color.r; colors[i * 3 + 1] = t.color.g; colors[i * 3 + 2] = t.color.b;
     reach[i] = baked.boxes[v].w * Math.max(t.s, t.w ?? t.s);
+    const BLOCK = Math.hypot(t.x - 60, t.z) < 620 ? 110 : 800, plot = BLOCK * 1e6 + Math.floor(t.x / BLOCK) * 4096 + Math.floor(t.z / BLOCK); if (!land.has(plot)) land.set(plot, []); land.get(plot).push(i);
     if (!SPECIES[VARIANTS[v]]) return;               // groves stay impostors
     const key = Math.floor(t.x / CELL) * 4096 + Math.floor(t.z / CELL);
     if (!cells.has(key)) cells.set(key, { x: (Math.floor(t.x / CELL) + 0.5) * CELL, z: (Math.floor(t.z / CELL) + 0.5) * CELL, list: [] });
     cells.get(key).list.push(i);
   });
-  quad.setAttribute('aVariant', new THREE.InstancedBufferAttribute(variant, 1));
-  impostors.instanceColor = new THREE.InstancedBufferAttribute(colors, 3);
-  impostors.frustumCulled = false; impostors.castShadow = castShadows; impostors.receiveShadow = true; impostors.customDepthMaterial = depth;
-
-  const group = new THREE.Group(); group.name = 'Trees'; group.add(impostors); scene.add(group);
+  const group = new THREE.Group(); group.name = 'Trees'; scene.add(group);
+  const blocks = [...land.values()].map((ids) => {
+    const g = new THREE.BufferGeometry(); g.setIndex(quad.index); for (const k of ['position', 'normal', 'uv']) g.setAttribute(k, quad.attributes[k]);
+    const m = new THREE.InstancedMesh(g, far, ids.length), box = new THREE.Box3(), at = new THREE.Vector3();
+    g.setAttribute('aVariant', new THREE.InstancedBufferAttribute(Float32Array.from(ids, (i) => variant[i]), 1)); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(ids.length * 3), 3);
+    ids.forEach((i, k) => { m.instanceMatrix.array.set(matrices.subarray(i * 16, i * 16 + 16), k * 16); m.instanceColor.array.set(colors.subarray(i * 3, i * 3 + 3), k * 3); at.set(matrices[i * 16 + 12], matrices[i * 16 + 13], matrices[i * 16 + 14]); const r = reach[i] * 1.1 + 1; box.expandByPoint(at.clone().addScalar(-r)); at.y += r * 1.6; box.expandByPoint(at.addScalar(r)); });
+    m.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); m.name = 'Canopy'; m.castShadow = castShadows; m.receiveShadow = true; m.customDepthMaterial = depth; m.userData.box = box; group.add(m); return m;
+  });
   const materials = [meshMaterial(atlas, shared, uniforms.near), meshMaterial(atlas, shared, uniforms.mid)];
   const meshes = [near, null].map((geos, lod) => VARIANTS.map((v, i) => (SPECIES[v] ? { geometry: geos ? geos[i] : treeGeometry(v, 'mid'), material: materials[lod], mesh: null, ids: [] } : null)));
-  state = { group, impostors, matrices, colors, variant, reach, cells: [...cells.values()], meshes, uniforms, stamp: '', sun: null, scene, boxes: baked.boxes };
+  state = { group, blocks, close: material, far, matrices, colors, variant, reach, cells: [...cells.values()], meshes, uniforms, stamp: '', sun: null, scene, boxes: baked.boxes };
   applyLevels();
   return group;
 }
@@ -123,6 +126,7 @@ export function updateCanopy(camera, now) {
   state.stamp = stamp;
   frustum.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   const [a, b] = level, [nearSlots, midSlots] = state.meshes;
+  for (const m of state.blocks) { const d = m.userData.box.distanceToPoint(p); m.material = d < b * 1.6 ? state.close : state.far; m.renderOrder = 10 + Math.min(900, Math.round(d)); m.visible = d < range; }
   for (const s of nearSlots) if (s) s.ids.length = 0;
   for (const s of midSlots) if (s) s.ids.length = 0;
   for (const cell of state.cells) {

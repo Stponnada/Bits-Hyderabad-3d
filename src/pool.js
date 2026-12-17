@@ -1,3 +1,4 @@
+import { keepOut } from './solid.js';
 import * as THREE from 'three';
 import { Geo, pip } from './geo.js';
 import { rng, canvasTex, plainTex } from './textures.js';
@@ -182,6 +183,7 @@ export function buildPool(scene, height, env) {
   const P = (u, v) => [O[0] + U[0] * u + V[0] * v, O[1] + U[1] * u + V[1] * v];
   const Fr = (p) => [(p[0] - O[0]) * U[0] + (p[1] - O[1]) * U[1], (p[0] - O[0]) * V[0] + (p[1] - O[1]) * V[1]];
   const y0 = height(...P(L / 2, W / 2)), D = DECK_Y;
+  keepOut([P(0, 0), P(L, 0), P(L, W), P(0, W)], y0 + D + 1.4);
   // the model lives in the pool frame: local x = u, z = v, y above the ground
   const loc = new THREE.Group(); loc.position.set(O[0], y0, O[1]); loc.rotation.y = Math.atan2(-U[1], U[0]); g.add(loc);
   const k = new Kit(), CREAM = '#dfc196', WHITE = '#dedacd', B = { bevel: 0.02 };
@@ -209,7 +211,14 @@ export function buildPool(scene, height, env) {
     let a = outline[i], b = outline[(i + 1) % outline.length];
     if (a[0] > BLOCK_U && b[0] > BLOCK_U) continue;
     if (a[0] > BLOCK_U || b[0] > BLOCK_U) { const t = (BLOCK_U - a[0]) / (b[0] - a[0]), q = [BLOCK_U, a[1] + (b[1] - a[1]) * t]; if (a[0] > BLOCK_U) a = q; else b = q; }
-    if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 0.3) pieces.push([a, b]);
+    if (Math.hypot(b[0] - a[0], b[1] - a[1]) <= 0.3) continue;
+    const G = [27.0, 29.3];      // the way in: a gap in the road-side parapet with steps up to the deck
+    if (Math.abs(b[1] - a[1]) < 1.5 && Math.min(a[1], b[1]) < 0 && Math.min(a[0], b[0]) < G[0] - 1 && Math.max(a[0], b[0]) > G[1] + 0.5) {
+      const at = (u) => [u, a[1] + ((b[1] - a[1]) * (u - a[0])) / (b[0] - a[0])], fwd = b[0] > a[0]; pieces.push([a, at(fwd ? G[0] : G[1])], [at(fwd ? G[1] : G[0]), b]);
+      for (let s = 0; s < 6; s++) k.box('plaster', (G[0] + G[1]) / 2, -0.2, at((G[0] + G[1]) / 2)[1] + 0.1 - s * 0.32, G[1] - G[0] + 0.5, 0.2 + D - (D / 6) * s, 0.34, '#b3aea4', B);
+      continue;
+    }
+    pieces.push([a, b]);
   }
   for (const [a, b] of pieces) {
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]), ry = -Math.atan2(b[1] - a[1], b[0] - a[0]), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], top = D + PARAPET;

@@ -63,13 +63,17 @@ export class Kit {
         const t0 = (L * k) / n, t1 = (L * (k + 1)) / n, p = q(t0), e = q(t1), up = (v, d) => [v[0], v[1] + d, v[2]];
         this.tube(post, p, up(p, h + 0.06), r, r, 5);
         const gate = gates.some((t) => run + t0 <= t && run + t1 > t), u0 = (run + t0) / 0.5, u1 = (run + t1) / 0.5;
-        if (gate) {           // a framed wicket in the middle of the bay
-          const g0 = (t0 + t1) / 2 - 0.6, g1 = g0 + 1.2, A = q(g0), B = q(g1);
-          for (const v of [A, B]) this.tube(post, v, up(v, h), r, r, 5);
-          for (const d of [0.15, 1.1, 2.15]) this.tube(post, up(A, d), up(B, d), r * 0.8, r * 0.8, 4);
+        const sheet = (a1, b1, lo, hi, u, v) => this.quad(link, up(a1, lo), up(b1, lo), up(b1, hi), up(a1, hi), [[u, lo / 0.5], [v, lo / 0.5], [v, hi / 0.5], [u, hi / 0.5]]), rails = mid.map((f) => f * h);
+        if (gate) {           // a framed wicket in the middle of the bay, standing open so that you can walk in
+          const w = 1.45, g0 = (t0 + t1) / 2 - w / 2, g1 = g0 + w, A = q(g0), B = q(g1), H = Math.min(2.15, h - 0.1), c = Math.cos(1.75), s = Math.sin(1.75), dx = (B[0] - A[0]) * 0.97, dz = (B[2] - A[2]) * 0.97, C = [A[0] + dx * c - dz * s, A[1], A[2] + dx * s + dz * c];
+          for (const v of [A, B]) this.tube(post, v, up(v, h), r, r, 5); this.tube(post, up(A, H + 0.05), up(B, H + 0.05), r * 0.8, r * 0.8, 4);
+          this.tube(post, up(C, 0.1), up(C, H), r * 0.8, r * 0.8, 4); for (const d of [0.15, 1.1, H]) this.tube(post, up(A, d), up(C, d), r * 0.8, r * 0.8, 4); sheet(A, C, 0.15, H, 0, 2.8);
+          sheet(p, A, 0.03, h, u0, u0 + (g0 - t0) / 0.5); sheet(B, e, 0.03, h, u1 - (t1 - g1) / 0.5, u1); if (h > H + 0.2) sheet(A, B, H + 0.05, h, u0, u0 + w / 0.5);
+          for (const m of rails) { if (m > H) this.tube(post, up(p, m), up(e, m), r * 0.75, r * 0.75, 4); else { this.tube(post, up(p, m), up(A, m), r * 0.75, r * 0.75, 4); this.tube(post, up(B, m), up(e, m), r * 0.75, r * 0.75, 4); } } if (top) this.tube(post, up(p, h), up(e, h), r * 0.75, r * 0.75, 4);
+          continue;
         }
-        this.quad(link, up(p, 0.03), up(e, 0.03), up(e, h), up(p, h), [[u0, 0], [u1, 0], [u1, h / 0.5], [u0, h / 0.5]]);
-        for (const m of [...mid.map((f) => f * h), ...(top ? [h] : [])]) this.tube(post, up(p, m), up(e, m), r * 0.75, r * 0.75, 4);
+        sheet(p, e, 0.03, h, u0, u1);
+        for (const m of [...rails, ...(top ? [h] : [])]) this.tube(post, up(p, m), up(e, m), r * 0.75, r * 0.75, 4);
         if (brace && Math.round((run + t0) / step) % brace === 0) { this.tube(post, up(p, h * 0.85), up(e, 0.1), r * 0.7, r * 0.7, 4); }
       }
       run += L;

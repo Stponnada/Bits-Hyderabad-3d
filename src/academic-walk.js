@@ -115,7 +115,7 @@ function flight(g, add, mat, pt, dir, rise, width, rotAng, steps = null, up = fa
   for (let k = 0; k < ns; k++) {
     const s0 = k * TREAD, s1 = (k + 1) * TREAD + 0.02;
     const cx = pt[0] + dir[0] * (s0 + s1) / 2, cz = pt[2] + dir[1] * (s0 + s1) / 2;
-    const yTop = up ? pt[1] + (k + 1) * (rise / ns) : pt[1] - (k + 1) * (rise / ns) + rise;
+    const yTop = up ? pt[1] + (k + 1) * (rise / ns) : pt[1] - (k + 1) * (rise / ns) + 0.02;
     const yBot = up ? pt[1] - 0.3 : pt[1] - 0.3 - rise;
     geo.box(cx, cz, s1 - s0, width, Math.min(yBot, yTop - 0.2), yTop, rotAng, 0.4);
   }

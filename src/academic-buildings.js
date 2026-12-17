@@ -282,7 +282,7 @@ export function createAcademicDetails({ mats: buildingMats, nightMats }) {
     }
     k.flat('oatlawn', -263, -233, -8.5, 12.5, -1.7);
     const st = [...Array(13)].map((_, i) => { const a = Math.PI + i * Math.PI / 12; return [-248.4 + Math.cos(a) * 6.6, 11.5 + Math.sin(a) * 6.6]; }); k.poly('pave', st, -1.62);
-    for (const [a, e] of [[[-252.6, 10.2], [-250.9, 11.2]], [[-250.9, 11.2], [-246.2, 11.4]], [[-246.2, 11.4], [-244.4, 10.4]]]) { const F = k.between(e, a, 3.2), G = k.between(a, e, 3.2); for (const f of [F, G]) f.q('bright', 0, f.len, -1.7, 3.2, 0.12); F.top('bright', 0, F.len, 3.2, -0.12, 0.12); }
+    for (const [a, e] of [[[-252.3, 8.4], [-250.9, 9.2]], [[-250.9, 9.2], [-246.2, 9.4]], [[-246.2, 9.4], [-244.7, 8.6]]]) { const F = k.between(e, a, 3.2), G = k.between(a, e, 3.2); for (const f of [F, G]) f.q('bright', 0, f.len, -1.7, 3.2, 0.12); F.top('bright', 0, F.len, 3.2, -0.12, 0.12); }
   }
   const cols = [];
 
