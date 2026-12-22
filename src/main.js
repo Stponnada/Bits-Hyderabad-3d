@@ -77,7 +77,8 @@ try { renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'h
   throw e;
 }
 /** Phones, and computers drawing without a graphics card, get the lightest version of the campus. */
-const light = handheld || qs.has('light') || drawsInSoftware(renderer.getContext());
+const noCard = drawsInSoftware(renderer.getContext()), light = handheld || qs.has('light') || noCard;
+if (noCard) $('slow').hidden = false;
 renderer.domElement.addEventListener('webglcontextlost', () => {
   const note = document.createElement('button'); note.id = 'lost'; note.className = 'btn';
   note.textContent = 'The graphics stopped. Tap to reload'; note.onclick = () => location.reload();
