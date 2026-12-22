@@ -11,6 +11,7 @@ import { laptop } from '../core-furniture.js';
 import { flask, notebook } from '../study-kit.js';
 import { FLOORS, M, notice, proto } from '../plans/furniture.js';
 import * as L from '../life-kit.js';
+import { wornWall, sticker } from '../wear.js';
 import { ROOM_SIZE, DOOR_H } from './layout.js';
 import { SUN } from '../../sun.js';
 
@@ -90,7 +91,7 @@ const solid = (x, z, w, d) => [x - w / 2, z - d / 2, x + w / 2, z + d / 2];
  * Hostel room for one or two. Beds stand along the side walls with their heads to the window, desks beside them.
  * One bed: bed on the right, desk on the left. Two: a bed and a desk on each side.
  */
-function bedroom(type, beds, valmiki = false) {
+function bedroom(type, beds, { valmiki = false, worn = true } = {}) {
   const R = ROOM_SIZE[type], b = new Batch(), win = { at: R.w / 2, w: beds > 1 ? 1.8 : 1.4, y0: 0.9, y1: 2.2 }, W = box(b, R, 2.9, { floor: mat('tile', '#c3beb0', { rough: 0.3 }), walls: mat('paint', '#e6e3da'), skirt: mat('granite', '#5a5650', { rough: 0.3 }), window: win });
   const { x0, x1, d } = W, mid = (x0 + x1) / 2, colliders = [], bedZ = d - 1.08, INK = ['#23365e', '#7a2522', '#d7d1bf', '#2c5a44', '#b98b35'];
   windowUnit(b, W.s, win, { cols: beds > 1 ? 4 : 3, frame: mat('metal', '#5b5f60', { rough: 0.5 }), sill: mat('granite', '#8f8b80') }); L.windowGrille(b, W.s.place(win.at, 1.55, -0.03), win.w, 1.3, { n: beds > 1 ? 13 : 11 });
@@ -110,6 +111,14 @@ function bedroom(type, beds, valmiki = false) {
   }
   // side: 1 = right wall, -1 = left wall
   const wallX = (s) => (s > 0 ? x1 : x0);
+  // On a cupboard's doors, in the cupboard's own place.
+  const cupboard = () => { L.almirah(b); if (worn) for (const [x, y, k, t] of [[-0.24, 1.5, 0.23, 0.12], [0.19, 1.68, 0.19, -0.2], [0.28, 1.42, 0.16, 0.3], [-0.2, 0.62, 0.17, -0.1]]) sticker(b, { x, y, z: 0.248, ry: 0 }, k, t); };
+  if (worn) {
+    wornWall(b, W.e.place, d, 2.9); wornWall(b, W.w.place, d, 2.9); wornWall(b, W.s.place, R.w, 2.9, win); wornWall(b, W.n.place, R.w, 2.9, { at: R.door, w: 1.0, y0: 0, y1: DOOR_H });
+    for (const [a, y, k, t] of [[d - 0.72, 1.3, 0.23, -0.14], [d - 1.0, 1.16, 0.17, 0.25], [d - 1.72, 1.24, 0.2, 0.08]]) sticker(b, W.e.place(a, y, 0.006), k, t);      // above the bed
+    for (const [a, y, k, t] of [[0.26, 1.14, 0.16, 0.2], [1.78, 1.12, 0.22, -0.1], [2.06, 1.24, 0.15, 0.3]]) sticker(b, W.w.place(a, y, 0.006), k, t);                                                    // beside the desk
+    sticker(b, W.n.place(R.door + 0.78, 1.5, 0.006), 0.17, -0.3);
+  }
   const bed = (s, blanket, sheet) => {
     const x = wallX(s) - s * 0.52;
     b.at(x, 0, bedZ, PI, () => {
@@ -151,8 +160,8 @@ function bedroom(type, beds, valmiki = false) {
   bed(1, '#3f5f86', valmiki ? '#f3e5ac' : '#b9c3cc');
   if (beds > 1) {
     bed(-1, '#6a4b3c', '#d3c7b2'); desk(1, 1.72, 2); desk(-1, 1.82, 0);
-    for (const x of [x1 - 0.5, x1 - 1.46]) { b.at(x, 0, 0.27, 0, () => L.almirah(b)); colliders.push(solid(x, 0.27, 0.94, 0.52)); }
-  } else { desk(-1, d - 0.95, 0); b.at(x1 - 0.28, 0, 0.62, -PI / 2, () => L.almirah(b)); colliders.push(solid(x1 - 0.28, 0.62, 0.52, 0.94)); }
+    for (const x of [x1 - 0.5, x1 - 1.46]) { b.at(x, 0, 0.27, 0, cupboard); colliders.push(solid(x, 0.27, 0.94, 0.52)); }
+  } else { desk(-1, d - 0.95, 0); b.at(x1 - 0.28, 0, 0.62, -PI / 2, cupboard); colliders.push(solid(x1 - 0.28, 0.62, 0.52, 0.94)); }
   tubeLight(b, mid, 2.9, 1.5, { len: 1.2, power: 24 }); ceilingFan(b, mid, 2.9, d - 1.5, { drop: 0.35, r: 0.58 }); switchPlate(b, W.n.place(R.door + 0.75, 1.3), 4);
   const g = new THREE.Group(); g.add(b.mesh()); return { group: g, colliders, panes: [[mid - win.w / 2, win.y0, mid + win.w / 2, win.y1]] };
 }
@@ -178,8 +187,8 @@ const BUILD = {
   },
   office: () => planned('office', { windows: [[1.9, 2.2], [5.3, 2.2]] }),
   faculty: () => planned('faculty', { windows: [[1.7, 1.7]] }),
-  hostel: () => bedroom('hostel', 1),
-  double: variant => bedroom('double', 2, variant === 'valmiki'),
+  hostel: (variant) => bedroom('hostel', 1, { worn: variant !== 'kept' }),
+  double: variant => bedroom('double', 2, { valmiki: variant === 'valmiki' }),
   living() {
     const R = ROOM_SIZE.living, b = new Batch(), win = { at: R.w / 2, w: 2.2, y0: 0.7, y1: 2.3 }, W = box(b, R, 2.9, { floor: FLOORS.ivory(), walls: mat('paint', '#e8e1d2'), skirt: mat('granite', '#6b5d50', { rough: 0.2 }), window: win });
     const { x0, x1, d } = W, put = (t, v, x, z, ry) => { for (const p of proto(t, v).pieces()) b.add(p.material, p.geometry, xf(x, 0, z, ry), { uv: false }); };

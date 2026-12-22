@@ -172,7 +172,7 @@ function voxelise(group, bounds, budget = MAX_CELLS, splitY) {
   group.traverseVisible((o) => {
     if (!o.isMesh || o.userData.noBake) return;
     const mats = Array.isArray(o.material) ? o.material : [o.material], m = mats[0];
-    if (m.transparent && m.opacity < 0.6) return;
+    if (m.userData.decal || (m.transparent && m.opacity < 0.6)) return;
     const base = averageOf(m.map), c = m.color || lin.set('#888'), rgb = [c.r * base[0], c.g * base[1], c.b * base[2]];
     const em = m.emissive && m.emissiveIntensity > 0 && m.emissive.getHex() ? averageOf(m.emissiveMap) : null;
     let pow = null; if (em) { const e = m.emissive, k = m.emissiveIntensity; pow = [e.r * em[0] * k, e.g * em[1] * k, e.b * em[2] * k]; if (Math.max(...pow) < 0.02) pow = null; }

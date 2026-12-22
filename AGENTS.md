@@ -38,6 +38,11 @@ Vite + three.js walkable campus model. ESM, no TypeScript, no linter, no CI.
 - `src/light-mode.js`: phones and software renderers use the `lite` quality, 1024 px textures, no bulk upload to the graphics card, and `skipTiny` (hides through `layers`, not `visible`). Try it with `?light`.
 - Never use `transmission` on a material: three.js then draws the whole campus a second time whenever it is in view.
 
+## Worn hostel rooms
+
+- `src/interiors/wear.js` draws cracks, peeled paint, damp, poster marks and stickers as two shared see-through sheets. Every hostel room is one instanced model, so the shader picks the pictures from the door's position (`aBay`): neighbours differ, and a room looks the same on every visit.
+- Call `wornWall` / `sticker` from a room in `buildings/modules.js`. The light bake ignores materials with `userData.decal`. Faculty flats use the same bedroom through the `kept` variant, without wear.
+
 ## Overlay and snapshots
 
 - `#hud` in `index.html` has no box: place name (top left), hour dial (top centre, `sunDial()` in `main.js`), tools (top right), movement (bottom left), map (bottom right). Settings such as quality and labels live in the menu only; keep new controls there unless they are used all the time. `body.quiet` fades the controls when the mouse rests (never on touch).

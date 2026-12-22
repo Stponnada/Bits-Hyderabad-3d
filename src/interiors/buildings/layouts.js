@@ -18,7 +18,7 @@ export const PROFILES = {
   shared: { half: 1.0, h: 2.9, storey: 3.3, rooms: ['double'], small: ['double'], style: 'hostel', word: 'Room' },
   sports: { half: 1.45, h: 3.2, storey: 3.7, rooms: ['office', 'faculty'], small: ['faculty'], style: 'sports', word: 'Room' },
   public: { half: 1.2, h: 3.0, storey: 3.5, rooms: ['office', 'faculty', 'classroom'], small: ['faculty'], style: 'academic', word: 'Room' },
-  home: { half: 0.9, h: 2.9, storey: 3.3, rooms: ['living', 'hostel', 'hostel'], small: ['hostel'], style: 'hostel', word: 'Room' },
+  home: { half: 0.9, h: 2.9, storey: 3.3, rooms: ['living', 'hostel', 'hostel'], small: ['hostel'], variants: { hostel: 'kept' }, style: 'hostel', word: 'Room' },
 };
 
 PROFILES.nab = { ...PROFILES.academic, style: 'nab' };

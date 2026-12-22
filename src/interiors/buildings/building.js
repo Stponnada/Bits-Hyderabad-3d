@@ -26,7 +26,7 @@ export function buildBuilding(b, { renderer, time, clear, roomById }) {
   function lightRooms() {
     for (const r of rooms.values()) group.remove(r.group); rooms.clear(); const turn = (v) => F.toCampus(v[0], v[1]);
     for (const d of doors) if (d.type || d.kind === 'stairs') {
-      const variant = F.L.variants?.[d.type];
+      const variant = F.L.variants?.[d.type] || F.prof.variants?.[d.type];
       const type = variant ? d.type + ':' + variant : d.type || 'stairs:' + storey;
       const face = sunSide(turn(d.n), turn([Math.cos(d.yaw), -Math.sin(d.yaw)]), time);
       d.key = type + '|' + face;
