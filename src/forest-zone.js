@@ -1,3 +1,4 @@
+import { sites, siteUV } from './hostel-grade.js';
 import { marineReserved } from './marine-drive-layout.js';
 import { bbox, pip, distToPoly } from './geo.js';
 
@@ -54,6 +55,11 @@ export function configureForestZones(data, gate) {
     distance = Math.min(2, distance, pilotForestDistance(x, z));
     if (Math.hypot(x - gate.x, z - gate.z) < 65) distance = 2;
     if (marineReserved(x, z, 2)) distance = 2;
+    // The formal lawns replace the woodland floor all the way to the pavement.
+    if (x > 92 && x < 430 && z > -315 && z < -25) {
+      const [u, v] = siteUV(x, z);
+      if (sites.some(s => Math.abs(u - s.u) < s.half + 2 && v > s.door - 2 && v < s.crest + 4)) distance = 2;
+    }
     raw[i] = distance;
     const blocked = (obstacles.get(`${Math.floor(x / 32)}|${Math.floor(z / 32)}`) || []).some((o) => {
       if (o.pts) return pip(x, z, o.pts) || distToPoly(x, z, o.pts) < 3;

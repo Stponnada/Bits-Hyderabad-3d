@@ -4,6 +4,7 @@
 //
 // Units: radiance is scaled so that a midday sun has illuminance ~3; the exposure in main.js maps that
 // to the screen. Colours below are linear.
+import { weather } from './monsoon-surfaces.js';
 import * as THREE from 'three';
 
 // ------------------------------------------------------------- shared uniforms
@@ -146,7 +147,7 @@ const K_MID = 2.1, K_HOR = 13;       // how fast the sky deepens above the horiz
 const skyFragment = /* glsl */`
   varying vec3 vDir;
   uniform vec3 uZenith, uMid, uHorizon, uTint, uSunDir, uGlow, uDisc, uCloud, uGround, uTrees;
-  uniform float uCirrus, uTime, uEnv;
+  uniform float uCirrus, uTime, uEnv; uniform vec4 uWeather;
   uniform sampler2D tNoise;
   ${AIR_GLSL}
   float cirrus(vec3 v) {
@@ -171,6 +172,34 @@ const skyFragment = /* glsl */`
       float c = cirrus(v) * uCirrus;
       col = mix(col, uCloud * (1.0 + 0.8 * pow(g, 6.0)) + uGlow * 0.5 * pow(g, 24.0), c);
     }
+    if (uWeather.x > 0. && h > .001) {
+      float rainAmt = uWeather.x;
+      // Heavy multi-layered monsoon rain clouds filling the blue-hour sky.
+      vec2 uv1 = v.xz / (h + .125) * vec2(.072, .112) + vec2(.31, .57) + uTime * vec2(.0014, -.0004);
+      vec2 warp1 = texture2D(tNoise, uv1 * .65).rg - .5;
+      uv1 += warp1 * .16;
+      float deck = texture2D(tNoise, uv1).r * .56 + texture2D(tNoise, uv1 * 2.4).r * .27
+        + texture2D(tNoise, uv1 * 5.8).r * .11 + texture2D(tNoise, uv1 * 13.).g * .06;
+      float horizonFade = smoothstep(.008, .12, h);
+      float cover1 = smoothstep(.27, .54, deck) * horizonFade * rainAmt;
+      vec3 darkBelly = mix(uMid * vec3(.34, .39, .54), uZenith * vec3(.52, .58, .78), .4);
+      vec3 litEdge = uCloud * .92 + uGlow * .55 * pow(g, 4.);
+      float rim1 = (1. - smoothstep(.36, .58, deck)) * (.28 + .75 * pow(g, 5.));
+      vec3 col1 = mix(darkBelly, uCloud * .78, .22 + .24 * g) * (1.28 - deck * .65) + rim1 * litEdge * .45;
+      col = mix(col, col1, cover1 * .92);
+
+      // Lower, faster-moving dense raincloud puffs for parallax and storm depth.
+      vec2 uv2 = v.xz / (h + .09) * vec2(.115, .155) + vec2(.73, .19) + uTime * vec2(.0024, -.0008);
+      vec2 warp2 = texture2D(tNoise, uv2 * .8).rg - .5;
+      uv2 += warp2 * .14;
+      float puff = texture2D(tNoise, uv2).r * .60 + texture2D(tNoise, uv2 * 2.9).r * .26
+        + texture2D(tNoise, uv2 * 7.2).g * .14;
+      float cover2 = smoothstep(.39, .62, puff) * smoothstep(.015, .16, h) * rainAmt;
+      vec3 stormBase = mix(uZenith * vec3(.35, .40, .56), uMid * vec3(.28, .32, .45), .55);
+      float underRim = (1. - smoothstep(.42, .64, puff)) * (.22 + .65 * pow(g, 6.));
+      vec3 col2 = stormBase * (1.18 - puff * .52) + underRim * (uCloud * .5 + uGlow * .4);
+      col = mix(col, col2, cover2 * .82);
+    }
     if (uEnv > 0.5) {
       // reflections and sky light also need what stands below the sky: a belt of trees, then ground
       float belt = smoothstep(0.075, 0.035, v.y + 0.02 * sin(atan(v.x, v.z) * 37.0) + 0.012 * sin(atan(v.x, v.z) * 91.0));
@@ -186,7 +215,7 @@ function dome() {
   const uniforms = {};
   for (const k of ['uZenith', 'uMid', 'uHorizon', 'uTint', 'uSunDir', 'uGlow', 'uDisc', 'uCloud', 'uGround', 'uTrees']) uniforms[k] = { value: new THREE.Vector3() };
   for (const k of ['uCirrus', 'uTime', 'uEnv']) uniforms[k] = { value: 0 };
-  uniforms.tNoise = { value: null };
+  uniforms.tNoise = { value: null }; uniforms.uWeather = weather;
   const m = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.ShaderMaterial({
     name: 'Campus sky', uniforms, side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false,
     // direction only: always centred on the camera and at the far plane, so it fills just the empty pixels
@@ -226,7 +255,7 @@ export function createAtmosphere(renderer, scene) {
   return {
     sky,
     // t: one entry of TIMES (main.js); sunDir: unit vector to the sun or moon
-    apply(t, sunDir) {
+    apply(t, sunDir, refresh = true) {
       const S = t.sky, u = sky.material.uniforms;
       u.uZenith.value.copy(lin(S.zenith, S.gain)); u.uMid.value.copy(lin(S.mid, S.gain)); u.uHorizon.value.copy(lin(t.fog));
       u.uTint.value.fromArray(S.tint); u.uSunDir.value.copy(sunDir);
@@ -251,9 +280,11 @@ export function createAtmosphere(renderer, scene) {
       }
       probe.intensity = t.skyLight;
 
-      const old = scene.environment;
-      scene.environment = pmrem.fromScene(envScene, 0, 0.1, 10).texture;
-      old?.dispose();
+      if (refresh) {
+        const old = scene.environment;
+        scene.environment = pmrem.fromScene(envScene, 0, 0.1, 10).texture;
+        old?.dispose();
+      }
 
       AIR.set([sunDir.x, sunDir.y, sunDir.z, 0, ...S.tint, t.air[1], ...t.air[0], 1], 0);
       const L = lin(t.lampCol || '#ffffff');

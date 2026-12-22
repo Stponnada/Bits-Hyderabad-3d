@@ -94,8 +94,18 @@ export function planFloor(b, { clear, doorOf = () => null } = {}) {
   // 1. rooms with a place of their own: the free spot nearest to where they are wanted
   for (const r of L.rooms || []) {
     if (r.end) continue; const m = r.link ? { w: 1.6, local: [-0.9, 0, 0.9, 1.2] } : doorOf(r.id); if (!m) continue;
-    let best = null; for (const need of [0.6, 0]) { for (const c of cs) for (const sd of c.sides) for (const [a, e] of sd.spans) for (let s = a + m.w / 2 + 0.2; s < e - m.w / 2 - 0.2; s += 0.25) { const [p, q] = pt(c, s), d = Math.hypot(p - r.at[0], q - r.at[1]); if ((!best || d < best.d) && d < 70 && fits(c, sd, s, m.w / 2, m.local, r.link ? 0 : need)) best = { d, c, sd, s }; } if (best) break; }
-    if (best) add(best.c, best.sd, best.s, { kind: r.link ? 'link' : 'special', id: r.id, w: m.w, local: m.local });
+    let best = null;
+    for (const need of (r.link ? [0] : [0.6, 0])) {
+      for (const c of cs) for (const sd of c.sides) {
+        if (r.side && r.side !== sd.side) continue;
+        for (const [a, e] of sd.spans) for (let s = a + m.w / 2 + 0.2; s < e - m.w / 2 - 0.2; s += 0.25) {
+          const [p, q] = pt(c, s), d = Math.hypot(p - r.at[0], q - r.at[1]);
+          if (d < (best?.d ?? 70) && fits(c, sd, s, m.w / 2, m.local, need)) best = { d, c, sd, s };
+        }
+      }
+      if (best) break;
+    }
+    if (best) add(best.c, best.sd, best.s, { kind: r.link ? 'link' : 'special', id: r.id, level: r.level ?? 0, w: m.w, local: m.local });
   }
   // 2. stairs, spread out so that one is never far
   const total = cs.reduce((n, c) => n + c.s1 - c.s0, 0), want = F.levels > 1 ? Math.max(1, Math.round(total / 70)) : 0, flights = [];

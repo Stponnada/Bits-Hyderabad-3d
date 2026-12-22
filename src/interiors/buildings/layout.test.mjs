@@ -29,3 +29,16 @@ test('shared rooms in Valmiki, Vishwakarma, Gautam and Malviya; singles in the o
   assert.ok(ROOM_SIZE.double.w * ROOM_SIZE.double.d > ROOM_SIZE.hostel.w * ROOM_SIZE.hostel.d); assert.ok(WALL > 0);
 });
 test('door numbers are unique in a building', () => { for (const f of floors) { const n = f.doors.filter((d) => d.num).map((d) => d.num); assert.equal(new Set(n).size, n.length, f.name); } });
+
+test('each linked room has one corridor door on the requested floor and side', () => {
+  for (const f of floors) for (const route of LAYOUTS[f.id]?.rooms || []) {
+    if (!route.link) continue;
+    const links = f.doors.filter(d => d.kind === 'link' && d.id === route.id);
+    assert.equal(links.length, 1, route.id);
+    const [door] = links;
+    assert.equal(door.level, route.level ?? 0);
+    assert.ok(door.level >= 0 && door.level < f.levels, route.id);
+    if (route.side) assert.equal(door.n[0] || door.n[1], route.side);
+    assert.ok(fs.existsSync(new URL('../rooms/' + route.id + '.js', import.meta.url)), route.id);
+  }
+});

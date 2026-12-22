@@ -1,4 +1,5 @@
 import { arrangeMarineTrees, marineReserved, marineLayout } from './marine-drive-layout.js';
+import { createPavingMask, clearOfPaving } from './landscape-paving.js';
 import { rng } from './textures.js';
 import { pip, distToPoly, bbox } from './geo.js';
 import { GATE } from './world.js';
@@ -40,7 +41,7 @@ export function createOriginalTrees(data, noTreeZones, extraPlants) {
       acc -= len;
     }
   }
-  for (const p of extraPlants) list.push(p);
+  for (const p of extraPlants) list.push({ ...p });
   // sparse scrub beyond the surveyed extent
   for (let i = 0; i < 5000; i++) {
     const a = r() * Math.PI * 2, d = 1000 + r() * 2200;
@@ -50,7 +51,9 @@ export function createOriginalTrees(data, noTreeZones, extraPlants) {
     list.push({ x, z, s: 0.8 + r() * 0.8, kind: r() < 0.6 ? 'scrub' : 'far' });
   }
   arrangeMarineTrees(list, data);
-  return { trees: list, random: r };
+  // Surveyed trees and hand-placed avenue trees also need the final road layout.
+  const moved = placeTrees(data, list, noTreeZones, true);
+  return { trees: list, random: r, moved };
 }
 
 class SpatialGrid {
@@ -74,9 +77,13 @@ function segmentDistance(x, z, a, b) {
 }
 
 export function createCompanionTrees(data, originals, noTreeZones = []) {
+  return placeTrees(data, originals, noTreeZones, false);
+}
+
+function placeTrees(data, originals, noTreeZones, relocate) {
   const obstacles = new SpatialGrid(32), trunks = new SpatialGrid(4);
   const pad = (box, d) => [box[0] - d, box[1] - d, box[2] + d, box[3] + d];
-  const addPolygon = (pts, margin) => obstacles.insert(pad(bbox(pts), margin), { pts, margin });
+  const addPolygon = (pts, margin, paving = false) => obstacles.insert(pad(bbox(pts), margin), { pts, margin, paving });
   // The modelled entrance replaces mapped guard booths, so its footprint is
   // absent from data.buildings. Reserve its cabin, portals and sign wall too.
   const c = Math.cos(GATE.ang), s = Math.sin(GATE.ang);
@@ -87,6 +94,8 @@ export function createCompanionTrees(data, originals, noTreeZones = []) {
   for (const area of data.areas) {
     if (!['grass', 'park'].includes(area.kind)) addPolygon(area.pts, 1.2);
   }
+  // Centreline distances alone miss the mitred corners of the rendered ribbons.
+  for (const { polygon } of createPavingMask(data, { campus: true })) addPolygon(polygon, 0.55, true);
   for (const road of data.roads) {
     const foot = ['foot', 'path', 'track'].includes(road.kind);
     const margin = (road.kind === 'service' ? 5.6 : road.w || 3) / 2 + (foot ? 0.9 : 2.7);
@@ -100,9 +109,23 @@ export function createCompanionTrees(data, originals, noTreeZones = []) {
     const radius = Math.max(1.1, Math.min(2, tree.s * 1.3));
     trunks.insert([tree.x - radius, tree.z - radius, tree.x + radius, tree.z + radius], { ...tree, radius });
   };
-  originals.forEach(register);
+  // The two Marine Drive sidewalks overlap in the landscaped median. Keep
+  // only the designed median palms that clear both actual carriageways.
+  const median = marineLayout()?.palms;
+  const lanes = relocate && median && createPavingMask(data, { campus: true, sidewalks: false });
+  const onRoad = t => {
+    if (t.kind === 'palm' && median?.some(([x, z]) => t.x === x && t.z === z)) {
+      return !clearOfPaving(lanes, t.x, t.z, 0.55);
+    }
+    return obstacles.at(t.x, t.z).some(o => o.a
+      ? segmentDistance(t.x, t.z, o.a, o.b) < o.margin
+      : o.paving && (pip(t.x, t.z, o.pts) || distToPoly(t.x, t.z, o.pts) < o.margin));
+  };
+  const moving = relocate && new Set(originals.filter(onRoad));
+  for (const t of originals) if (!relocate || !moving.has(t)) register(t);
   const additions = [];
   originals.forEach((source, parent) => {
+    if (relocate && !moving.has(source)) return;
     const random = rng(1907 + parent * 7919);
     const inside = pip(source.x, source.z, data.boundary);
     const kind = ['tall', 'conifer'].includes(source.kind) ? 'tall' : 'broad';
@@ -120,12 +143,14 @@ export function createCompanionTrees(data, originals, noTreeZones = []) {
         ? pip(x, z, o.pts) || distToPoly(x, z, o.pts) < o.margin
         : o.a ? segmentDistance(x, z, o.a, o.b) < o.margin
           : Math.hypot(x - o.x, z - o.z) < o.radius)) continue;
-      const tree = { x, z, s, kind, rot: random() * Math.PI * 2, parent };
+      const tree = relocate ? Object.assign(source, { x, z }) : { x, z, s, kind, rot: random() * Math.PI * 2, parent };
+      if (relocate) delete tree.y; // sample terrain again at the new site
       additions.push(tree); register(tree); placed = true; break;
     }
     // An exact one-for-one population must not silently lose trees to exclusions.
     if (!placed) throw new Error(`No clear planting position for tree ${parent}`);
   });
+  if (relocate) return moving.size;
   if (marineLayout()) marineLayout().companionViolations = additions.filter(t => marineReserved(t.x, t.z)).length;
   return additions;
 }

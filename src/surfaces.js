@@ -37,8 +37,8 @@ function fbmField(n, cells, octaves, seed, gain = 0.5) {
   for (let i = 0; i < out.length; i++) out[i] /= sum;
   return out;
 }
-function texture(bytes, srgb = false, n = size, aniso = 8) {
-  const t = new THREE.DataTexture(bytes, n, n, THREE.RGBAFormat);
+function texture(bytes, srgb = false, n = size, aniso = 8, format = THREE.RGBAFormat) {
+  const t = new THREE.DataTexture(bytes, n, n, format);
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
@@ -233,11 +233,12 @@ export function hookSurface(material, parts) {
 // Each surface shares the same generated pattern across color, normal and
 // roughness maps: joints are genuinely recessed in the lighting response.
 const ZIG = 3.2;                               // interlocking pavers: joint zig-zag in texels of a 512 tile
-export function surfaceMaps(kind, color) {
-  const key = `${kind}|${color}`;
-  if (cache.has(key)) return cache.get(key);
-  const rgb = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
-  const albedo = new Uint8Array(size * size * 4), roughness = albedo.slice(), normals = albedo.slice();
+function surfacePattern(kind) {
+  // Only albedo depends on paint colour. Reuse the grain, joint profile,
+  // normals and roughness for every finish on the same substrate.
+  const toneMap = new Float64Array(size * size);
+  const sand = kind === 'pavers' ? new Float64Array(size * size) : null;
+  const roughness = new Uint8Array(size * size * 2), normals = new Uint8Array(size * size * 4);
   const heights = new Float32Array(size * size);
   const pavers = kind === 'pavers', asphalt = kind === 'asphalt';
   const cloudF = once('f-cloud', () => fbmField(size, 4, 3, 91)), wearF = once('f-wear', () => fbmField(size, 16, 4, 43)), pitF = once('f-pit', () => noiseField(size, 128, 61));
@@ -268,12 +269,10 @@ export function surfaceMaps(kind, color) {
       rough = 0.82 + wear * 0.17;
     }
     heights[i] = height;
-    for (let c = 0; c < 3; c++) {
-      // Dusty grey sand in paving joints, rather than painted black outlines.
-      albedo[o + c] = Math.min(255, rgb[c] * tone * (1 - joint) + [112, 98, 80][c] * (0.8 + grain * 0.3) * joint);
-      roughness[o + c] = Math.min(255, rough * 255);
-    }
-    albedo[o + 3] = roughness[o + 3] = normals[o + 3] = 255;
+    toneMap[i] = tone;
+    if (sand) sand[i] = joint;
+    roughness[i * 2 + 1] = Math.min(255, rough * 255);
+    normals[o + 3] = 255;
   }
   const strength = pavers ? 0.85 : asphalt ? 0.3 : 0.34;
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
@@ -285,7 +284,30 @@ export function surfaceMaps(kind, color) {
     normals[o + 1] = (ny * inv * 0.5 + 0.5) * 255;
     normals[o + 2] = (inv * 0.5 + 0.5) * 255;
   }
-  const result = { map: texture(albedo, true), normalMap: texture(normals), roughnessMap: texture(roughness), roughness: 1 };
+  return { toneMap, sand, normalMap: texture(normals), roughnessMap: texture(roughness, false, size, 8, THREE.RGFormat) };
+}
+
+// The material cache keeps the finished textures. Drop the temporary
+// per-pixel fields once the last outdoor surface has been generated.
+export function releaseSurfaceScratch() {
+  for (const key of cache.keys()) if (key.startsWith('pattern:') || key.startsWith('f-')) cache.delete(key);
+}
+
+export function surfaceMaps(kind, color) {
+  const key = `${kind}|${color}`;
+  if (cache.has(key)) return cache.get(key);
+  const { toneMap, sand, normalMap, roughnessMap } = once('pattern:' + kind, () => surfacePattern(kind));
+  const rgb = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+  const albedo = new Uint8Array(size * size * 4);
+  for (let i = 0; i < toneMap.length; i++) {
+    const o = i * 4, tone = toneMap[i], joint = sand?.[i] || 0;
+    const grain = joint ? hash(i % size, Math.floor(i / size), 73) : 0;
+    for (let c = 0; c < 3; c++) {
+      albedo[o + c] = Math.min(255, rgb[c] * tone * (1 - joint) + [112, 98, 80][c] * (0.8 + grain * 0.3) * joint);
+    }
+    albedo[o + 3] = 255;
+  }
+  const result = { map: texture(albedo, true), normalMap, roughnessMap, roughness: 1 };
   cache.set(key, result);
   return result;
 }

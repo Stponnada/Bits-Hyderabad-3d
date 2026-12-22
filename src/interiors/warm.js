@@ -29,7 +29,7 @@ function paint(list) {
   return Promise.all([0, 1].map((n) => new Promise((resolve) => {
     let w; try { w = new Worker(new URL('./texture-worker.js', import.meta.url), { type: 'module' }); } catch (e) { resolve(); return; }
     const end = () => { w.terminate(); resolve(); }; w.onerror = end;
-    w.onmessage = ({ data: d }) => { if (d.done) end(); else if (d.lab) supplySurface(d.lab, d.s); else supplyTexture(d.key, d); };
+    w.onmessage = ({ data: d }) => { if (d.done) end(); else if (d.lab) supplySurface(d.lab, d.s); else supplyTexture(d.key, d.pixels); };
     w.postMessage(list.filter((_, i) => i % 2 === n));
   })));
 }

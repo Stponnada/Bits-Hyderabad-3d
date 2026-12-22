@@ -3,7 +3,7 @@ import { Geo, pip } from './geo.js';
 import { rng, plainTex, canvasTex } from './textures.js';
 import { Kit, academicMaterials } from './academic-kit.js';
 import { nabWorld, GATES } from './nab.js';
-import { hedgeLine, hedgeMesh } from './garden.js';
+import { hedgeLine, hedgeMesh } from './hedges.js';
 import { buildAcademicGrounds } from './academic-grounds.js';
 import { noTreeZones, extraPlants } from './plants.js';
 
@@ -55,7 +55,7 @@ function paverTex() {       // raised deck: grey-buff concrete pavers, 0.5 m
 function stepTex() { return plainTex('#a8a49b', 712, 0.1); }
 
 export function buildAcademicWalk(scene, height, env) {
-  buildAcademicGrounds(scene, height);
+  buildAcademicGrounds(scene, height, env);
   const g = new THREE.Group();
   const r = rng(713);
   const add = (geo, mat, cast = true) => { const m = new THREE.Mesh(geo.build ? geo.build() : geo, mat); m.castShadow = cast; m.receiveShadow = true; g.add(m); return m; };

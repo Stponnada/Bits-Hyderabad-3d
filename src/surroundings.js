@@ -5,7 +5,7 @@
 // built for the view: one land mesh, camera-facing crowns, and instanced blocks, split into sectors
 // so that only the part in view is drawn.
 import * as THREE from 'three';
-import { pip, distToPoly, Geo } from './geo.js';
+import { pip, distToPoly, Geo, bbox, outsideBox } from './geo.js';
 import { canvasTex, rng } from './textures.js';
 import { BAND } from './barrier.js';
 
@@ -91,11 +91,12 @@ function crownTexture() {
   }, { repeat: false });
 }
 
-export function buildSurroundings(scene, data, env) {
+export function buildSurroundings(scene, data, env, terrain) {
   const B = data.boundary, group = new THREE.Group(); group.name = 'Land beyond the walls';
   const r = rng(40213);
   const land = hill;                     // flat but for the surveyed rises
-  const outside = (x, z, m) => !pip(x, z, B) && distToPoly(x, z, B) > m;
+  const bounds = bbox(B);
+  const outside = (x, z, m) => outsideBox(x, z, bounds, m) || (!pip(x, z, B) && distToPoly(x, z, B) > m);
 
   // --- land: rings around the campus, starting just outside the treeline
   const A = 160, R = 34, radii = [], pos = [], uv = [], idx = [];
@@ -111,14 +112,13 @@ export function buildSurroundings(scene, data, env) {
     if (j) { const i1 = (i + 1) % A, p = (j - 1) * A, q = j * A; idx.push(p + i, p + i1, q + i, p + i1, q + i1, q + i); }
   }
   // the terrain's own rolling hills would show through this land: sink them, from just outside its inner rim
-  const terrain = scene.children.find((o) => o.isMesh && o.geometry.parameters?.width > 8000 && o.geometry.parameters.widthSegments > 100);
   if (terrain) {
     const tp = terrain.geometry.attributes.position;
     for (let i = 0; i < tp.count; i++) {
       const dx = tp.getX(i) - CX, dz = tp.getZ(i) - CZ, a = Math.round((Math.atan2(dz, dx) / (2 * Math.PI) + 1) * A) % A;
       if (Math.hypot(dx, dz) > Math.max(radii[a], radii[(a + 1) % A], radii[(a + A - 1) % A]) + 50) tp.setY(i, -60);
     }
-    tp.needsUpdate = true; terrain.geometry.computeBoundingSphere();
+    tp.needsUpdate = true;
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();

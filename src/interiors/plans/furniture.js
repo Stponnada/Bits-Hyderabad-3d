@@ -1,4 +1,5 @@
 // Meshes for the furniture and fittings that furnish.js places. Each draws into a Batch at the origin, front = +z.
+import { flask, notebook } from '../study-kit.js';
 import { THREE, Batch, mat, glow, glass, picture, textureSet, noise2, rng, xf, table, chair, pad, board, screen, splitAC, cassetteAC, ceilingFan, projector, panelLight, downlight, tubeLight, wallClock } from '../core-kit.js';
 
 const PI = Math.PI;
@@ -58,13 +59,17 @@ function cubicle(v) { return (b) => { const f = mat('fabric', CLOTH[v % 3]), g =
   pc(b, -0.2, 0.75, s / 2 - 0.25, PI); paper(b, 0.5, 0.75, 0.2, v); paper(b, -0.6, 0.75, s / 2 - 0.3, v + 2); b.at(-0.15, 0, -0.18, 0.2 * ((v % 5) - 2), () => task(b)); }; }
 function counter(v) { return (b) => { const f = mat('fabric', CLOTH[v % 3]), w = M.cream(); b.box(w, 1.8, 0.62, 0.05, 0, 0.37, 0.3); b.box(f, 1.8, 0.4, 0.05, 0, 0.88, 0.3); b.box(M.cream(), 1.84, 0.035, 0.4, 0, 1.1, 0.24, { bevel: 0.006 }); b.box(w, 1.76, 0.028, 0.6, 0, 0.735, -0.04); for (const s of [-1, 1]) b.boxOn(M.grey(), 0.05, 1.1, 0.6, s * 0.9, 0, 0); pc(b, 0.3, 0.75, 0.05, PI); }; }
 /** The tour's two-seat classroom bench: beech top and seat on cream steel legs. Student looks along +z. */
-function benchdesk(b) { const t = M.beech(), l = M.leg(); b.box(t, 1.1, 0.028, 0.38, 0, 0.75, 0.2, { bevel: 0.005, rx: 0.06 }); b.box(t, 1.04, 0.16, 0.018, 0, 0.64, 0.36); b.box(t, 1.1, 0.026, 0.28, 0, 0.45, -0.24, { bevel: 0.005 }); b.box(t, 1.1, 0.24, 0.02, 0, 0.74, -0.4, { bevel: 0.005, rx: -0.12 }); for (const s of [-1, 1]) { const x = s * 0.46; b.boxOn(l, 0.035, 0.73, 0.05, x, 0, 0.24); b.boxOn(l, 0.035, 0.44, 0.05, x, 0, -0.24); b.box(l, 0.035, 0.04, 0.78, x, 0.03, -0.02); b.box(l, 0.03, 0.46, 0.035, x, 0.62, -0.38, { rx: -0.12 }); b.box(l, 0.03, 0.035, 0.48, x, 0.4, 0); } b.box(l, 0.9, 0.03, 0.02, 0, 0.3, 0.24); }
+function benchdesk(b, variant) {
+  const t = mat('wood', '#dfb785', { rough: 0.44, figure: 0.42 }), l = M.leg();
+  if (variant === 1 || variant === 3) flask(b, variant === 1 ? 0.44 : -0.4, 0.766, 0.17, variant === 1 ? '#b34264' : '#397891');
+  if (variant === 1 || variant === 4) notebook(b, variant === 1 ? -0.2 : 0.24, 0.772, 0.2, PI + 0.06);
+  b.box(t, 1.1, 0.028, 0.38, 0, 0.75, 0.2, { bevel: 0.005, rx: 0.06 }); b.box(t, 1.04, 0.16, 0.018, 0, 0.64, 0.36); b.box(t, 1.1, 0.026, 0.28, 0, 0.45, -0.24, { bevel: 0.005 }); b.box(t, 1.1, 0.24, 0.02, 0, 0.74, -0.4, { bevel: 0.005, rx: -0.12 }); for (const s of [-1, 1]) { const x = s * 0.46; b.boxOn(l, 0.035, 0.73, 0.05, x, 0, 0.24); b.boxOn(l, 0.035, 0.44, 0.05, x, 0, -0.24); b.box(l, 0.035, 0.04, 0.78, x, 0.03, -0.02); b.box(l, 0.03, 0.46, 0.035, x, 0.62, -0.38, { rx: -0.12 }); b.box(l, 0.03, 0.035, 0.48, x, 0.4, 0); } b.box(l, 0.9, 0.03, 0.02, 0, 0.3, 0.24); }
 const FURN = {
   desk: (v) => deskOf(1.5, 0.75, v % 2 ? M.dark() : M.teak(), v), bigdesk: (v) => deskOf(1.8, 0.9, M.dark(), v), task: () => task,
   visitor: (v) => (b) => chair(b, { seat: v === 1 ? mat('fabric', '#6d2026') : M.seat(), frame: mat('metal', '#1d1e20', { rough: 0.35 }), arms: true }),
   almirah: (v) => almirah(v % 3 ? mat('plastic', '#8d9493', { rough: 0.38 }) : mat('plastic', '#b6ae98', { rough: 0.38 })), laminate: (v) => almirah(v % 2 ? mat('wood', '#b9ab92', { rough: 0.4, figure: 0.4 }) : mat('wood', '#cfc9bb', { rough: 0.4, figure: 0.3 }), true),
   files, sofa3: () => sofa(3), sofa1: () => sofa(1), coffee: () => (b) => { b.box(M.dark(), 1, 0.04, 0.55, 0, 0.4, 0, { bevel: 0.006 }); for (const s of [-1, 1]) for (const q of [-1, 1]) b.boxOn(M.dark(), 0.05, 0.38, 0.05, s * 0.44, 0, q * 0.21); b.box(M.dark(), 0.9, 0.02, 0.45, 0, 0.14, 0); paper(b, 0.2, 0.42, 0, 3); },
-  bench3: () => bench3, copier: () => copier, planter, rack, cubicle, counter, benchdesk: () => benchdesk,
+  bench3: () => bench3, copier: () => copier, planter, rack, cubicle, counter, benchdesk: (v) => (b) => benchdesk(b, v),
   palm: (v) => (b) => { b.add(mat('plastic', '#d6d3cb', { rough: 0.4 }), new THREE.LatheGeometry([[0.001, 0], [0.15, 0], [0.2, 0.14], [0.22, 0.34], [0.26, 0.4], [0.24, 0.42], [0.2, 0.38], [0.001, 0.38]].map((p) => new THREE.Vector2(...p)), 24)); foliage(b, v + 5, { h: 1.35, n: 34, w: 0.12, spread: 0.5, y: 0.4 }); },
   ahu: () => (b) => { const m = M.grey(); b.boxOn(m, 1.8, 1.75, 1.1, 0, 0.12, 0, { bevel: 0.01 }); for (const x of [-0.6, 0, 0.6]) b.box(M.black(), 0.004, 1.6, 0.004, x, 1, 0.552); b.box(M.black(), 1.7, 0.1, 1, 0, 0.06, 0); b.boxOn(mat('metal', '#a9aeaf'), 0.8, 1.2, 0.5, 0, 1.87, -0.2); b.box(M.steel(), 0.5, 0.35, 0.04, 0.5, 1.2, 0.56); },
   cooler: () => (b) => { b.boxOn(M.black(), 0.32, 1.05, 0.34, 0, 0, 0, { bevel: 0.012 }); b.box(M.grey(), 0.26, 0.22, 0.01, 0, 0.82, 0.172); b.cyl(mat('flat', '#9fc3d6', { rough: 0.1 }), 0.13, 0.3, 0, 1.22, 0, { seg: 20 }); b.cyl(mat('flat', '#9fc3d6', { rough: 0.1 }), [0.13, 0.06], 0.06, 0, 1.07, 0, { seg: 20 }); },
@@ -78,7 +83,7 @@ const FURN = {
 /** Prototype batch for a furniture type; merged geometry is made once per floor and instanced. */
 export function proto(type, v) { const f = FURN[type]; if (!f) throw new Error('No furniture ' + type); const b = new Batch(); f(v)(b); return b; }
 /** Variants worth keeping apart, so instances share geometry. */
-export const variant = (type, v) => ({ desk: v % 4, bigdesk: 1, visitor: v % 3, almirah: v % 3, files: v % 4, laminate: v % 2, planter: v % 6, palm: v % 2, rack: v % 4, cubicle: v % 9, counter: v % 3 }[type] ?? 0);
+export const variant = (type, v) => ({ benchdesk: v % 5, desk: v % 4, bigdesk: 1, visitor: v % 3, almirah: v % 3, files: v % 4, laminate: v % 2, planter: v % 6, palm: v % 2, rack: v % 4, cubicle: v % 9, counter: v % 3 }[type] ?? 0);
 
 // ------------------------------------------------------------------ fittings
 const notices = ['#1e2a45', '#22513a', '#a08455'];
@@ -92,6 +97,31 @@ export function fitting(b, f) {
   const p = { x: f.x, y: f.y, z: f.z, ry: f.ry || 0 };
   if (f.type === 'notice') b.at(p.x, p.y, p.z, p.ry, () => { const t = M.frame(); b.picture(notice(f.v || 0), f.w, f.h, 0, 0, 0.012); for (const s of [-1, 1]) { b.box(t, f.w + 0.1, 0.05, 0.03, 0, (s * (f.h + 0.05)) / 2, 0.015, { bevel: 0.004 }); b.box(t, 0.05, f.h, 0.03, (s * (f.w + 0.05)) / 2, 0, 0.015, { bevel: 0.004, rot: true }); } });
   else if (f.type === 'green') board(b, p, f.w, f.h, { color: '#2c4a3c', rough: 0.55, frame: '#b4b7b9' });
+  else if (f.type === 'waves') {
+    board(b, p, f.w, f.h);
+    const chalk = picture('chalk-waves', 1024, 448, (g, w, h) => {
+      const q = rng(72);
+      g.fillStyle = '#25433a'; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 130; i++) {
+        g.fillStyle = 'rgba(245,240,209,0.024)';
+        g.fillRect(q() * w, q() * h, 120, 6 + q() * 26);
+      }
+      g.fillStyle = '#f4e3a8'; g.font = 'italic 42px Georgia'; g.fillText('Damped oscillations', 42, 72);
+      g.fillStyle = '#dfe7d9'; g.font = 'italic 34px Georgia';
+      g.fillText('m x″ + c x′ + k x = 0', 54, 174);
+      g.fillText('x(t) = A exp(−βt) cos(ωt + φ)', 54, 255);
+      g.fillText('β = c / 2m', 55, 340);
+      g.strokeStyle = '#cad9d5'; g.lineWidth = 3; g.beginPath();
+      g.moveTo(574, 61); g.lineTo(574, 385); g.moveTo(550, 225); g.lineTo(977, 225); g.stroke();
+      g.beginPath(); g.strokeStyle = '#e7cc7d';
+      for (let i = 0; i < 390; i++) g.lineTo(574 + i, 225 - 142 * Math.exp(-i / 200) * Math.cos(i / 15) + q() * 2);
+      g.stroke();
+    }, { rough: 0.75 });
+    b.at(p.x, p.y, p.z, p.ry, () => {
+      b.picture(chalk, f.w, f.h, 0, 0, 0.021);
+      b.box(M.dark(), 0.15, 0.045, 0.055, -0.24, -f.h / 2 + 0.01, 0.05, { bevel: 0.005 });
+    });
+  }
   else if (f.type === 'screen') screen(b, p, f.w, f.h, {});
   else if (f.type === 'ac') splitAC(b, p);
   else if (f.type === 'clock') wallClock(b, p);

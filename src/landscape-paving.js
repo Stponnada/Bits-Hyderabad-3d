@@ -2,16 +2,16 @@ import { Geo, addRibbon, bbox, pip, distToPoly } from './geo.js';
 
 // Use the same ribbon and apron widths as buildRoads, including mitered bends.
 // This lets formal planting stop at intersecting streets and their sidewalks.
-export function createPavingMask(data) {
+export function createPavingMask(data, { campus = false, sidewalks = true } = {}) {
   const mask=[];
   for(const road of data.roads) {
     const bounds=bbox(road.pts);
-    if(bounds[2]<-100||bounds[0]>170||bounds[3]<-390||bounds[1]>-80)continue;
+    if(!campus && (bounds[2]<-100||bounds[0]>170||bounds[3]<-390||bounds[1]>-80))continue;
     const foot=['foot','path','track'].includes(road.kind);
     const pts=road.closed?road.pts.slice(0,-1):road.pts;
     if(pts.length<2)continue;
     const mid=pts[pts.length>>1];
-    const width=foot?road.w:(road.kind==='service'?5.6:road.w)+(pip(...mid,data.boundary)?4.4:0);
+    const width=foot?road.w:(road.kind==='service'?5.6:road.w)+(sidewalks && pip(...mid,data.boundary)?4.4:0);
     const ribbon=new Geo();addRibbon(ribbon,pts,width,()=>0,{closed:road.closed});
     for(let i=0;i<ribbon.i.length;i+=3) {
       const polygon=ribbon.i.slice(i,i+3).map(j=>[ribbon.p[j*3],ribbon.p[j*3+2]]);

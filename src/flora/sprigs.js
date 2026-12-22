@@ -42,6 +42,8 @@ function shoots(g, r, { n, pairs, len, wid }) {
 }
 
 const cells = new Map(), r = rng(8117), col = new THREE.Color();
+let owner = '';                          // development: the area being built, so its leaves can be replanted alone (hot.js)
+export const leavesOf = (area) => { owner = area; };
 const N = new THREE.Vector3(), D = new THREE.Vector3(), X = new THREE.Vector3(), Z = new THREE.Vector3(), M = new THREE.Matrix4();
 /**
  * One sprig growing at p on a surface facing n. size in metres, colour [r, g, b] linear, tile from TILES.
@@ -53,7 +55,7 @@ function sprig(px, py, pz, nx, ny, nz, size, cr, cg, cb, tile, lay) {
   Z.copy(N).addScaledVector(D, -N.dot(D)); if (Z.lengthSq() < 0.02) Z.set(r() - 0.5, 0.2, r() - 0.5).addScaledVector(D, -D.dot(Z)); Z.normalize();
   const a = (r() - 0.5) * 1.1; X.crossVectors(D, Z); Z.multiplyScalar(Math.cos(a)).addScaledVector(X, Math.sin(a)).normalize(); X.crossVectors(D, Z);
   const s = size * (0.78 + r() * 0.5), k = 0.82 + r() * 0.36; M.makeBasis(X.multiplyScalar(r() < 0.5 ? -s : s), D.multiplyScalar(s), Z.multiplyScalar(s)); const o = size * (0.12 + 0.3 * lay); M.setPosition(px - D.x * 0.32 + N.x * o, py - D.y * 0.32 + N.y * o, pz - D.z * 0.32 + N.z * o);      // clear of the core, or half of every sprig is lost inside it
-  const key = Math.floor(px / CELL) * 4096 + Math.floor(pz / CELL); let c = cells.get(key); if (!c) cells.set(key, (c = { m: [], c: [], n: [], t: [] }));
+  const at = Math.floor(px / CELL) * 4096 + Math.floor(pz / CELL), key = owner ? owner + at : at; let c = cells.get(key); if (!c) cells.set(key, (c = { m: [], c: [], n: [], t: [], owner }));
   for (let i = 0; i < 16; i++) c.m.push(M.elements[i]); c.c.push(cr * k, cg * k, cb * k); c.n.push(N.x, N.y, N.z); c.t.push(tile);
 }
 
@@ -99,7 +101,7 @@ export function bushCore(m) {
   return m;
 }
 
-let group = null;
+let group = null, plant = null;
 /** Build everything planted so far. Call once, after the last plant. */
 export function buildSprigs(scene) {
   const atlas = packAtlas(TILES, PAINT, { cols: 2, seed: 911 });
@@ -120,14 +122,20 @@ export function buildSprigs(scene) {
   };
   mat.customProgramCacheKey = () => 'sprigs';
   group = new THREE.Group(); group.name = 'Bushes'; let total = 0;
-  for (const c of cells.values()) {
+  plant = () => { for (const c of cells.values()) {
     const n = c.t.length, g = new THREE.BufferGeometry(); g.setIndex(quad.index); for (const k of ['position', 'normal', 'uv']) g.setAttribute(k, quad.attributes[k]);
     const s = new Float32Array(n * 4); for (let i = 0; i < n; i++) { s[i * 4] = c.n[i * 3]; s[i * 4 + 1] = c.n[i * 3 + 1]; s[i * 4 + 2] = c.n[i * 3 + 2]; s[i * 4 + 3] = c.t[i]; } g.setAttribute('aSprig', new THREE.InstancedBufferAttribute(s, 4));
     const m = new THREE.InstancedMesh(g, mat, n); m.instanceMatrix.array.set(c.m); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(c.c), 3); m.computeBoundingSphere(); for (const q of [m.instanceMatrix, m.instanceColor, g.attributes.aSprig]) q.onUpload(function () { this.array = null; });      // half a million leaves: keep only the graphics card's copy
-    m.castShadow = false; m.receiveShadow = true; group.add(m); total += n;
-  }
-  cells.clear(); scene.add(group); window.__sprigs = () => ({ total, cells: group.children.length, drawn: group.children.filter((m) => m.visible).reduce((q, m) => q + m.count, 0) });
+    m.castShadow = false; m.receiveShadow = true; m.userData.area = c.owner; group.add(m); total += n;
+  } cells.clear(); };
+  plant(); scene.add(group); window.__sprigs = () => ({ total, cells: group.children.length, drawn: group.children.filter((m) => m.visible).reduce((q, m) => q + m.count, 0) });
   return group;
+}
+/** Development: swap an area's leaves for the ones planted since; null forgets those instead. */
+export function replantLeaves(area) {
+  if (area === null) { cells.clear(); return; }
+  for (const m of group.children.filter((o) => o.userData.area === area)) { group.remove(m); m.geometry.dispose(); m.dispose(); }
+  plant();
 }
 /** How far leaves are drawn, in metres (quality presets). */
 export function setSprigRange(d) { shared.uSprigRange.value = d; }

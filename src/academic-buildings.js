@@ -1,3 +1,4 @@
+import { rainFinish } from './monsoon-surfaces.js';
 import * as THREE from 'three';
 import { Kit, academicMaterials } from './academic-kit.js';
 import { canvasTex } from './textures.js';
@@ -9,13 +10,15 @@ import { canvasTex } from './textures.js';
 export const MAIN_ACADEMIC_ID = 5372151;
 export const AUDITORIUM_ID = 19224287;
 export const academicHeight = (b) => (b.id === MAIN_ACADEMIC_ID ? 12 : b.id === AUDITORIUM_ID ? 17 : null);
-const ANGLE = 0.45, C = Math.cos(ANGLE), S = Math.sin(ANGLE);
-export const acadWorld = (u, v) => [u * C - v * S, u * S + v * C];
-export const acadLocal = (x, z) => [x * C + z * S, -x * S + z * C];
+export { acadLocal, acadWorld } from './academic-doors.js';
+import { ANGLE, acadLocal, acadWorld, libraryDoor, hallFront, hallRear, hallWalk } from './academic-doors.js';
 export const LAB = 12, LINK = 16, QUAD = 8.8;                   // parapet heights: wings, stair links, lawn colonnades
 
 export function createAcademicDetails({ mats: buildingMats, nightMats }) {
   const mats = academicMaterials(nightMats);
+  rainFinish(mats.slate,'porch');
+  mats.libraryGlass = new THREE.MeshStandardMaterial({color:'#699099',metalness:.34,roughness:.11,
+    transparent:true,opacity:.23,depthWrite:false,envMapIntensity:1.7});
   const k = new Kit(acadWorld), stats = { buildings: 0, caps: 0, solarModules: 0, windows: 0 };
   const props = { ac: [], tank: [] };
 
@@ -105,7 +108,7 @@ export function createAcademicDetails({ mats: buildingMats, nightMats }) {
       if (through) {                                                                                 // paved passage behind the arch
         const h = glass ? top : 5; F.right('cream', a, 0, top, -through, -DEEP); F.left('cream', b, 0, top, -through, -DEEP); F.top('slate', a, b, 0.09, -through, 0.3); F.under('cream', a, b, h, -through, -DEEP);
         if (!glass) F.q('cream', a, b, h, top, -DEEP - 0.1);
-        if (glass) { F.q('clear', a, b, 0, 3.6, -through); F.q('cream', a, b, 3.6, top, -through); for (const x of [a, a + 2.3, b - 2.45, b - 0.15]) F.box('brown', x, x + 0.15, 0, 3.6, -through, -through + 0.12); F.box('brown', a, b, 2.5, 2.62, -through, -through + 0.12, { ends: false }); F.win('win', a + 1.2, b - 1.2, 4.6, 6.2, -through + 0.04); }
+        if (glass) { F.q('libraryGlass', a, b, 0, 3.6, -through); F.q('cream', a, b, 3.6, top, -through); for (const x of [a, a + 2.3, b - 2.45, b - 0.15]) F.box('brown', x, x + 0.15, 0, 3.6, -through, -through + 0.12); F.box('brown', a, b, 2.5, 2.62, -through, -through + 0.12, { ends: false }); F.win('win', a + 1.2, b - 1.2, 4.6, 6.2, -through + 0.04); }
       }
     }
   }
@@ -211,6 +214,20 @@ export function createAcademicDetails({ mats: buildingMats, nightMats }) {
   const signs = [];
   function sign(F, t0, t1, y0, y1, off, text, o = {}) { signs.push({ p: F.at((t0 + t1) / 2, off, (y0 + y1) / 2), n: F.N, w: t1 - t0, h: y1 - y0, text, ...o }); }
 
+  function doubleDoor(site, floor, label) {
+    const [du, dv] = site.normal;
+    const F = k.face([site.u - 1.5 * dv, site.v + 1.5 * du], site.normal, 3, 3.3);
+    const h = floor + 2.42;
+    if (site !== libraryDoor) F.q('clear', 0.35, 2.65, floor, h, 0.045);
+    for (const t of [0.35, 1.5, 2.65]) F.box('brown', t - 0.045, t + 0.045, floor, h, 0.05, 0.14);
+    for (const y of [floor, h]) F.box('brown', 0.31, 2.69, y, y + 0.09, 0.05, 0.14);
+    for (const t of [1.35, 1.65]) {
+      for (const y of [0.8, 1.43]) F.box('metal', t - 0.02, t + 0.02, floor + y, floor + y + 0.04, 0.05, 0.22);
+      F.box('metal', t - 0.022, t + 0.022, floor + 0.8, floor + 1.47, 0.18, 0.23);
+    }
+    sign(F, 0.04, 2.96, h + 0.13, h + 0.56, 0.16, label, { bg: '#24365b', fg: '#fff9e8' });
+  }
+
   function lawnsRing() {
     const H = QUAD, D = H - 0.85;
     // north range (library side), south range (lecture-theatre side): archways on the long axis of the lawns
@@ -235,6 +252,7 @@ export function createAcademicDetails({ mats: buildingMats, nightMats }) {
   const lab2 = (F, H) => { F.q('stone', 0, F.len, H - 1.8, H); const n = Math.round(F.len / 4.2), b = F.len / n, hs = []; for (let i = 0; i < n; i++) hs.push([(i + 0.5) * b - 1, (i + 0.5) * b + 1]); let y = 0; for (const s of [1.2, 4.6]) { F.q('stone', 0, F.len, y, s); F.row('stone', s, s + 1.7, hs, 0.25, (a, b2) => { F.win('win', a, b2, s, s + 1.7, -0.25); stats.windows++; }); y = s + 1.7; } F.q('stone', 0, F.len, y, H - 1.8); band(F, H - 1.6); };
 
   function library() {
+    doubleDoor(libraryDoor, 0.09, 'CENTRAL LIBRARY');
     const H = 9.2, D = H - 0.85, tall = (F, h) => {
       const n = Math.max(1, Math.round(F.len / 4.6)), b = F.len / n, hs = []; for (let i = 0; i < n; i++) hs.push([(i + 0.5) * b - 1.15, (i + 0.5) * b + 1.15]);
       F.q('stone', 0, F.len, 0, 1); F.row('stone', 1, h - 2.3, hs, 0.35, (a, c) => F.q('green', a, c, 1, h - 2.3, -0.35, [0, 1, 2.3, h - 2.3])); F.q('stone', 0, F.len, h - 2.3, h); band(F, h - 2); band(F, 0.7);
@@ -323,6 +341,15 @@ export function createAcademicDetails({ mats: buildingMats, nightMats }) {
     const y = (p) => [p[0], p[1], p === R[2] ? 15.4 : 15.9], [A1, A2] = apex.map((a) => a);
     tri(y(R[0]), y(R[1]), A1); tri(y(R[1]), A2, A1); tri(y(R[1]), y(R[2]), A2); tri(y(R[2]), y(R[3]), A2); tri(y(R[3]), A1, A2); tri(y(R[3]), y(R[4]), A1); tri(y(R[4]), y(R[0]), A1);
     for (let i = 0; i < 5; i++) { const f = k.between(fan[(i + 1) % 5], fan[i], 15.9); f.q('cream', 0, f.len, 13.4, 15.95); }
+    doubleDoor(hallFront, 0.42, 'MAIN ENTRANCE');
+    // Enclose the end of the service canopy at the pointed end of the hall.
+    k.box('red', -383.99, -377, -89, -82.2, 0, 6.4);
+    doubleDoor(hallRear, 0, 'AUDITORIUM  /  REAR');
+    const [du, dv] = hallWalk.normal;
+    const porch = k.face([hallWalk.u - 1.9 * dv, hallWalk.v + 1.9 * du], hallWalk.normal, 3.8, 4);
+    porch.box('stone', 0, 3.8, 0, 3.5, -1.6, 0);
+    porch.box('coping', -0.2, 4, 3.4, 3.6, 0, 1.6);
+    doubleDoor(hallWalk, 0, 'AUDITORIUM');
     // porte-cochere over the service road at the far corner
     const pc = [-389, -374, -92, -80]; k.box('red', ...pc, 6.4, 8.6, { bottom: true, wear: 0 }); for (const [u, v] of [[-388.2, -91.2], [-388.2, -80.8]]) k.box('red', u - 0.7, u + 0.7, v - 0.7, v + 0.7, 0, 6.4);
   }

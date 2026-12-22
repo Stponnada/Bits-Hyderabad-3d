@@ -27,7 +27,21 @@ if (want.startsWith('b:')) {
 if (qs.has('warm')) { const t = performance.now(); await warmTextures(); console.info('warm', Math.round(performance.now() - t)); }
 const t1 = performance.now();
 const r = stage.open(want, qs.get('at') ? JSON.parse(qs.get('at')) : undefined); if (r.room.prompt) await stage.prepare();
-addEventListener('keydown', (e) => { if (e.code !== 'KeyE' || !r.room.prompt) return; const o = r.room.prompt(camera.position, player.yaw); if (o?.kind === 'door') r.room.toggle(o.door); });
+const hint = document.createElement('button');
+hint.style.cssText = 'position:fixed;left:50%;bottom:10%;transform:translateX(-50%);padding:12px 20px;background:#151719;color:white;border:1px solid #fafafa80;border-radius:8px;cursor:pointer';
+hint.hidden = true;
+if (!qs.has('shot')) document.body.appendChild(hint);
+function interact() {
+  const action = stage.interaction();
+  if (action?.kind === 'door') r.room.toggle(action.door);
+  if (action?.kind === 'link') {
+    const params = new URLSearchParams({ room: action.to, time });
+    if (action.spawn) params.set('at', JSON.stringify(action.spawn));
+    location.search = params.toString();
+  }
+}
+hint.onclick = () => { interact(); hint.blur(); };
+addEventListener('keydown', (e) => { if (!e.repeat && e.code === 'KeyE') interact(); });
 window.__stage = stage;
 const buildMs = Math.round(performance.now() - t1), clock = new THREE.Clock();
 window.__scene = r.scene; window.__camera = camera; window.__renderer = renderer;
@@ -38,5 +52,14 @@ window.__info = () => ({ room: r.def.id, fps, tris: renderer.info.render.triangl
 renderer.setAnimationLoop((now) => {
   stage.frame(Math.min(0.05, clock.getDelta()), now);
   n++; if (now - t0 > 700) { fps = Math.round((n * 1000) / (now - t0)); n = 0; t0 = now; }
+  if (hint.isConnected) {
+    const action = stage.interaction();
+    hint.hidden = !action || action.kind === 'exit';
+    if (!hint.hidden) {
+      hint.disabled = action.kind === 'wait';
+      const text = (hint.disabled ? '' : 'E · ') + action.text;
+      if (hint.textContent !== text) hint.textContent = text;
+    }
+  }
   window.__ready = true;
 });

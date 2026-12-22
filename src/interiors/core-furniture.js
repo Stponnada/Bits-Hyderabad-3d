@@ -51,16 +51,16 @@ export function hung(b, text, x, y, z, w, h, { ry = 0, bg, rods = 0 } = {}) {
 
 // ------------------------------------------------------------------ seating
 /** Black cushioned visitor chair on a cantilever sled frame (library, lobby). arms: plastic loops. */
-export function sledChair(b, { seat = blackFabric(), back = null, arms = false, plasticBack = false } = {}) {
+export function sledChair(b, { seat = blackFabric(), back = null, arms = false, plasticBack = false, compact = false } = {}) {
   const f = blackTube(), bk = back || (plasticBack ? black() : seat);
   pad(b, seat, 0.47, 0.45, 0.065, 0, 0.45, 0.02, { r: 0.09, nx: 6, nz: 6 });
   pad(b, bk, 0.45, 0.4, plasticBack ? 0.02 : 0.045, 0, 0.75, -0.235, { rx: PI / 2 - 0.17, dish: -0.035, crown: 0.01, r: 0.1, nx: 8, nz: 6 });
   for (const s of [-1, 1]) {
     const x = s * 0.235;
-    b.tube(f, [[x, 0.012, -0.22], [x, 0.012, 0.22], [x, 0.05, 0.25], [x, 0.4, 0.2], [x, 0.43, 0.15], [x, 0.43, -0.15], [x, 0.47, -0.2], [x * 0.92, 0.86, -0.27]], 0.0125, { steps: 24, seg: 7 });
+    b.tube(f, [[x, 0.012, -0.22], [x, 0.012, 0.22], [x, 0.05, 0.25], [x, 0.4, 0.2], [x, 0.43, 0.15], [x, 0.43, -0.15], [x, 0.47, -0.2], [x * 0.92, 0.86, -0.27]], 0.0125, { steps: compact ? 16 : 24, seg: compact ? 5 : 7 });
     if (arms) { b.tube(f, [[x, 0.43, 0.14], [x * 1.12, 0.62, 0.15], [x * 1.12, 0.655, 0.1], [x * 1.12, 0.655, -0.15], [x, 0.62, -0.23]], 0.011, { steps: 14, seg: 6 }); b.box(black(), 0.05, 0.028, 0.25, x * 1.12, 0.672, -0.02, { bevel: 0.012, seg: 2 }); }
   }
-  b.tube(f, [[-0.235, 0.012, -0.22], [0.235, 0.012, -0.22]], 0.0125, { seg: 7 }); b.box(f, 0.44, 0.02, 0.03, 0, 0.415, -0.1); b.box(f, 0.44, 0.02, 0.03, 0, 0.415, 0.12);
+  b.tube(f, [[-0.235, 0.012, -0.22], [0.235, 0.012, -0.22]], 0.0125, { steps: 1, seg: 7 }); b.box(f, 0.44, 0.02, 0.03, 0, 0.415, -0.1); b.box(f, 0.44, 0.02, 0.03, 0, 0.415, 0.12);
 }
 /** Low barrel tub chair on steel feet. */
 export function tubChair(b, { m = mat('leather', '#1d5fae') } = {}) {

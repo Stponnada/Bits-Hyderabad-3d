@@ -1,3 +1,5 @@
+import { rainFinish } from './monsoon-surfaces.js';
+import { lawnFountain } from './lawn-fountain.js';
 import * as THREE from 'three';
 import { groundRects, heightMods } from './world.js';
 import { noTreeZones, extraPlants, blob, merge, plantMaterials } from './plants.js';
@@ -6,13 +8,14 @@ import { Kit, academicMaterials, slabTex, metres } from './academic-kit.js';
 import { grassTex, canvasTex, rng } from './textures.js';
 import { groundMaterial } from './ground-detail.js';
 import { Geo } from './geo.js';
-import { hedgeLine, hedgeMesh } from './garden.js';
+import { hedgeLine, hedgeMesh } from './hedges.js';
 import { leafBall } from './flora/sprigs.js';
 
 // Central Lawns, the open stage, the sunken open-air theatre and the admin forecourt. Axes as in
 // academic-buildings.js: u towards the Rock Garden, v south. The lawns run u -283..-210, v -119..-46.
 const OAT = [-262.3, -233.6, -8.6, 11.6];       // open-air theatre, sunk 1.7 m between the lecture theatres
 const CU = -244.4, CV = -81.5;                  // where the two garden axes cross
+export const LAWN_CENTRE = acadWorld(CU, CV);
 const inOat = (x, z) => { const [u, v] = acadLocal(x, z); return u > OAT[0] && u < OAT[1] && v > OAT[2] && v < OAT[3]; };
 
 // called from prepareNab, before terrain, trees and roads are generated
@@ -35,6 +38,26 @@ export function prepareAcademicComplex(data) {
 }
 
 // sago palm: a low rosette of arching feather leaves
+// Cut individual leaflets into the existing instanced fronds.
+function cycadMap() {
+  return canvasTex(128, 384, (c) => {
+    const random = rng(716);
+    c.fillStyle = '#c4cc89';
+    c.fillRect(62, 0, 4, 384);
+    for (const side of [-1, 1]) {
+      for (let y = 370; y > 0; y -= 10) {
+        const tip = 64 + side * (47 + 16 * random());
+        c.fillStyle = random() < 0.5 ? '#e3ebcf' : '#c4dbbc';
+        c.beginPath();
+        c.moveTo(64, y);
+        c.quadraticCurveTo(tip, y - 18, tip, y - 42);
+        c.lineTo(64, y - 8);
+        c.fill();
+      }
+    }
+  }, { repeat: false });
+}
+
 function cycad() {
   const parts = [], r = rng(881);
   for (let i = 0; i < 26; i++) {
@@ -46,7 +69,7 @@ function cycad() {
   return merge(parts);
 }
 
-export function buildAcademicGrounds(scene, height) {
+export function buildAcademicGrounds(scene, height, env) {
   const g = new THREE.Group(), r = rng(2207), k = new Kit(acadWorld), mats = academicMaterials();
   const flatMat = (o) => new THREE.MeshStandardMaterial({ roughness: 0.95, ...o });
   const add = (geo, mat, cast = false) => { const m = new THREE.Mesh(geo, mat); m.castShadow = cast; m.receiveShadow = true; g.add(m); return m; };
@@ -68,7 +91,7 @@ float lwN(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(l
     c.fillStyle = '#5d6a35'; c.fillRect(0, 0, w, h); const q = rng(19);
     for (let i = 0; i < 5; i++) { const v = 150 + q() * 22, y = i * h / 5; c.fillStyle = `rgb(${v},${v - 9},${v - 24})`; c.fillRect(0, y + 5, w, h / 5 - 10); for (let j = 0; j < 260; j++) { c.fillStyle = `rgba(${q() < 0.6 ? '60,52,42' : '240,232,214'},${q() * 0.12})`; c.fillRect(q() * w, y + 5 + q() * (h / 5 - 12), 3, 2); } }
   });
-  const M2 = { ...mats, lawn, slat: flatMat({ map: slat }), slatx: flatMat({ map: slat }), stack: flatMat({ map: metres(slabTex(['#c9c5ba', '#bdb8ab', '#d2cec4', '#aba698'], 5, 14, 2211, { joint: 'rgba(70,66,58,.6)' }), 2.2) }), blue: flatMat({ color: '#27418f', roughness: 0.6 }) };
+  const M2 = { ...mats, lawn, slat: rainFinish(flatMat({ map: slat }), 'slat'), slatx: flatMat({ map: slat }), stack: flatMat({ map: metres(slabTex(['#c9c5ba', '#bdb8ab', '#d2cec4', '#aba698'], 5, 14, 2211, { joint: 'rgba(70,66,58,.6)' }), 2.2) }), blue: flatMat({ color: '#27418f', roughness: 0.6 }) };
   k.flat('lawn', -283.2, -209.6, -119, -45.6, 0.03);
   const path = (u0, u1, v0, v1, along) => { const A = k.P(u0, v1, 0.075), B = k.P(u1, v1, 0.075), C = k.P(u1, v0, 0.075), D = k.P(u0, v0, 0.075), L = (along === 'v' ? v1 - v0 : u1 - u0) / 2.4; along === 'v' ? k.B('slat').quad(A, B, C, D, [0, 1, 0], 0, 0, 1, L) : k.B('slat').quad(B, C, D, A, [0, 1, 0], 0, 0, 1, L); };
   for (const s of [-1, 1]) {
@@ -93,12 +116,25 @@ float lwN(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(l
   const cy = [];
   for (let v = -116; v < -48; v += 2.5) if (Math.abs(v - CV) > 4) cy.push([CU, v]); for (let u = -278; u < -214; u += 2.5) if (Math.abs(u - CU) > 4) cy.push([u, CV]);
   for (const [u, v] of [[-278, -88], [-278, -75], [-275, -90], [-275, -73]]) cy.push([u, v, 0.45]);
-  const { solid } = plantMaterials(), cyMat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.75 });
+  const { solid } = plantMaterials(), cyMat = new THREE.MeshStandardMaterial({ map: cycadMap(), alphaTest: 0.38, vertexColors: true, side: THREE.DoubleSide, roughness: 0.75 });
   const shade = (m) => { m.receiveShadow = false; return m; };
   shade(inst(cycad(), cyMat, cy, ([u, v, y = 0.05], d) => { d.position.set(...k.P(u, v, y)); d.rotation.y = r() * 6.3; d.scale.setScalar(0.85 + r() * 0.4); }));
   // low clipped hedge, potted shrubs and bougainvillea in front of the colonnades; fence posts between
   const hg = new Geo(), W = (p) => acadWorld(...p), H = (a, b, w = 0.9, h = 0.85, c = '#5d8438', c2 = '#33502a') => hedgeLine(hg, [W(a), W(b)], w, h, c, c2, height, null, 0.06);
   for (const [a, b] of [[[-274.5, -117.3], [-250.5, -117.3]], [[-238.3, -117.3], [-217.5, -117.3]], [[-274.5, -47.4], [-250.5, -47.4]], [[-238.3, -47.4], [-217.5, -47.4]], [[-281.8, -110], [-281.8, -99]], [[-281.8, -61], [-281.8, -54.5]]]) H(a, b);
+  // The fountain sits on the crossing, directly opposite the blue stage sign.
+  const fountain = lawnFountain(env);
+  const [cx, cz] = LAWN_CENTRE;
+  fountain.position.set(cx, 0, cz);
+  g.add(fountain);
+  const border = Array.from({ length: 49 }, (_, i) => {
+    const a = i * Math.PI / 24;
+    return [cx + 2.38 * Math.sin(a), cz + 2.38 * Math.cos(a)];
+  });
+  hedgeLine(hg, border, 0.56, 0.5, '#688b3c', '#2a4820', height, null, 0.08);
+  border.forEach(([x, z], i) => {
+    if (i % 3 === 1) leafBall(x, 0.48, z, 0.28, 0.13, '#557a32', { flower: '#ef3555', flowers: 0.24, size: 0.13 });
+  });
   const pots = [], tubs = ['#a98a74', '#b59a84', '#9d7f6b'];
   const line = (a, b, n) => { for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; pots.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); } };
   line([-274, -115.2], [-250, -115.2], 9); line([-238, -115.2], [-218, -115.2], 8); line([-274, -49.5], [-250, -49.5], 8); line([-238, -49.5], [-218, -49.5], 7); line([-279, -109], [-279, -90], 6); line([-279, -73], [-279, -55], 6); line([-214, -111], [-214, -100], 4); line([-214, -65], [-214, -55], 3);

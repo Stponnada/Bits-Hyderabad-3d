@@ -160,7 +160,7 @@ function scatter(geo, spacing) {
   return { pts: new Float32Array(out), area: a };
 }
 
-function voxelise(group, bounds, budget = MAX_CELLS) {
+function voxelise(group, bounds, budget = MAX_CELLS, splitY) {
   group.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(group), pad = 0.45;
   box.min.x = Math.max(box.min.x, bounds[0] - pad); box.min.z = Math.max(box.min.z, bounds[1] - pad); box.max.x = Math.min(box.max.x, bounds[2] + pad); box.max.z = Math.min(box.max.z, bounds[3] + pad);
@@ -194,10 +194,12 @@ function voxelise(group, bounds, budget = MAX_CELLS) {
   // group emitting samples into patches by position and facing
   let bin = 0.65, patches;
   for (;;) {
+    // Keep lights on different storeys separate even when the spatial bins
+    // grow wider than a storey. Otherwise their centroid can land in a slab.
     patches = new Map();
     for (let i = 0; i < emit.length; i += 10) {
       const ax = Math.abs(emit[i + 3]), ay = Math.abs(emit[i + 4]), az = Math.abs(emit[i + 5]), d = ay >= ax && ay >= az ? (emit[i + 4] > 0 ? 0 : 1) : ax >= az ? (emit[i + 3] > 0 ? 2 : 3) : emit[i + 5] > 0 ? 4 : 5;
-      const key = `${Math.floor(emit[i] / bin)},${Math.floor(emit[i + 1] / bin)},${Math.floor(emit[i + 2] / bin)},${d}`;
+      const key = `${emit[i + 1] >= splitY ? 1 : 0},${Math.floor(emit[i] / bin)},${Math.floor(emit[i + 1] / bin)},${Math.floor(emit[i + 2] / bin)},${d}`;
       let e = patches.get(key); if (!e) patches.set(key, e = { p: [0, 0, 0], n: [0, 0, 0], a: 0, c: [0, 0, 0] });
       const a = emit[i + 6], lum = emit[i + 7] + emit[i + 8] + emit[i + 9], w = a * lum; e.w = (e.w || 0) + w; e.a += a;
       for (let k = 0; k < 3; k++) { e.p[k] += emit[i + k] * w; e.n[k] += emit[i + 3 + k] * w; e.c[k] += emit[i + 7 + k] * a; }
@@ -348,7 +350,7 @@ export function setDaylight(group, time = 'day', lamps = 1) {
 export function lightRoom(renderer, scene, room, time = 'day', { bay = false, lamps = 1, sun = null } = {}) {
   const t0 = performance.now(), U = (room.lightU ||= makeU()), skin = (room.skin ||= makeSkin(U, bay));
   skin.apply(room.group); setDaylight(room.group, time, lamps); U.rGain.value = 1; U.rFold.value = room.fold ? 1 : 0;
-  const V = voxelise(room.group, room.bounds, room.cells), t1 = performance.now(), S = solve(renderer, V, sun);
+  const V = voxelise(room.group, room.bounds, room.cells, room.lightSplitY), t1 = performance.now(), S = solve(renderer, V, sun);
   U.rSun.value.set(0, 0, 0, 0); if (sun) { U.rSun.value.copy(sun.dir); U.rSunCol.value.copy(sun.color); sun.windows.forEach((w, i) => U.rWin.value[i].copy(w)); }
   const pm = (pmrem ||= new THREE.PMREMGenerator(renderer));
   if (!black) { const s = new THREE.Scene(); s.background = new THREE.Color(0); black = pm.fromScene(s); }
@@ -379,7 +381,8 @@ export function createMirror(renderer) {
     /** Call once a frame before the main pass. exposure: the room's tone-mapping exposure. */
     render(scene, camera, room, exposure, on) {
       renderer.getDrawingBufferSize(size); SHARED.rRes.value.copy(size); SHARED.rCap.value = 2.6 / exposure;
-      const h = room.mirrorY || 0;
+      const h = room.mirrorAt ? room.mirrorAt(camera.position) : room.mirrorY || 0;
+      if (room.mirrorAt) room.lightU.rMirrorY.value = h;
       if (!on || room.mirror === false || camera.position.y <= h) { SHARED.rMirrorOn.value = 0; return; }
       const w = Math.round(size.x * 0.5), v = Math.round(size.y * 0.5); if (rt.width !== w || rt.height !== v) rt.setSize(w, v);
       cam.fov = camera.fov; cam.aspect = camera.aspect; cam.near = camera.near; cam.far = camera.far; cam.updateProjectionMatrix();

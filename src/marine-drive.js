@@ -1,3 +1,4 @@
+import { spatialBatches } from './spatial-batches.js';
 import { clearOfPaving, clipPaving } from './landscape-paving.js';
 import * as THREE from 'three';
 import { Geo, addFlatPoly, addRibbon, bbox, pip, distToPoly } from './geo.js';
@@ -69,7 +70,19 @@ export function buildMarineDrive(scene) {
   for(let i=1;i<L.palms.length;i++){const a=L.palms[i-1],b=L.palms[i],n=Math.round(Math.hypot(b[0]-a[0],b[1]-a[1])/1.25);for(let k=0;k<n;k++)shrubs.push({x:a[0]+(b[0]-a[0])*k/n,z:a[1]+(b[1]-a[1])*k/n,s:.62+random()*.16,c:random()<.5?'#5f7a3a':'#6f8a42',median:true});}
   const unit=merge([{geo:blob(1,1,.65,304,'#ffffff','#b4b4b4',.25),up:.8,uvWorld:true}]);
   const object=new THREE.Object3D(),color=new THREE.Color();
-  const instances=(items,geo,mat,position)=>{const m=new THREE.InstancedMesh(geo,mat,items.length);items.forEach((p,i)=>{position(p);object.rotation.y=i*2.4;object.updateMatrix();m.setMatrixAt(i,object.matrix);m.setColorAt(i,color.set(p.c));});m.castShadow=true;m.receiveShadow=true;m.computeBoundingSphere();group.add(m);};
+  const instances = (items, geo, mat, position) => {
+    for (const ids of spatialBatches(items, 220)) {
+      const m = new THREE.InstancedMesh(geo, mat, ids.length);
+      ids.forEach((id, i) => {
+        const p = items[id];
+        position(p); object.rotation.y = id * 2.4; object.updateMatrix();
+        m.setMatrixAt(i, object.matrix); m.setColorAt(i, color.set(p.c));
+      });
+      m.castShadow = m.receiveShadow = true;
+      m.computeBoundingSphere(); m.boundingSphere.radius += 1;
+      group.add(m);
+    }
+  };
   const clearShrubs=shrubs.filter(p=>p.median||clearOfPaving(L.paving,p.x,p.z,p.pot?1:Math.max(.85,p.s*1.4)));
   const retainedPlants=new Set(clearShrubs);
   const clearFlowers=flowers.filter(p=>retainedPlants.has(p.plant)&&clearOfPaving(L.paving,p.x,p.z,p.s+.15));

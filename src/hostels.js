@@ -1,3 +1,4 @@
+import { hostelSteps } from './hostel-grade.js';
 import { leafBall } from './flora/sprigs.js';
 import * as THREE from 'three';
 import { Geo, pip } from './geo.js';
@@ -42,7 +43,7 @@ export function stairHeight(x, z) {
     if (Math.abs(v) > e.W / 2 - 0.3 || u < 0 || u > e.D + e.run) continue;
     return u < e.D ? e.lift : e.lift - RISER * Math.ceil((u - e.D) / e.tread);
   }
-  return 0;
+  return hostelSteps(x, z);
 }
 
 function doorTex() {
@@ -138,7 +139,7 @@ export function buildHostels(scene, data, height, env) {
     spots.forEach((s, i) => { d.position.set(s[0], 0.05, s[1]); d.rotation.set(0, -s[2], (r() - 0.5) * 0.25); d.updateMatrix(); im.setMatrixAt(i, d.matrix); im.setColorAt(i, col.set(cols[Math.floor(r() * cols.length)])); });
     im.castShadow = true; g.add(im);
   }
-  buildHostelGrounds(scene, height);
+  buildHostelGrounds(scene, height, env);
   scene.add(g);
   return g;
 }

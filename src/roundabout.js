@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { Geo, addFlatPoly } from './geo.js';
 import { rng, canvasTex, paverTex, grassTex, plainTex } from './textures.js';
 import { blob, merge, plantMaterials, extraPlants, noTreeZones } from './plants.js';
-import { hedgeLine, hedgeMesh } from './garden.js';
+import { hedgeLine, hedgeMesh } from './hedges.js';
 import { leafBall } from './flora/sprigs.js';
 
 // Entrance roundabout just inside the main gate (centre and radius of the mapped ring road)

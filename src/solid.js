@@ -22,10 +22,19 @@ function addWall(seen, x0, z0, x1, z1, lo, hi) {
 const edges = [];
 /** Keep walkers out of a hollow that has no wall of its own, such as a swimming pool: outline [[x, z], ...], up to height h. */
 export function keepOut(outline, h) { edges.push([outline, h]); }
-/** Read the scene once, after everything is built. footprints: [{ outer, holes, h, bb }]. */
-export function buildSolids(scene, footprints) {
+/** Read the scene, after everything is built. footprints: [{ outer, holes, h, bb }]. only(object): which top-level objects count (all). */
+export function buildSolids(scene, footprints, only = () => true) {
+  W = []; F = []; for (const m of [walls, floors, prints]) m.clear();
   const t0 = performance.now(), seen = new Map(), p = new Float64Array(9); scene.updateMatrixWorld(true);
   const visit = (o) => {
+    // The LED arm overhangs the lane. Only the shaft is solid at street level.
+    for (const { x, z } of o.userData.poles || []) {
+      for (let j = 0; j < 8; j++) {
+        const a = j * Math.PI / 4, b = (j + 1) * Math.PI / 4;
+        addWall(seen, x + .085 * Math.cos(a), z + .085 * Math.sin(a),
+          x + .085 * Math.cos(b), z + .085 * Math.sin(b), 0, 6.6);
+      }
+    }
     if (SKIP.test(o.name)) return; for (const c of o.children) visit(c);
     const m = [].concat(o.material || [])[0]; if (!o.isMesh || !m || LEAF.test(o.name + ' ' + (m.name || ''))) return;
     const P = o.geometry.attributes.position?.array, I = o.geometry.index?.array, st = o.geometry.attributes.position?.isInterleavedBufferAttribute ? 0 : 3; if (!P || !st) return;
@@ -36,7 +45,7 @@ export function buildSolids(scene, footprints) {
       face(p, seen);
     }
   };
-  for (const c of scene.children) visit(c);
+  for (const c of scene.children) if (only(c)) visit(c);
   outlines = footprints; footprints.forEach((f, i) => { for (let a = Math.floor(f.bb[0] / 16); a <= Math.floor(f.bb[2] / 16); a++) for (let c = Math.floor(f.bb[1] / 16); c <= Math.floor(f.bb[3] / 16); c++) { const k = a * 8192 + c; if (!prints.has(k)) prints.set(k, []); prints.get(k).push(i); } for (const r of [f.outer, ...f.holes]) r.forEach((q, j) => { const s = r[(j + 1) % r.length]; addWall(seen, q[0], q[1], s[0], s[1], -60, f.h + 1.4); }); });
   for (const [r, h] of edges) r.forEach((q, j) => { const s = r[(j + 1) % r.length]; addWall(seen, q[0], q[1], s[0], s[1], -60, h); });
   W = Float32Array.from(W); F = Float32Array.from(F);
@@ -110,3 +119,29 @@ export function clearSpot(x, z, eye, feet) {
   return [x, z];
 }
 export const stuck = (x, z, eye, feet) => !!inside(x, z, eye) || tight(x, z, feet == null ? eye - 0.7 : feet + STEP, eye + HEAD);
+
+// Test real wall segments against the rotating chassis. The axes of the
+// rectangle plus the segment normal form a complete separating-axis test.
+export function cartHitsWall(x, z, yaw, ground) {
+  if (inside(x, z, ground + 1)) return true;
+  const c = Math.cos(yaw), s = Math.sin(yaw), width = .79, length = 1.35;
+  const rx = Math.abs(c) * width + Math.abs(s) * length;
+  const rz = Math.abs(s) * width + Math.abs(c) * length;
+  for (let a = Math.floor((x - rx) / CELL); a <= Math.floor((x + rx) / CELL); a++) {
+    for (let b = Math.floor((z - rz) / CELL); b <= Math.floor((z + rz) / CELL); b++) {
+      const list = walls.get(a * 8192 + b);
+      if (!list) continue;
+      for (const i of list) {
+        const q = i * 6;
+        if (W[q + 5] <= ground + .28 || W[q + 4] > ground + 2.06) continue;
+        const dx = (W[q + 2] - W[q]) / 2, dz = (W[q + 3] - W[q + 1]) / 2;
+        const mx = W[q] + dx - x, mz = W[q + 1] + dz - z;
+        const u = dx*c - dz*s, v = dx*s + dz*c;
+        const U = mx*c - mz*s, V = mx*s + mz*c;
+        if (Math.abs(U) > width + Math.abs(u) || Math.abs(V) > length + Math.abs(v)) continue;
+        if (Math.abs(U*v - V*u) <= width*Math.abs(v) + length*Math.abs(u)) return true;
+      }
+    }
+  }
+  return false;
+}

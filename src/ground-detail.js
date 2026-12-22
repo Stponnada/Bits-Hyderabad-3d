@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { bbox, pip } from './geo.js';
 import { rng } from './textures.js';
 import { hookSurface, groundNoise, turfPack, soilPack, PACK_METRES } from './surfaces.js';
+import { LAYERS, understoryLayer, maskPavedMeshes } from './understory.js';
 
 // What grows where, as one 2048 px map over the campus (about 0.6 m per texel, softened in the shader):
 //   R  leaf litter and bare soil under trees
@@ -32,6 +33,7 @@ const roadWidth = (road, data) => {
 };
 
 export function prepareGroundDetail(data, roundabout, gate) {
+  poolCorner = data.areas.find((a) => a.kind === 'pool')?.pts[0];
   const b = bbox(data.boundary), extent = [b[0] - 50, b[1] - 50, b[2] + 50, b[3] + 50];
   const main = layer(extent), cover = layer(extent), { g } = main;
   g.globalCompositeOperation = 'lighter';
@@ -127,6 +129,16 @@ vec4 ecology(vec3 picture, vec3 f, vec3 broad, vec3 mid) {
   float fresh = mix(0.34 + bright * 0.16, 0.66, tended) + (broad.g - 0.5) * 1.9 + (mid.r - 0.5) * 0.7 - f.g * 0.35;
   return vec4(clamp(cover, 0.0, 1.0), clamp(fresh, 0.0, 1.0), tended, canopy * campus);
 }
+// Irregular thickets, a few metres to a few strides across, that close over bare untended earth. 0..1
+float undergrowth(vec3 f, vec4 eco, vec3 broad, vec3 mid) {
+  float patchy = smoothstep(0.42, 0.57, broad.r * 0.35 + broad.b * 0.35 + mid.r * 0.30);
+  return patchy * smoothstep(0.1, 0.35, f.b) * (1.0 - eco.z) * (1.0 - 0.45 * eco.w);
+}
+// they reach up to tree roots, walls and kerbs, where the plain ecology would leave worn soil
+vec4 overgrow(vec4 eco, float lush, vec3 f) {
+  eco.x = min(1.0, eco.x + lush * (0.40 + 0.24 * f.r + 0.26 * f.g)); eco.y = min(1.0, eco.y + lush * 0.30);
+  return eco;
+}
 vec3 grassColor(float fresh, float tone) {
   vec3 straw = vec3(0.335, 0.250, 0.128), olive = vec3(0.180, 0.176, 0.060), lush = vec3(0.092, 0.146, 0.034);
   vec3 c = mix(mix(straw, olive, smoothstep(0.05, 0.5, fresh)), lush, smoothstep(0.42, 0.95, fresh));
@@ -145,9 +157,11 @@ const uniforms = () => ({
 // options.dry (0..1) thins a worn sports field towards straw and bare laterite.
 export function groundMaterial(material, painted = false, { dry = 0, bare = 0, pale = 0 } = {}) {
   if (!field) return material;
+  // only the open terrain is overgrown; dirt paths, courts and tracks are kept bare by use
+  const grow = painted && !dry && !bare && material.color.getHex() === 0xffffff ? 1 : 0;
   return hookSurface(material, {
-    key: `ground-${painted ? 'terrain' : 'lawn'}-v2`, uniforms: { ...uniforms(), uDry: { value: dry }, uBare: { value: new THREE.Vector2(bare, pale) } },
-    decl: `${ECOLOGY} uniform sampler2D uTurf; uniform sampler2D uSoil; uniform float uDry; uniform vec2 uBare; vec2 groundSlope; float groundRough;`,
+    key: `ground-${painted ? 'terrain' : 'lawn'}-v3`, uniforms: { ...uniforms(), uGrow: { value: grow }, uDry: { value: dry }, uBare: { value: new THREE.Vector2(bare, pale) } },
+    decl: `${ECOLOGY} uniform sampler2D uTurf; uniform sampler2D uSoil; uniform float uDry, uGrow; uniform vec2 uBare; vec2 groundSlope; float groundRough;`,
     color: `
     { vec2 gp = vSurfP.xz, gx = dFdx(gp), gy = dFdy(gp); float gd = length(vViewPosition);
       vec3 broad = texture2D(uSurfNoise, gp / 67.0 + 0.21).rgb, mid = texture2D(uSurfNoise, gp / 9.7).rgb, fine = texture2D(uSurfNoise, gp / 1.35).rgb;
@@ -158,6 +172,7 @@ export function groundMaterial(material, painted = false, { dry = 0, bare = 0, p
         tint *= vColor.rgb;
       #endif`}
       vec4 eco = ecology(picture, f, broad, mid);
+      eco = overgrow(eco, uGrow * undergrowth(f, eco, broad, mid), f);
       eco.x -= uDry * (0.36 + 0.5 * (broad.b - 0.35)) + uBare.x; eco.y -= uDry * 0.42;
       float detail = 1.0 - smoothstep(38.0, 95.0, gd);
       vec4 tu = vec4(0.5, 0.5, 0.50, 0.28), so = vec4(0.5, 0.5, 0.47, 0.12);
@@ -201,7 +216,7 @@ export function groundMaterial(material, painted = false, { dry = 0, bare = 0, p
 
 // Lawn meshes built elsewhere with a plain grassTex() map get the same turf, unless their
 // builder has already given them a shader of its own.
-function adoptLawns(scene) {
+export function adoptLawns(scene) {
   const seen = new Set(), plain = new THREE.Material().onBeforeCompile.toString();
   scene.traverse((o) => {
     for (const m of [].concat(o.material || [])) {
@@ -214,6 +229,20 @@ function adoptLawns(scene) {
 }
 
 // ------------------------------------------------------------------ standing grass
+// Standing grass assumes level ground. One rectangle of banks may hand over its heights (metres, one sample a
+// metre from corner `o` along the unit axes u and v) and where turf is open, and grass then grows on them too.
+const bank = { map: { value: null }, at: { value: new THREE.Vector4(1e6, 1e6, 1, 1) }, axes: { value: new THREE.Vector4(1, 0, 0, 1) } };
+export function growOnBanks({ o, u, v, len, wid }, sample) {
+  const w = len + 1, h = wid + 1, data = new Uint16Array(w * h * 2);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const [y, open] = sample(i, j); data[(j * w + i) * 2] = THREE.DataUtils.toHalfFloat(y); data[(j * w + i) * 2 + 1] = THREE.DataUtils.toHalfFloat(open ? 1 : 0);
+  }
+  bank.map.value?.dispose();
+  const t = bank.map.value = new THREE.DataTexture(data, w, h, THREE.RGFormat, THREE.HalfFloatType);
+  t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
+  bank.at.value.set(o[0], o[1], len, wid); bank.axes.value.set(u[0], u[1], v[0], v[1]);
+}
+const overBank = (p) => { const { x, y, z, w } = bank.at.value, a = bank.axes.value, dx = p.x - x, dz = p.z - y, i = dx * a.x + dz * a.y, j = dx * a.z + dz * a.w; return i > -38 && i < z + 38 && j > -38 && j < w + 38; };
 // Two wrapped grids of tufts travel with the viewer; every tuft's place, size and colour comes from
 // the maps above, so nothing is stored per campus square and lawns and waste ground differ by themselves.
 const patches = [];
@@ -235,9 +264,17 @@ function tuft(random, blades, spread, wide) {
   g.setAttribute('aTip', new THREE.Float32BufferAttribute(tips, 2)); g.setIndex(indices);
   return g;
 }
+// Courts, plots and garden walks that builders added after the maps were first drawn.
+function markLateGrounds(data) {
+  const c = field.cover.g; c.fillStyle = c.strokeStyle = '#fff';
+  for (const a of data.areas) if (!['grass', 'park'].includes(a.kind)) { path(c, a.pts); c.fill(); }
+  for (const road of data.roads) if (road.garden) { c.lineWidth = (road.w || 3) + 0.5; path(c, road.pts, road.closed); c.stroke(); }
+}
 export function buildGroundCover(scene, height, data) {
   if (!field) return;
   adoptLawns(scene);
+  markLateGrounds(data);
+  maskPavedMeshes(scene, field.cover.g, field.extent);
   // loose grass assumes level ground; keep it off every locally raised or sunken spot
   const c = field.cover.g, b = bbox(data.boundary); c.fillStyle = '#fff';
   for (let x = b[0]; x < b[2]; x += 5) for (let z = b[1]; z < b[3]; z += 5) if (Math.abs(height(x, z)) > 0.02) c.fillRect(x - 2.9, z - 2.9, 5.8, 5.8);
@@ -248,13 +285,15 @@ export function buildGroundCover(scene, height, data) {
     const geometry = new THREE.InstancedBufferGeometry().copy(tuft(random, blades, spread, wide));
     const cells = [], step = half * 2 / per;
     for (let i = 0; i < per; i++) for (let j = 0; j < per; j++) cells.push((i + random()) * step, (j + random()) * step, random(), random());
-    geometry.setAttribute('aCell', new THREE.InstancedBufferAttribute(new Float32Array(cells), 4));
+    const source = new Float32Array(cells);
+    const visible = new THREE.InstancedBufferAttribute(source.slice(), 4).setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute('aCell', visible);
     geometry.instanceCount = per * per;
     const material = new THREE.MeshStandardMaterial({ roughness: 0.9, side: THREE.DoubleSide });
     material.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, uniforms(), { uSurfNoise: { value: groundNoise() }, uGrassTime: grassTime, uCover: { value: field.cover.texture }, uEye: eye, uHalf: { value: half }, uInner: { value: half > 20 ? 9.5 : 0 } });
+      Object.assign(shader.uniforms, uniforms(), { uSurfNoise: { value: groundNoise() }, uGrassTime: grassTime, uCover: { value: field.cover.texture }, uEye: eye, uHalf: { value: half }, uInner: { value: half > 20 ? 9.5 : 0 }, uBank: bank.map, uBankAt: bank.at, uBankAxes: bank.axes });
       shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
-        attribute vec4 aCell; attribute vec2 aTip; uniform float uGrassTime, uHalf, uInner; uniform vec3 uEye; uniform sampler2D uCover, uSurfNoise; varying vec3 vBlade;
+        attribute vec4 aCell; attribute vec2 aTip; uniform float uGrassTime, uHalf, uInner; uniform vec3 uEye; uniform vec4 uBankAt, uBankAxes; uniform sampler2D uCover, uSurfNoise, uBank; varying vec3 vBlade;
         ${ECOLOGY}`)
         .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normalize(vec3(normal.x * 0.5, 1.0, normal.z * 0.5));')
         .replace('#include <begin_vertex>', `
@@ -263,35 +302,84 @@ export function buildGroundCover(scene, height, data) {
         vec3 f = fieldAt(at);
         vec2 iuv = (at - uImageExtent.xy) / (uImageExtent.zw - uImageExtent.xy), fuv = (at - uFieldExtent.xy) / (uFieldExtent.zw - uFieldExtent.xy);
         vec3 broad = texture2D(uSurfNoise, at / 67.0 + 0.21).rgb, mid = texture2D(uSurfNoise, at / 9.7).rgb, fine = texture2D(uSurfNoise, at / 1.35).rgb;
-        vec4 eco = ecology(texture2D(uGroundImage, vec2(iuv.x, 1.0 - iuv.y)).rgb, f, broad, mid);
+        // on a bank the lawn is a mesh of its own: match its turf and stand on its slope
+        vec2 cell = vec2(dot(at - uBankAt.xy, uBankAxes.xy), dot(at - uBankAt.xy, uBankAxes.zw)), bankY = vec2(0.0);
+        if (cell.x > 0.0 && cell.y > 0.0 && cell.x < uBankAt.z && cell.y < uBankAt.w) bankY = texture2D(uBank, (cell + 0.5) / (uBankAt.zw + 1.0)).rg;
+        float onBank = smoothstep(0.7, 0.98, bankY.y);
+        if (onBank > 0.0) f.b = 1.0;
+        vec4 eco = ecology(onBank > 0.0 ? vec3(0.13, 0.25, 0.05) : texture2D(uGroundImage, vec2(iuv.x, 1.0 - iuv.y)).rgb, f, broad, mid);
+        float lush = undergrowth(f, eco, broad, mid); eco = overgrow(eco, lush, f);
         float grows = smoothstep(0.02, 0.24, eco.x - (fine.r * 0.42 + fine.g * 0.30 + mid.b * 0.16 + 0.13));
-        grows *= 1.0 - smoothstep(0.2, 0.5, texture2D(uCover, vec2(fuv.x, 1.0 - fuv.y)).r);
+        grows *= max(onBank, 1.0 - smoothstep(0.2, 0.5, texture2D(uCover, vec2(fuv.x, 1.0 - fuv.y)).r));
         grows *= step(0.15, f.b) * step(aCell.z, 0.35 + 0.65 * eco.x);
         grows *= (1.0 - smoothstep(uHalf * 0.62, uHalf * 0.97, away)) * smoothstep(uInner, uInner + 1.5, away + 0.001);
-        float tall = mix(0.10 + 0.13 * aCell.w * aCell.w, 0.026 + 0.026 * aCell.w, eco.z);
+        float tall = mix(0.10 + 0.13 * aCell.w * aCell.w, 0.026 + 0.026 * aCell.w, eco.z) + lush * (0.03 + 0.11 * aCell.z);
         float ca = cos(aCell.w * 40.0), sa = sin(aCell.w * 40.0); mat2 turn = mat2(ca, sa, -sa, ca);
         vec3 transformed = vec3(turn * position.xz, position.y * tall).xzy;
         vec2 lean = turn * normal.xz * tall;
         lean += vec2(0.10, 0.05) * tall * position.y * position.y * sin(uGrassTime * 1.7 + at.x * 0.5 + at.y * 0.35 + aCell.z * 2.0);
         transformed.xz += lean; transformed *= step(0.02, grows) * (0.45 + 0.55 * grows);
-        transformed += vec3(at.x, 0.004, at.y);
+        transformed += vec3(at.x, 0.004 + (onBank > 0.0 ? bankY.x : 0.0), at.y);
         float fresh = clamp(eco.y + (fine.g - 0.5) * 0.34 + (aTip.y - 0.5) * 0.4, 0.0, 1.0);
         vBlade = grassColor(fresh, 0.30 + 0.42 * aTip.x + 0.14 * (aTip.y - 0.5)) * (0.80 + 0.40 * mid.g) * (0.90 + 0.20 * broad.g);`);
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBlade;')
         .replace('#include <color_fragment>', 'diffuseColor.rgb = vBlade;')
         .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');
     };
-    material.customProgramCacheKey = () => 'standing-grass-v2';
+    material.customProgramCacheKey = () => 'standing-grass-v4';
     const mesh = new THREE.Mesh(geometry, material);
     mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.castShadow = false;
-    patches.push(mesh); grassGroup.add(mesh);
+    patches.push({ mesh, half, inner: half > 20 ? 9.27 ** 2 : 0, ceiling: half > 20 ? 26 : 9, source, visible }); grassGroup.add(mesh);
+  }
+  const shared = { ecology: ECOLOGY, uniforms: () => ({ ...uniforms(), uSurfNoise: { value: groundNoise() }, uGrassTime: grassTime, uCover: { value: field.cover.texture }, uEye: eye }) };
+  for (const layer of LAYERS) {
+    const patch = understoryLayer(layer, shared);
+    patches.push({ ...patch, half: layer.half, inner: 0, ceiling: layer.ceiling }); grassGroup.add(patch.mesh);
   }
   grassGroup.visible = false;
   scene.add(grassGroup);
 }
 
+// Compact the wrapped grids before submitting them. The shader still uses
+// the original seeds and world positions. Its outermost 3% fades to zero.
+const grassView = new THREE.Frustum(), projection = new THREE.Matrix4();
+const lastEye = new THREE.Vector3(Infinity, 0, 0), lastRotation = new THREE.Quaternion();
+const lastProjection = new THREE.Matrix4();
+let poolCorner;
 export function updateGroundCover(camera, now) {
-  grassTime.value = now * 0.001; eye.value.copy(camera);
+  const p = camera.position;
+  grassTime.value = now * 0.001; eye.value.copy(p);
   if (!grassGroup) return;
-  grassGroup.visible = camera.y < 26; if (patches[0]) patches[0].visible = camera.y < 9;
+  grassGroup.visible = p.y < 26;
+  if (!grassGroup.visible) return;
+  for (const patch of patches) patch.mesh.visible = p.y < patch.ceiling;
+  // A 1.4 m guard covers tuft reach (<0.5 m), 0.2 m of travel and
+  // 0.01 radians of rotation at the far edge of the 38 m grid.
+  if (lastEye.distanceToSquared(p) < 0.04 && Math.abs(lastRotation.dot(camera.quaternion)) > 0.999988 &&
+      lastProjection.equals(camera.projectionMatrix)) return;
+  lastEye.copy(p); lastRotation.copy(camera.quaternion); lastProjection.copy(camera.projectionMatrix);
+  camera.updateMatrixWorld();
+  grassView.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  // The pool captures all six directions, including behind the viewer.
+  const reflect = poolCorner && Math.hypot(p.x - poolCorner[0], p.z - poolCorner[1]) < 110;
+  const banks = overBank(p) ? 7 : 0;              // grass there stands metres above or below the level the test assumes
+  for (const { mesh, half, inner, source, visible } of patches) {
+    const width = half * 2, outer = (half * 0.97 + 0.22) ** 2;
+    let n = 0;
+    cell: for (let i = 0; i < source.length; i += 4) {
+      const u = source[i] - p.x, v = source[i + 1] - p.z;
+      const dx = u - width * Math.floor(u / width) - half;
+      const dz = v - width * Math.floor(v / width) - half;
+      const d2 = dx * dx + dz * dz;
+      if (d2 > outer || d2 < inner) continue;
+      if (!reflect) for (const plane of grassView.planes) {
+        const a = plane.normal;
+        if (a.x * (p.x + dx) + a.z * (p.z + dz) + plane.constant < -1.4 - banks * Math.abs(a.y)) continue cell;
+      }
+      for (let j = 0; j < 4; j++) visible.array[n++] = source[i + j];
+    }
+    mesh.geometry.instanceCount = n / 4;
+    visible.clearUpdateRanges();
+    if (n) { visible.addUpdateRange(0, n); visible.needsUpdate = true; }
+  }
 }

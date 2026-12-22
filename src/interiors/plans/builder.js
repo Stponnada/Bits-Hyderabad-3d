@@ -108,12 +108,14 @@ export function buildFloor(F, { roomById }) {
     const g = q.small.mesh(); for (const [k, at] of q.items) { let p = protos.get(k); if (!p) { const [t, v] = k.split('|'); protos.set(k, (p = proto(t, +v).pieces())); } const ms = at.map((a) => xf(...a)); for (const { material, geometry } of p) { const im = new THREE.InstancedMesh(geometry, material, ms.length); ms.forEach((m, i) => im.setMatrixAt(i, m)); im.computeBoundingSphere(); g.add(im); } }
     group.add(g); if (q.n) far.push([g, q.x / q.n, q.z / q.n]);
   }
-  // the stage does not pass the camera to update(), so a tiny mesh reads it while drawing; distant furniture is switched off
-  const eye = new THREE.Vector3(NaN), probe = new THREE.Mesh(new THREE.PlaneGeometry(0.001, 0.001), mat('flat', '#777777')); probe.position.set(P.box[0], -0.5, P.box[1]); probe.frustumCulled = false; probe.userData.noBake = true; probe.onBeforeRender = (r, s, c) => { if (c.isPerspectiveCamera && c.fov !== 90) eye.copy(c.position); }; group.add(probe);
   const floorAt = F.floorAt && ((x, z) => F.floorAt(x, z)), spawn = F.spawn, [sx, sz] = P.map(spawn[0], spawn[1]), B = F.bounds ? (() => { const [p, q] = [P.map(F.bounds[0], F.bounds[1]), P.map(F.bounds[2], F.bounds[3])]; return [Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[0], q[0]), Math.max(p[1], q[1])]; })() : P.box;
   group.userData.plan = P;
   return {
     group, bounds: B, colliders: P.colliders, links, spawn: { x: sx, y: spawn[3] || 0, z: sz, yaw: (spawn[2] * PI) / 180 }, exits: (F.exits || []).map((e) => P.map(...e)), probe: F.probe, exposure: F.exposure, ...(floorAt ? { floorAt } : {}),
-    update(t) { for (const [g, x, z] of far) g.visible = !(Math.hypot(x - eye.x, z - eye.z) > FAR); F.update?.(t, group); },
+    update(t, dt, camera) {
+      if (camera) for (const [g, x, z] of far) g.visible = Math.hypot(x - camera.position.x, z - camera.position.z) <= FAR;
+      F.update?.(t, group);
+      return !!F.update;
+    },
   };
 }

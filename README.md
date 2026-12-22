@@ -5,7 +5,35 @@ A walkable, flyable 3D model of the BITS Pilani Hyderabad campus (Jawahar Nagar,
 ```
 npm install
 npm run dev      # then open http://localhost:5173
+npm run build    # static site in dist/
 ```
+
+Live at https://bitshyderabad.srinikethponnada.com/ . The build only bundles files, so it needs no graphics card and runs on
+any static host (Vercel, Cloudflare, Netlify). All 3D work happens in the visitor's browser. Phones, and computers without a
+usable graphics card, get a lighter version by themselves (`src/light-mode.js`); add `?light` to try it anywhere.
+
+## What is in it
+
+- Walk, fly or drive a buggy around the campus, by keyboard and mouse or by touch.
+- Step inside the buildings: library, labs, lecture halls, auditorium, messes, gym and more.
+- Giant chess in the academic courtyard against the computer. Beat it to unlock the astronaut.
+- Pick a character and a name, which floats above them.
+
+## A first walk
+
+Enter at the main gate in first person and hold W to go through the open lane. Follow the ring road left to the palms. Use the HUD shortcuts to sample Marine Drive, Central Lawns and the library without crossing the full campus. From Library steps walk straight ahead, then press E at the glass doors.
+
+The wet evening holds golden light for 20 seconds and fades to blue hour over the following four minutes of outdoor play. Open **I → Settings** to restart Sunset, hold a time, switch to Clear or mute the sound. The soundscape is synthesized locally and starts on entry. H hides the interface.
+
+Useful links for local review
+
+- [Start at the gate](http://localhost:5173/?place=Main%20Gate)
+- [Marine Drive, golden hour](http://localhost:5173/?place=Marine%20Drive&time=evening)
+- [Central Lawns, blue hour](http://localhost:5173/?place=Central%20Lawns&time=blue)
+- [Library entrance](http://localhost:5173/?place=Library%20steps&time=blue)
+- [Clear weather in flight](http://localhost:5173/?weather=clear&place=Main%20Gate)
+
+For a walkthrough test with Chrome and the dev server running, use `node tools/monsoon.mjs /tmp/monsoon`. The optional prefix saves JPEG checkpoints. The test checks gate traversal, audio state, graphics presets, the location shortcuts, library entry and exit, and switching back to dry flight.
 
 ## Controls
 
@@ -14,13 +42,23 @@ npm run dev      # then open http://localhost:5173
 | W A S D / arrows | Move |
 | Drag (or double-click to lock the pointer) | Look |
 | Space / Q | Fly up / down |
-| Shift | Move faster |
-| F | Toggle flying and walking (walking collides with buildings) |
-| T | Midday, golden hour, night |
+| F | Switch between Fly and Person |
+| Shift | Run on foot, or fly faster and show labels |
+| P | Choose your character and name. Saved in this browser. |
+| V / Space | Toggle first-person view / hop while walking outdoors |
+| B | Summon and board a buggy in an open space in Person mode, or dismount and dismiss it |
+| W / S, A / D, Space | Drive forward / reverse, steer, brake |
+| E / X | Use a door when prompted / leave the building |
+| T | Midday, golden hour, blue hour (wet), night |
 | M / L / H | Big map, labels, hide the interface |
 
+Dismount before using doors. Interiors use first-person controls.
+
+On a phone or tablet: the left thumb moves (push past the ring to run), a drag anywhere else looks around, and the
+buttons on the right go up and down, hop, brake or leave a building. Tap the message at a door to go in.
+
 Click the minimap to teleport, or use the "Jump to" list. A view can be linked directly:
-`/?pos=x,y,z&yaw=deg&pitch=deg&time=day|evening|night`.
+`/?pos=x,y,z&yaw=deg&pitch=deg&time=day|evening|blue|night&weather=wet|clear`.
 
 ## How it is built
 

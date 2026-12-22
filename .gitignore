@@ -7,3 +7,9 @@ data/*.jpg
 
 # Satoshi (ITF Free Font License): self-hosting is allowed, redistribution from a public repo is not
 public/fonts/
+
+.DS_Store
+.wrangler
+brag-output*
+# painted from Esri imagery by tools/preprocess.py: not ours to redistribute
+data/density.png

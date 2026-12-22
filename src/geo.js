@@ -68,6 +68,11 @@ export function pip(x, z, pts) {
   return inside;
 }
 
+// A cheap conservative rejection before point-in-polygon and edge tests.
+export function outsideBox(x, z, box, margin) {
+  return x < box[0] - margin || x > box[2] + margin || z < box[1] - margin || z > box[3] + margin;
+}
+
 export function bbox(pts) {
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
   for (const p of pts) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }
@@ -82,10 +87,13 @@ export function distToPoly(x, z, pts) {
     const l2 = dx * dx + dz * dz || 1;
     let t = ((x - a[0]) * dx + (z - a[1]) * dz) / l2;
     t = Math.max(0, Math.min(1, t));
-    const d = Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz);
-    if (d < best) best = d;
+    // Metre coordinates are small. Compare squared distances and take
+    // one square root per polygon, even for the long campus boundary.
+    const u = x - a[0] - t * dx, v = z - a[1] - t * dz;
+    const d2 = u * u + v * v;
+    if (d2 < best) best = d2;
   }
-  return best;
+  return Math.sqrt(best);
 }
 
 // flat polygon (with holes) at height y, facing up

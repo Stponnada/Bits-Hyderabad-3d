@@ -1,3 +1,5 @@
+import { rainFinish } from './monsoon-surfaces.js';
+import { spatialBatches } from './spatial-batches.js';
 import * as THREE from 'three';
 import { canvasTex, rng } from './textures.js';
 import { plantMaterials } from './plants.js';
@@ -271,10 +273,10 @@ export function plantEucalyptus(parent, spots, { seed = 1, H = 13 } = {}) {
   for (let v = 0; v < V; v++) {
     const list = spots.filter((_, i) => i % V === v); if (!list.length) continue;
     const tmp = new THREE.Group(), made = eucalyptusGeometry(920 + v * 7 + seed, H).build(mats, tmp);
-    for (const key of ['bark', 'spray']) {
-      const im = new THREE.InstancedMesh(made[key].geometry, mats[key], list.length);
-      list.forEach((s, i) => { const q = s[2] ?? 1, h = Math.sin(s[0] * 12.9 + s[1] * 78.2) * 43758.5, f = h - Math.floor(h); d.position.set(s[0], s[3] ?? 0, s[1]); d.rotation.set(0, f * 6.28, 0); d.scale.set(q, q * (0.86 + f * 0.26), q); d.updateMatrix(); im.setMatrixAt(i, d.matrix); im.setColorAt(i, col.setScalar(0.86 + f * 0.26)); });
-      im.castShadow = true; im.receiveShadow = false; im.computeBoundingSphere(); im.name = 'Eucalyptus ' + key; parent.add(im);
+    for (const ids of spatialBatches(list, 28, p => p[0], p => p[1])) for (const key of ['bark', 'spray']) {
+      const im = new THREE.InstancedMesh(made[key].geometry, mats[key], ids.length);
+      ids.forEach((id, i) => { const s = list[id], q = s[2] ?? 1, h = Math.sin(s[0] * 12.9 + s[1] * 78.2) * 43758.5, f = h - Math.floor(h); d.position.set(s[0], s[3] ?? 0, s[1]); d.rotation.set(0, f * 6.28, 0); d.scale.set(q, q * (0.86 + f * 0.26), q); d.updateMatrix(); im.setMatrixAt(i, d.matrix); im.setColorAt(i, col.setScalar(0.86 + f * 0.26)); });
+      im.castShadow = true; im.receiveShadow = false; im.computeBoundingSphere(); im.boundingSphere.radius += 1; im.name = 'Eucalyptus ' + key; parent.add(im);
     }
   }
 }
@@ -576,7 +578,7 @@ function ground(g) {
   }
   const { u0, u1, v0, v1 } = GR;
   const mat = grained(new THREE.MeshStandardMaterial({ map: groundTexture(), roughness: 0.95, ...order }));
-  add(flat([[u0, v0], [u1, v0], [u1, v1], [u0, v1]], 0.11, (u, v) => [(u - u0) / (u1 - u0), 1 - (v - v0) / (v1 - v0)]), mat, 2, 'Gate forecourt');
+  add(flat([[u0, v0], [u1, v0], [u1, v1], [u0, v1]], 0.11, (u, v) => [(u - u0) / (u1 - u0), 1 - (v - v0) / (v1 - v0)]), rainFinish(mat), 2, 'Gate forecourt');
 }
 
 function plantation(g, r) {

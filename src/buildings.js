@@ -1,3 +1,5 @@
+import { drop, hostelGrade } from './hostel-grade.js';
+import { libraryDoor, hallFront, recess } from './academic-doors.js';
 import { createAcademicDetails, academicHeight, MAIN_ACADEMIC_ID, AUDITORIUM_ID } from './academic-buildings.js';
 import { surfaceMaps } from './surfaces.js';
 import * as THREE from 'three';
@@ -6,7 +8,7 @@ import { hostelFamily, hostelWalls, hostelMaterials, buildHostelBlock, finishHos
 import { messMaterials, buildMess } from './mess.js';
 import { layoutRoof, buildRoofProps } from './rooftops.js';
 import { STYLES, facadeMaterial, roofMaterial } from './facades.js';
-import { plainTex, rng, curtainTex } from './textures.js';
+import { plainTex, rng, curtainTex, signTex } from './textures.js';
 
 const KIND_STYLE = {
   academic: 'academic', auditorium: 'auditorium', hostel: 'hostel', housing: 'housing', apartment: 'apartment',
@@ -21,7 +23,6 @@ export function buildBuildings(data, scene) {
   const batches = new Map();   // key -> Geo
   const mats = new Map();
   const nightMats = [];
-  let washroomDbg = null;   // TEMP diagnostic, see loop below
   const G = (key) => { if (!batches.has(key)) batches.set(key, new Geo()); return batches.get(key); };
 
   const wallMat = (style, levels, windows) => {
@@ -79,7 +80,7 @@ export function buildBuildings(data, scene) {
       const style = (pick && pick(p1, p2, len, isHole)) || baseStyle, st = STYLES[style];
       let nx = dz / len, nz = -dx / len;
       if (isHole) { nx = -nx; nz = -nz; }
-      const win = allowWin && len >= st.bayW * 0.62;
+      const win = allowWin && len >= st.bayW * 0.62 && p1 !== pick?.blank;
       const geo = G(wallMat(style, levels, win));
       const bays = Math.max(1, Math.round(len / st.bayW));
       const u0 = win ? Math.floor(r() * 4) / 4 + Math.floor(r() * 60) : 0;
@@ -100,6 +101,72 @@ export function buildBuildings(data, scene) {
         const a2 = [p1[0], H, p1[1]], d2 = [p2[0], H, p2[1]];
         if (!isHole) pg.quad(d2, c, b, a2, [-nx, 0, -nz], [0, 0], [0, 0.1], [len / 8, 0.1], [len / 8, 0]);
         else pg.quad(a2, b, c, d2, [-nx, 0, -nz], [0, 0], [0, 0.1], [len / 8, 0.1], [len / 8, 0]);
+      }
+    }
+  }
+
+  // Local +z points out of a clockwise (screen coordinates) footprint.
+  function frontage(a, b) {
+    const ang = Math.atan2(a[1] - b[1], a[0] - b[0]), c = Math.cos(ang), s = Math.sin(ang);
+    const point = (u, y, d) => [(a[0]+b[0])/2 + c*u - s*d, y, (a[1]+b[1])/2 + s*u + c*d];
+    const box = (mat, u, y0, y1, w, d, depth) => {
+      const [x,,z] = point(u, 0, d);
+      G(mat).box(x, z, w, depth, y0, y1, ang);
+    };
+    return { box, point, normal: [-s, 0, c] };
+  }
+
+  function windTunnel(outer) {
+    // The short east end faces the service road and the bike sheds.
+    const { box, point, normal } = frontage(outer[1], outer[2]);
+    const u = -1.3, w = 11.4;
+    box('h_granite', u, 0, 6.65, w + .48, .07, .14);
+    box('h_steel', u, .08, 6.46, w, .15, .08);
+    for (let i = 1; i < 58; i++) {
+      const y = i * .11;
+      box('h_steel', u, y, y + .027, w, .204, .046);
+    }
+    for (const side of [-1, 1]) {
+      box('h_granite', u + side*w/2, 0, 6.5, .17, .25, .23);
+      box('h_steel', u + side*w/2, 0, 6.5, .09, .37, .035);
+      box('h_granite', u + side*3.9, .6, .64, .42, .265, .09);
+    }
+    box('h_granite', u, 0, .14, w, .24, .14);
+    box('roof_blue', u, 6.43, 6.96, w + .75, .34, .73);
+    box('roof_white', u, 6.96, 7.06, w + .95, .49, 1.02);
+    // Glazed personnel entrance, aluminium mullions, sunshade and pull bar.
+    box('h_granite', 6.2, 0, 3.25, 2.45, .05, .1);
+    box('glass', 6.2, .14, 3.12, 2.23, .115, .06);
+    for (const x of [5.5, 6.9]) box('h_steel', x, 0, 3.12, .075, .17, .065);
+    box('h_steel', 6.2, 2.35, 2.44, 2.3, .17, .065);
+    box('h_steel', 6.74, .85, 1.53, .04, .21, .07);
+    box('roof_blue', 6.2, 3.24, 3.4, 3.05, .58, 1.2);
+    const sign = signTex([
+      { text: 'APOLLYON  DYNAMICS', size: 76, y: .36 },
+      { text: 'NALINI KURRA WIND TUNNEL FACILITY', size: 36, y: .77, color: '#c3d2df' },
+    ], { w: 1024, h: 192, bg: '#152335', fg: '#fff8e7' });
+    mats.set('windSign', new THREE.MeshStandardMaterial({ map: sign, emissiveMap: sign, emissive: 0x999999 }));
+    box('h_granite', u, 7.29, 8.97, 8.6, .11, .22);
+    G('windSign').quad(point(u-4.2,7.35,.24), point(u+4.2,7.35,.24), point(u+4.2,8.92,.24), point(u-4.2,8.92,.24),
+      normal, [0,0], [1,0], [1,1], [0,1]);
+    const pick = () => 'workshop';
+    pick.blank = outer[1];
+    return pick;
+  }
+
+  function washroom(outer) {
+    for (const i of [0, 2]) {
+      const { box } = frontage(outer[i], outer[i+1]);
+      box('roof_concrete', 0, 3, 3.14, 31.3, .25, .54);
+      box('h_granite', 0, 0, .32, 30.8, .025, .06);
+      for (let u = -12; u <= 12; u += 3) {
+        box('h_granite', u, 2.12, 2.65, 1.55, .03, .06);
+        for (let j = 0; j < 4; j++) box('h_notice', u, 2.17 + j*.13, 2.21 + j*.13, 1.5, .09, .09);
+      }
+      if (i === 0) for (const u of [-13.9, 13.9]) {
+        box('h_granite', u, 0, 2.35, 1.28, .05, .1);
+        box('h_steel', u, .04, 2.26, 1.14, .12, .06);
+        box('h_granite', u+.42, 1, 1.26, .04, .19, .08);
       }
     }
   }
@@ -146,14 +213,6 @@ export function buildBuildings(data, scene) {
   for (const b of data.buildings) {
     // modelled elsewhere (academic-buildings.js / nab.js): keep collision and label, draw nothing here
     if (b.customModel) { const c = centroid(b.outer), H = b.customModel.height; if (!b.customModel.noFootprint) footprints.push({ outer: b.outer, bb: bbox(b.outer), holes: b.holes, h: H }); if (b.name) labels.push({ name: b.customModel.label || b.name, at: [c[0], H + 9, c[1]], major: true }); continue; }
-    // TEMP diagnostic (revert after user confirms sheds 1/2/3): render the
-    // washroom guess (id 360815486) as a solid blue box instead of kiosk style
-    if (b.id === 360815486) {
-      const H = heightOf(b);
-      footprints.push({ outer: b.outer, bb: bbox(b.outer), holes: b.holes, h: H });
-      washroomDbg = { outer: b.outer, H };
-      continue;
-    }
     const bc = centroid(b.outer);
     // the food kiosks under the trees by Shankar Bhavan are dark timber huts
     const hut = b.kind === 'kiosk' && bc[0] > 180 && bc[0] < 245 && bc[1] > -120 && bc[1] < -55;
@@ -194,7 +253,8 @@ export function buildBuildings(data, scene) {
     const H = heightOf(b);
     if (b.id === MAIN_ACADEMIC_ID || b.id === AUDITORIUM_ID) {
       academicDetails.build(b, H);
-      footprints.push({ outer: b.outer, bb: bbox(b.outer), holes: b.holes, h: H });
+      const outer = b.id === MAIN_ACADEMIC_ID ? recess(b.outer, libraryDoor, 2.3, 11) : recess(b.outer, hallFront, 2.9, 1.9);
+      footprints.push({ outer, bb: bbox(outer), holes: b.holes, h: H });
       if (b.name) { const c = centroid(b.outer); labels.push({ name: b.name, at: [c[0], H + 9, c[1]], major: true }); }
       continue;
     }
@@ -206,7 +266,17 @@ export function buildBuildings(data, scene) {
     }
     const hip = (b.kind === 'mess' || b.kind === 'auditorium') && b.holes.length === 0;
     const par = hip ? 0 : st.parapet;
-    const pick = b.kind === 'hostel' ? hostelWalls(b) : null;
+    const pick = b.kind === 'hostel' ? hostelWalls(b) : b.id === 1393014936 ? windTunnel(b.outer) : null;
+    if (b.id === 360815486) washroom(b.outer);
+    // The upper hostels share corners with the lower wings. Extend the
+    // plinth below datum on those edges so the bank never exposes a gap.
+    if (b.id === 5372148 || b.id === 5372149) b.outer.forEach((p, i) => {
+      const q = b.outer[(i + 1) % b.outer.length];
+      if (hostelGrade(...p) === 0 && hostelGrade(...q) === 0) return;
+      const dx = q[0] - p[0], dz = q[1] - p[1];
+      G('h_slate').box(p[0] + dx / 2, p[1] + dz / 2, Math.hypot(dx, dz), 0.1, -drop - 0.1, 0, Math.atan2(dz, dx));
+    });
+    const starts = pick && hostelFamily(b) === 'hostelB' ? new Map([...batches].map(([key, geo]) => [key, geo.p.length])) : null;
     walls(b.outer, 0, H, par, false, style, b.levels, b.kind !== 'utility' && !hut, pick);
     for (const h of b.holes) walls(h, 0, H, par, true, style, b.levels, true, pick);
     if (pick) buildHostelBlock(b, H, { G, walls, pick });
@@ -215,12 +285,17 @@ export function buildBuildings(data, scene) {
     } else {
       addFlatPoly(G(ROOF[b.kind] || 'roof_concrete'), b.outer, b.holes, H);
     }
-    footprints.push({ outer: b.outer, bb: bbox(b.outer), holes: b.holes, h: H });
-    if (b.name) labels.push({ name: b.name, at: [...centroid(b.outer).slice(0, 1), H + 9, centroid(b.outer)[1]], major: Math.abs(polyArea(b.outer)) > 900 });
+    // Translate only the vertices just emitted for this block, keeping shared facade batches.
+    if (starts) for (const [key, geo] of batches) {
+      for (let i = (starts.get(key) || 0) + 1; i < geo.p.length; i += 3) geo.p[i] -= drop;
+    }
+    const roofY = starts ? H - drop : H;
+    footprints.push({ outer: b.outer, bb: bbox(b.outer), holes: b.holes, h: roofY });
+    if (b.name) labels.push({ name: b.name, at: [...centroid(b.outer).slice(0, 1), roofY + 9, centroid(b.outer)[1]], major: Math.abs(polyArea(b.outer)) > 900 });
 
     // rooftop clutter
     const area = Math.abs(polyArea(b.outer));
-    if (b.kind === 'hostel') layoutRoof(b, H, roofProps);
+    if (b.kind === 'hostel') layoutRoof(b, roofY, roofProps);
     else if (!hip && area > 500 && ['academic', 'apartment', 'housing', 'retail', 'medical'].includes(b.kind)) {
       const bb = bbox(b.outer);
       const inside = (x, z) => pip(x, z, b.outer) && !b.holes.some((h) => pip(x, z, h));
@@ -286,17 +361,6 @@ export function buildBuildings(data, scene) {
     tm.castShadow = true; group.add(tm);
   }
   academicDetails.finish(group);
-  if (washroomDbg) {
-    // TEMP diagnostic blue box for the washroom guess
-    const p = washroomDbg.outer, cc = centroid(p);
-    const e1 = [p[1][0] - p[0][0], p[1][1] - p[0][1]], e2 = [p[2][0] - p[1][0], p[2][1] - p[1][1]];
-    const l1 = Math.hypot(...e1), l2 = Math.hypot(...e2);
-    const g = new Geo();
-    if (l1 >= l2) g.box(cc[0], cc[1], l1, l2, 0, washroomDbg.H, Math.atan2(e1[1], e1[0]));
-    else g.box(cc[0], cc[1], l2, l1, 0, washroomDbg.H, Math.atan2(e2[1], e2[0]));
-    const m = new THREE.Mesh(g.build(), new THREE.MeshStandardMaterial({ color: '#2f6bff', roughness: 0.7 }));
-    m.castShadow = true; m.receiveShadow = true; group.add(m);
-  }
   scene.add(group);
   return { group, footprints, labels, nightMats, heightOf };
 }

@@ -23,8 +23,9 @@ const pick = (a) => a[Math.floor(R() * a.length)];
 const compass = (x, z, deg) => frame(x, z, deg * Math.PI / 180);
 F.e1 = compass(213, -87, 18); F.e2 = compass(134, 65, 230); F.e3 = compass(287, 93, 210);
 
+export const SHAKE_BAR = [-12.7, -18.5];
 const E1 = { poly: null };
-const MED_YARD = [[-11.5, -10], [14, -10], [19, -13], [19, -27], [0, -28.5], [-6.5, -24], [-10.5, -37.5], [-15, -35.5], [-11.5, -22]];
+const MED_YARD = [[-11.5, -10], [14, -10], [19, -13], [19, -27], [0, -28.0], [-6.5, -24], [-7.5, -27.2], [-12.2, -27.2], [-11.5, -22]];
 const SAC_YARD = [[-16.6, -16.6], [-9.8, -20.9], [-9.5, -27], [-22, -29.8], [-44, -29], [-44.5, -19], [-31, -13], [-24.7, -8.7]];
 const E2_PLOT = [[133, 29], [158, 41], [133, 97], [108, 84]].map(F.e2.from), E3_PLOT = [[278, 100], [243, 83.5], [237, 97], [273, 114]].map(F.e3.from);
 
@@ -64,7 +65,7 @@ export function prepareTown(data) {
   for (let i = extraPlants.length - 1; i >= 0; i--) { const p = extraPlants[i]; if (E1.poly && pip(p.x, p.z, E1.poly)) extraPlants.splice(i, 1); }
   const tree = (f, x, z, s, kind = 'broad') => { const p = f.to(x, z); extraPlants.push({ x: p[0], z: p[1], kind, s }); };
   for (const [x, z, s] of [[4.2, 3.1, 1.5], [0.6, 9.4, 1.2], [-9.5, -5, 1.45], [-7, -15, 1.3], [8.8, -11, 1.3], [-14.5, -2, 1.3], [-3, 17, 1.2], [3, -22, 1.3]]) tree(F.e1, x, z, s);
-  for (const [x, z, s] of [[15, -8, 1.35], [17, 2, 1.4], [13.5, -18, 1.2], [-16, -3, 1.3], [-17, 8, 1.35], [-13, 17, 1.2], [16, 10, 1.2], [-15, -14, 1.25]]) tree(F.e2, x, z, s);
+  for (const [x, z, s] of [[15, -8, 1.35], [17, 2, 1.4], [13.5, -18, 1.2], [-16, -3, 1.3], [-17, 8, 1.35], [-13, 17, 1.2], [16, 10, 1.2], [-15, -10, 1.25]]) tree(F.e2, x, z, s);
   for (const [x, z, s] of [[7.6, -17.5, 1.05], [17.5, -9.6, 0.9], [26, -7, 1.2], [19, -25, 1.2], [30, -19, 1.2]]) tree(F.e3, x, z, s);
   tree(F.med, -13.5, -13.5, 1.1); tree(F.med, 5.5, -13.2, 0.8); tree(F.med, 2, -27.5, 1.1); tree(F.sac, -12.6, -21.4, 0.75); tree(F.sac, -31, -5, 0.9);
 }
@@ -216,10 +217,10 @@ function medical(sign, root) {
     });
     vault(14, -18.6, 8.6, 7, 0.05); vault(4.6, -24.4, 7, 7, 0.22);
     P.car(N, 13.2, -20.6, 3.2, '#dcdad2', 'van'); P.car(N, 14.2, -17, 0.05, '#dcdad2', 'van'); P.car(N, 3.6, -26, 3.3, '#a3161a'); P.car(N, 4.2, -23.2, 3.25, '#8a1a1c'); P.cycle(N, 2.6, -21.4, 0.4, '#49707a');
-    // beds either side of the drive, edged with bricks set on the diagonal
-    const bed = (pts, col) => { for (let i = 0; i < pts.length - 1; i++) { const [a, b] = [pts[i], pts[i + 1]], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.round(L / 0.2); for (let j = 0; j < n; j++) N.tilt(a[0] + (b[0] - a[0]) * j / n, 0, a[1] + (b[1] - a[1]) * j / n, 0, -Math.atan2(b[1] - a[1], b[0] - a[0]), 0.7, () => N.box(0, -0.05, 0, 0.13, 0.22, 0.09, st('plain', j % 9 ? '#b99a58' : '#a88550', 0.95))); for (let j = 0; j < L / 0.5; j++) { const t = R(), o = 0.5 + R() * 1.5, nx = -(b[1] - a[1]) / L, nz = (b[0] - a[0]) / L; V.shrub(N, a[0] + (b[0] - a[0]) * t + nx * o, a[1] + (b[1] - a[1]) * t + nz * o, 0.42, 0.6, pick(col), 0, 11); } } };
-    bed([[-15.4, -36], [-12.2, -24], [-12, -13]], ['#7e9a3e', '#8aa544', '#6b8a3a']); bed([[0.5, -19.5], [-3.5, -22.5], [-7, -27], [-10, -37]], ['#6b8a3a', '#57793a', '#7e8e4a']); V.hedge(N, [-15.6, -12], [-15.6, -33], 0.9, 1.15, '#74303a');
-    A.poly([[-12.3, -12.5], [-12.6, -24], [-15.8, -36], [-18.4, -30], [-18, -12]], 0.05, st('earth', '#8b8a52', 1)); P.bench(N, -15, -15.5, 1.5);
+    // beds either side of the drive, edged with bricks set on the diagonal (stopped behind the road kerb)
+    const bed = (pts, col) => { for (let i = 0; i < pts.length - 1; i++) { const [a, b] = [pts[i], pts[i + 1]], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.round(L / 0.2); for (let j = 0; j < n; j++) N.tilt(a[0] + (b[0] - a[0]) * j / n, 0, a[1] + (b[1] - a[1]) * j / n, 0, -Math.atan2(b[1] - a[1], b[0] - a[0]), 0.7, () => N.box(0, -0.05, 0, 0.13, 0.22, 0.09, st('plain', j % 9 ? '#b99a58' : '#a88550', 0.95))); for (let j = 0; j < L / 0.5; j++) { const t = R(), o = 0.35 + R() * 0.9, nx = -(b[1] - a[1]) / L, nz = (b[0] - a[0]) / L; V.shrub(N, a[0] + (b[0] - a[0]) * t + nx * o, a[1] + (b[1] - a[1]) * t + nz * o, 0.42, 0.6, pick(col), 0, 11); } } };
+    bed([[-12.6, -26.2], [-12.2, -21], [-12, -13]], ['#7e9a3e', '#8aa544', '#6b8a3a']); bed([[0.5, -19.5], [-3.5, -22.5], [-6.2, -26.2]], ['#6b8a3a', '#57793a', '#7e8e4a']); V.hedge(N, [-15.6, -12], [-15.6, -25.2], 0.9, 1.15, '#74303a');
+    A.poly([[-12.3, -12.5], [-12.6, -22], [-13.4, -26.2], [-18, -26.2], [-18, -12]], 0.05, st('earth', '#8b8a52', 1)); P.bench(N, -15, -15.5, 1.5);
     for (let i = 0; i < 40; i++) V.spray(N, -11 + R() * 12, 0.03, -12 - R() * 16, 0.12, pick(['#8a6a3c', '#a07c42', '#6f5a34']), [0, 1, 0]);
   });
   return pl.finish(root);
@@ -400,12 +401,12 @@ function eatery2(sign, root) {
     // low walls and clipped planting along the two long sides
     edges(pos(E2_PLOT), (L, Rt, len) => { if (len < 40) return; A.face(L, Rt, () => { A.box(len / 2, 0, 0, len, 0.5, 0.3, st('plaster', '#8f8878', 0.95)); A.box(len / 2, 0, 1.6, len, 0.75, 0.25, st('plaster', '#8f8878', 0.95)); }); N.face(L, Rt, () => { for (let x = 1; x < len - 3; x += 3.2) if (R() < 0.85) V.hedge(N, [x, 0.8], [x + 2.6, 0.8], 1.1, 0.85 + R() * 0.25, pick(['#5d8a35', '#6b913b', '#56803a']), 0.7); }); });
     // the round shake bar on its stepped plinth
-    A.at(-12.7, 0, -23.8, 0.39, () => { const n = 8, r = 3.5, oct = (q) => Array.from({ length: n }, (_, i) => [Math.cos((i + 0.5) / n * 6.2832) * q, Math.sin((i + 0.5) / n * 6.2832) * q]), wh = st('plaster', '#cfccc4');
+    A.at(SHAKE_BAR[0], 0, SHAKE_BAR[1], 0.39, () => { const n = 8, r = 3.5, oct = (q) => Array.from({ length: n }, (_, i) => [Math.cos((i + 0.5) / n * 6.2832) * q, Math.sin((i + 0.5) / n * 6.2832) * q]), wh = st('plaster', '#cfccc4');
       for (let i = 0; i < 3; i++) { A.poly(oct(r + 1.7 - i * 0.45), 0.16 * (i + 1), st('tile', '#8e8f8a', 0.6)); A.band(pos(oct(r + 1.7 - i * 0.45)), 0.16 * i, 0.16 * (i + 1), 0, 0, st('tile', '#777873', 0.7)); }
       edges(pos(oct(r)), (L, Rt, len, i) => A.face(L, Rt, () => { A.rect(0, 0.48, len, 3.3, 0, wh); A.box(len / 2, 3.1, 0.12, len + 0.1, 0.55, 0.3, st('plain', '#23205c', 0.5), 'k'); }));
-      A.poly(oct(r + 0.15), 3.65, st('roof', '#8d897f')); A.rod([0, 3.65, 0], [0, 4.0, 0], 1.9, 1.9, wh, 8); A.rod([0, 4.0, 0], [0, 4.7, 0], 2.5, 0.2, st('sheet', '#34352f', 0.8, 0.2), 8); }); solid(F.e2, rectPts(-12.7, -23.8, 6.8, 6.8), 3.6);
+      A.poly(oct(r + 0.15), 3.65, st('roof', '#8d897f')); A.rod([0, 3.65, 0], [0, 4.0, 0], 1.9, 1.9, wh, 8); A.rod([0, 4.0, 0], [0, 4.7, 0], 2.5, 0.2, st('sheet', '#34352f', 0.8, 0.2), 8); }); solid(F.e2, rectPts(...SHAKE_BAR, 6.8, 6.8), 3.6);
     // faces of the bar that look at the court: counter and shutter
-    { const cx = -12.7, cz = -23.8; for (const [a, s, t] of [[0.5, 'shopglass', 'THICKSHAKES & CO'], [1.2, 'shutter', ''], [1.95, 'shelves', 'THICKSHAKES']]) { const nrm = [Math.cos(a), Math.sin(a)], w = 2.2, d = 3.3, m = [cx + nrm[0] * d, cz + nrm[1] * d], tx = [nrm[1], -nrm[0]]; A.face([m[0] - tx[0] * w / 2, m[1] - tx[1] * w / 2], [m[0] + tx[0] * w / 2, m[1] + tx[1] * w / 2], () => { A.box(w / 2, 0.48, 0.0, w + 0.2, 2.6, 0.12, st('plain', '#c6c8cc', 0.4, 0.3), 'k'); A.fit(0.05, s === 'shutter' ? 0.5 : 1.45, w - 0.05, 3.0, 0.08, s === 'shutter' ? SHUT('#c7c5bd') : { l: s, c: '#fff4ff', r: 0.5, g: 1 }); if (s !== 'shutter') A.box(w / 2, 0.48, 0.22, w, 0.97, 0.42, st('plain', '#b8bbc4', 0.4), 'k'); if (t) sign.add(A, w / 2, 3.38, 0.32, w + 0.3, 0.5, board('#262360', [{ t, size: 0.44, y: 0.54, c: '#f1eefc' }])); }); } }
+    { const [cx, cz] = SHAKE_BAR; for (const [a, s, t] of [[0.5, 'shopglass', 'THICKSHAKES & CO'], [1.2, 'shutter', ''], [1.95, 'shelves', 'THICKSHAKES']]) { const nrm = [Math.cos(a), Math.sin(a)], w = 2.2, d = 3.3, m = [cx + nrm[0] * d, cz + nrm[1] * d], tx = [nrm[1], -nrm[0]]; A.face([m[0] - tx[0] * w / 2, m[1] - tx[1] * w / 2], [m[0] + tx[0] * w / 2, m[1] + tx[1] * w / 2], () => { A.box(w / 2, 0.48, 0.0, w + 0.2, 2.6, 0.12, st('plain', '#c6c8cc', 0.4, 0.3), 'k'); A.fit(0.05, s === 'shutter' ? 0.5 : 1.45, w - 0.05, 3.0, 0.08, s === 'shutter' ? SHUT('#c7c5bd') : { l: s, c: '#fff4ff', r: 0.5, g: 1 }); if (s !== 'shutter') A.box(w / 2, 0.48, 0.22, w, 0.97, 0.42, st('plain', '#b8bbc4', 0.4), 'k'); if (t) sign.add(A, w / 2, 3.38, 0.32, w + 0.3, 0.5, board('#262360', [{ t, size: 0.44, y: 0.54, c: '#f1eefc' }])); }); } }
     // steel snack container
     A.at(-3.3, 0, -24.4, 0.1, () => { const s = st('sheet', '#77766a', 0.6, 0.35); A.box(0, 0.12, 0, 6.3, 3.2, 2.7, s); A.box(0, 0, 0, 6.5, 0.14, 4, CONC); A.box(0, 2.45, 1.45, 6.2, 0.85, 0.2, st('plain', '#1f2022', 0.5), 'k'); sign.add(A, 0, 2.88, 1.56, 5.4, 0.7, board('#1c1d20', [{ t: "YUMMPY'S", size: 0.6, y: 0.54, c: '#f3efe6' }])); sign.add(A, -2.4, 2.88, 1.57, 0.55, 0.55, board('#1c1d20', [{ t: 'Y', size: 0.8, y: 0.54, c: '#d8352c' }])); A.fit(-2.9, 1.15, 1.2, 2.4, 1.37, { l: 'shopglass', c: '#c8d8ff', r: 0.25, g: 0.8 }); A.box(-0.85, 0.12, 1.5, 4.2, 1.03, 0.35, st('plain', '#2e4a63', 0.5, 0.3), 'k'); A.fit(1.4, 0.15, 2.9, 2.35, 1.37, st('shelves', '#ff9c90', 0.6, 0, 0.8)); }); solid(F.e2, rectPts(-3.3, -24.4, 6.3, 2.8), 3.3);
     // Bits & Bites: red cabin with a swept tiled roof and a lean-to counter
@@ -420,7 +421,7 @@ function eatery2(sign, root) {
     // tables, bright plastic chairs, green-topped benches, drums
     const set = (x, z, a, n = 4, t = '#8f2f2a') => { P.table(N, x, z, a, t); for (let i = 0; i < n; i++) P.chair(N, x + Math.cos(a + i * 1.57) * 0.85, z + Math.sin(a + i * 1.57) * 0.85, a + i * 1.57 + 1.57, pick(['#b3261f', '#b3261f', '#4b9a35', '#c2c23a', '#35508f'])); };
     set(-0.9, -10.5, 0.5, 3); set(-2.6, -15, 0.2); set(5.4, -16, 0.3); set(7.6, -15.4, 0.9); set(10.2, -12.6, 0.1, 0); set(13, -6, 0.4, 0); set(13.2, -1.4, 0.2, 0); set(2.4, 15.5, 0.6, 3); set(0.4, 20, 0.2, 2);
-    for (const [x, z, a] of [[13.8, 5.2, 1.5], [-5.4, 15.6, 2.7], [-13.4, 5.6, 1.3], [14.2, 9.4, 1.4]]) P.bench(N, x, z, a, '#2f6a46', '#9a5638'); for (const [x, z] of [[-17, -19], [-15.4, -18.6], [-8.4, -20.6]]) P.bench(N, x, z, 0.2, '#a9a28f', '#a08a62', 1.6); for (const [x, z] of [[8.6, -17], [11.4, -13.4]]) N.rod([x, 0, z], [x, 0.9, z], 0.29, 0.29, st('plain', '#23508c', 0.5), 12, true); lightPole(A, 2.5, 0.4); lightPole(A, 10, -20);
+    for (const [x, z, a] of [[13.8, 5.2, 1.5], [-5.4, 15.6, 2.7], [-13.4, 5.6, 1.3], [14.2, 9.4, 1.4]]) P.bench(N, x, z, a, '#2f6a46', '#9a5638'); for (const [x, z] of [[-13, -11.5], [-11, -11.5], [-6, -18.6]]) P.bench(N, x, z, 0.2, '#a9a28f', '#a08a62', 1.6); for (const [x, z] of [[8.6, -17], [11.4, -13.4]]) N.rod([x, 0, z], [x, 0.9, z], 0.29, 0.29, st('plain', '#23508c', 0.5), 12, true); lightPole(A, 2.5, 0.4); lightPole(A, 10, -20);
     for (let i = 0; i < 80; i++) V.spray(N, -14 + R() * 28, 0.05, -24 + R() * 46, 0.13, pick(['#8a6a3c', '#a07c42', '#6f5a34']), [0, 1, 0]);
   });
   return pl.finish(root);
@@ -431,11 +432,11 @@ function eatery3(sign, root) {
   const shop = frame(262, 102), amul = frame(249, 97.5);
   pl.frame(F.e3, (A, N, Fa, V) => {
     A.poly(E3_PLOT, 0.045, st('earth', '#b08f74', 1));
-    for (const [x, z, s] of [[9.2, -15, 1.0], [12.2, -11.5, 0.9], [21.5, -13.6, 1.0]]) V.shrub(N, x, z, 1.0 * s, 1.5 * s, '#8f4256', 0, 60); V.shrub(N, 10.4, -19.5, 1.1, 1.3, '#5d8a35', 0, 46); V.hedge(N, [18.5, -10.4], [24.5, -7.2], 0.8, 0.7, '#6b913b');
-    for (let i = 0; i < 5; i++) N.box(13 + i * 1.7, 0.02, -9.6 - i * 0.2, 1.4, 0.2, 0.9, CONC, ''); N.box(15.4, 0, -8.2, 1.8, 0.55, 1.5, CONC); N.box(15.4, 0.55, -8.2, 1.0, 0.14, 0.9, CONC);
+    for (const [x, z, s] of [[9.2, -15, 1.0], [12.2, -11.5, 0.9], [21.5, -13.6, 1.0]]) V.shrub(N, x, z, 1.0 * s, 1.5 * s, '#8f4256', 0, 60); V.shrub(N, 10.4, -19.5, 1.1, 1.3, '#5d8a35', 0, 46); V.hedge(N, [18.5, -12.4], [24.5, -13.2], 0.8, 0.7, '#6b913b');
+    for (let i = 0; i < 5; i++) N.box(13 + i * 1.7, 0.02, -11.7 - i * 0.2, 1.4, 0.2, 0.9, CONC, ''); N.box(15.4, 0, -13.1, 1.8, 0.55, 1.5, CONC); N.box(15.4, 0.55, -13.1, 1.0, 0.14, 0.9, CONC);
     // road furniture: hostel arrow, speed roundel, menu easels
-    A.at(8.2, 0, -5.8, 0.5, () => { A.box(0, 0, 0, 0.05, 1.0, 0.05, BLACK); A.box(0, 0.8, 0.0, 1.3, 0.62, 0.05, st('plain', '#1d3f9c', 0.5), ''); sign.add(A, 0, 1.11, 0.03, 1.26, 0.58, (g, w, h) => { g.fillStyle = '#1b3fa6'; g.fillRect(0, 0, w, h); g.fillStyle = '#eef2ff'; g.font = `800 ${h * 0.5}px Helvetica`; g.textAlign = 'center'; g.fillText('← C-9', w * 0.5, h * 0.68); }); });
-    A.at(15.2, 0, -5.2, 0.9, () => { for (let i = 0; i < 6; i++) A.rod([0, i * 0.4, 0], [0, i * 0.4 + 0.4, 0], 0.04, 0.04, st('plain', i % 2 ? '#caa53a' : '#1c1c1c', 0.6), 6); sign.add(A, 0, 2.65, 0.05, 0.7, 0.7, (g, w, h) => { g.fillStyle = '#c9c6bd'; g.fillRect(0, 0, w, h); g.fillStyle = '#b3251f'; g.beginPath(); g.arc(w / 2, h / 2, w * 0.49, 0, 7); g.fill(); g.fillStyle = '#eceae4'; g.beginPath(); g.arc(w / 2, h / 2, w * 0.39, 0, 7); g.fill(); g.fillStyle = '#222'; g.font = `800 ${h * 0.42}px Helvetica`; g.textAlign = 'center'; g.fillText('20', w / 2, h * 0.65); }); A.box(0, 2.28, 0, 0.74, 0.74, 0.04, STEEL, ''); });
+    A.at(8.2, 0, -12.8, 0.5, () => { A.box(0, 0, 0, 0.05, 1.0, 0.05, BLACK); A.box(0, 0.8, 0.0, 1.3, 0.62, 0.05, st('plain', '#1d3f9c', 0.5), ''); sign.add(A, 0, 1.11, 0.03, 1.26, 0.58, (g, w, h) => { g.fillStyle = '#1b3fa6'; g.fillRect(0, 0, w, h); g.fillStyle = '#eef2ff'; g.font = `800 ${h * 0.5}px Helvetica`; g.textAlign = 'center'; g.fillText('← C-9', w * 0.5, h * 0.68); }); });
+    A.at(15.2, 0, -10.3, 0.9, () => { for (let i = 0; i < 6; i++) A.rod([0, i * 0.4, 0], [0, i * 0.4 + 0.4, 0], 0.04, 0.04, st('plain', i % 2 ? '#caa53a' : '#1c1c1c', 0.6), 6); sign.add(A, 0, 2.65, 0.05, 0.7, 0.7, (g, w, h) => { g.fillStyle = '#c9c6bd'; g.fillRect(0, 0, w, h); g.fillStyle = '#b3251f'; g.beginPath(); g.arc(w / 2, h / 2, w * 0.49, 0, 7); g.fill(); g.fillStyle = '#eceae4'; g.beginPath(); g.arc(w / 2, h / 2, w * 0.39, 0, 7); g.fill(); g.fillStyle = '#222'; g.font = `800 ${h * 0.42}px Helvetica`; g.textAlign = 'center'; g.fillText('20', w / 2, h * 0.65); }); A.box(0, 2.28, 0, 0.74, 0.74, 0.04, STEEL, ''); });
     for (const [x, z] of [[2.6, -21], [3.4, -22.4], [4.2, -23.6]]) P.motorbike(N, x, z, 1.9, pick(['#23262b', '#8c2320', '#23262b'])); P.cycle(N, 5.6, -20.4, 1.7, '#39828a'); P.cycle(N, 6.4, -21.6, 1.75);
   });
   // red snack shop: steel frame, glass-fronted fridges, tiled lean-to canopy
@@ -456,7 +457,7 @@ export function buildTown(scene, data, height, env) {
   root.add(sign.build(env)); env.nightEmissive.push({ mat: townMaterial(), on: 0.9 }); scene.add(root);
   // labels.js names the shops from these rows
   const name = (f, x, z, n) => { const p = f.to(x, z); SHOP_ROWS.push({ c: p, a: [1, 0], f: [0, 1], xs: [0], names: [n], plot: null }); };
-  name(F.e1, -9, 5, 'Chai Coffee Company'); name(F.e1, 5.3, -5.6, 'Burger Kiosk'); name(F.e1, 6.7, -15, 'Wich Please'); name(F.e1, -1.4, 11.6, 'Cold Labs'); name(F.e2, -12.7, -23.8, 'Thickshakes'); name(F.e2, -3.3, -24.4, 'Yummpys'); name(F.e2, 13.2, 18.8, 'Bits & Bites'); name(frame(262, 102), 0, 0, 'Hotspot'); name(frame(249, 97.5), 0, 0, 'Amul');
+  name(F.e1, -9, 5, 'Chai Coffee Company'); name(F.e1, 5.3, -5.6, 'Burger Kiosk'); name(F.e1, 6.7, -15, 'Wich Please'); name(F.e1, -1.4, 11.6, 'Cold Labs'); name(F.e2, ...SHAKE_BAR, 'Thickshakes'); name(F.e2, -3.3, -24.4, 'Yummpys'); name(F.e2, 13.2, 18.8, 'Bits & Bites'); name(frame(262, 102), 0, 0, 'Hotspot'); name(frame(249, 97.5), 0, 0, 'Amul');
   window.__town = () => stats;
   return { footprints };
 }

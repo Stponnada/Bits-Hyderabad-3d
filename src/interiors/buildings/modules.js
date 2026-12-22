@@ -7,7 +7,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { THREE, Batch, mat, glass, wall, windowUnit, windowPane, tubeLight, panelLight, ceilingFan, switchPlate, xf } from '../core-kit.js';
 import { lightRoom, setDaylight } from '../bake.js';
 import { buildFloor } from '../plans/builder.js';
-import { FLOORS, M, proto } from '../plans/furniture.js';
+import { laptop } from '../core-furniture.js';
+import { flask, notebook } from '../study-kit.js';
+import { FLOORS, M, notice, proto } from '../plans/furniture.js';
 import * as L from '../life-kit.js';
 import { ROOM_SIZE, DOOR_H } from './layout.js';
 import { SUN } from '../../sun.js';
@@ -16,8 +18,15 @@ export const MAX_OPEN = 6, PITCH = 3.6;
 const PI = Math.PI;
 
 export const STYLE = {
+  sports: { floor: () => mat('granite', '#a7a4a2'), wall: () => mat('paint', '#f2c799'), ceiling: () => mat('paint', '#faf8f3'), skirt: () => mat('granite', '#795441'), border: null, door: () => mat('wood', '#854222'), frame: () => M.frame(), lamp: (b, y) => tubeLight(b, 0, y, 0, { len: 1.2, power: 22 }) },
   academic: { floor: () => FLOORS.granite(), wall: () => mat('paint', '#e3ddcf'), ceiling: () => mat('paint', '#e9e6dd'), skirt: () => mat('granite', '#4d2522', { rough: 0.18 }), border: () => FLOORS.red(), door: () => M.ochre(), frame: () => M.frame(), lamp: (b, y) => panelLight(b, 0, y, 0, { power: 12 }) },
   hostel: { floor: () => mat('tile', '#c9c5ba', { rough: 0.22 }), wall: () => mat('paint', '#e6e3da'), ceiling: () => mat('paint', '#ebe8df'), skirt: () => mat('granite', '#5a5650', { rough: 0.3 }), border: null, door: () => mat('wood', '#8a5230', { rough: 0.4 }), frame: () => mat('wood', '#4b2f20', { rough: 0.45, figure: 0.4 }), lamp: (b, y) => tubeLight(b, 0, y, 0, { len: 1.2, power: 24 }) },
+};
+
+STYLE.nab = {
+  ...STYLE.academic, wall: () => mat('paint', '#f2f2ed'), border: null,
+  floor: () => mat('granite', '#9d9e9c', { rough: 0.23 }),
+  skirt: () => mat('granite', '#575959'), door: () => mat('wood', '#714432'),
 };
 
 // ------------------------------------------------------------------ geometry helpers
@@ -62,10 +71,10 @@ export class Faces {
 
 // ------------------------------------------------------------------ standard rooms
 /** Rooms from the floor-plan system: furnished by type, as in plans/furnish.js. */
-function planned(type, { windows, room = {} }) {
+function planned(type, { windows, room = {}, blind }) {
   const { w, d, door } = ROOM_SIZE[type], x0 = -door, x1 = w - door, e = 0.05, H = 3.1;
   const r = buildFloor({ id: 'std-' + type, name: type, H, t: 0.1, walls: [[x0 - e, -e, x1 + e, -e], [x1 + e, -e, x1 + e, d + e], [x1 + e, d + e, x0 - e, d + e], [x0 - e, d + e, x0 - e, -e]],
-    openings: [{ at: [0, -e], w: 1.0, kind: 'gap', y1: DOOR_H, out: true }, ...windows.map(([at, ww]) => ({ at: [x0 + at, d + e], w: ww, kind: 'window', y0: 0.95, y1: 2.45 }))],
+    openings: [{ at: [0, -e], w: 1.0, kind: 'gap', y1: DOOR_H, out: true }, ...windows.map(([at, ww]) => ({ at: [x0 + at, d + e], w: ww, kind: 'window', y0: 0.95, y1: 2.45, blind }))],
     rooms: [{ id: 'r', name: '', type, rect: [x0 - e, -e, x1 + e, d + e], h: 3.0, ...room }], spawn: [0, 0.6, 180] }, { roomById: () => null });
   return { group: r.group, colliders: r.colliders, panes: windows.map(([at, ww]) => [x0 + at - ww / 2, 0.95, x0 + at + ww / 2, 2.45]) };
 }
@@ -81,21 +90,65 @@ const solid = (x, z, w, d) => [x - w / 2, z - d / 2, x + w / 2, z + d / 2];
  * Hostel room for one or two. Beds stand along the side walls with their heads to the window, desks beside them.
  * One bed: bed on the right, desk on the left. Two: a bed and a desk on each side.
  */
-function bedroom(type, beds) {
+function bedroom(type, beds, valmiki = false) {
   const R = ROOM_SIZE[type], b = new Batch(), win = { at: R.w / 2, w: beds > 1 ? 1.8 : 1.4, y0: 0.9, y1: 2.2 }, W = box(b, R, 2.9, { floor: mat('tile', '#c3beb0', { rough: 0.3 }), walls: mat('paint', '#e6e3da'), skirt: mat('granite', '#5a5650', { rough: 0.3 }), window: win });
   const { x0, x1, d } = W, mid = (x0 + x1) / 2, colliders = [], bedZ = d - 1.08, INK = ['#23365e', '#7a2522', '#d7d1bf', '#2c5a44', '#b98b35'];
   windowUnit(b, W.s, win, { cols: beds > 1 ? 4 : 3, frame: mat('metal', '#5b5f60', { rough: 0.5 }), sill: mat('granite', '#8f8b80') }); L.windowGrille(b, W.s.place(win.at, 1.55, -0.03), win.w, 1.3, { n: beds > 1 ? 13 : 11 });
-  L.curtain(b, mat('fabric', '#7f2f34', { mat: { side: THREE.DoubleSide } }), 0.45, 1.55, mid + win.w / 2 - 0.14, 2.36, d - 0.1, { ry: PI });
+  L.curtain(b, mat('fabric', valmiki ? '#706e70' : '#7f2f34', { mat: { side: THREE.DoubleSide } }), 0.45, 1.55, mid + win.w / 2 - 0.14, 2.36, d - 0.1, { ry: PI });
+  if (valmiki) {
+    // The two turquoise shelf niches flank the window. Keep them above
+    // mattress height with a clear centre for the curtains.
+    const backing = mat('paint', '#3289a3'), ply = mat('wood', '#e6dcc8');
+    for (const side of [-1, 1]) {
+      const x = mid + side * 1.57;
+      b.box(backing, 1.06, 1.68, 0.03, x, 1.72, d - 0.02);
+      for (const y of [0.89, 1.42, 1.98, 2.56]) b.box(ply, 1.1, 0.035, 0.23, x, y, d - 0.13);
+      for (const a of [-1, 1]) b.box(ply, 0.035, 1.7, 0.23, x + a * 0.54, 1.72, d - 0.13);
+      for (let i = 0; i < 6; i++) b.boxOn(mat('paint', INK[i % 5]), 0.05, 0.22 + (i % 3) * 0.036, 0.16, x - 0.42 + i * 0.055, 1.44, d - 0.13);
+      flask(b, x + 0.18, 2, d - 0.12, side > 0 ? '#774144' : '#44856b');
+    }
+  }
   // side: 1 = right wall, -1 = left wall
   const wallX = (s) => (s > 0 ? x1 : x0);
-  const bed = (s, blanket, sheet) => { const x = wallX(s) - s * 0.52; b.at(x, 0, bedZ, PI, () => L.cot(b, { mattress: mat('fabric', blanket), sheet: mat('fabric', sheet), pillow: mat('fabric', '#e8e6df') })); colliders.push(solid(x, bedZ, 0.98, 2.1)); };
+  const bed = (s, blanket, sheet) => {
+    const x = wallX(s) - s * 0.52;
+    b.at(x, 0, bedZ, PI, () => {
+      const cloth = mat('fabric', blanket), trim = mat('fabric', '#e2d6bb');
+      L.cot(b, { mattress: cloth, sheet: mat('fabric', sheet), pillow: mat('fabric', '#e8e6df') });
+      // A folded throw at the foot, carry case under the cot.
+      b.at(0, 0.59, 0.62, s * 0.035, () => {
+        b.box(cloth, 0.87, 0.075, 0.48, 0, 0.038, 0, { bevel: 0.028, seg: 3 });
+        for (const z of [-0.18, -0.145, 0.145, 0.18]) b.box(trim, 0.82, 0.002, 0.016, 0, 0.076, z);
+      });
+      const dark = M.black();
+      b.box(mat('fabric', s > 0 ? '#253040' : '#543436'), 0.64, 0.26, 0.46, 0, 0.15, 0.58, { bevel: 0.045, seg: 3 });
+      for (const dx of [-0.19, 0.19]) b.box(dark, 0.035, 0.264, 0.465, dx, 0.15, 0.58);
+      b.box(dark, 0.15, 0.035, 0.045, 0, 0.15, 0.83, { bevel: 0.01 });
+    });
+    colliders.push(solid(x, bedZ, 0.98, 2.1));
+  };
   const desk = (s, z, k) => {
-    const x = wallX(s) - s * 0.33, dark = mat('plastic', '#2a2c30', { rough: 0.35 });
-    b.at(x, 0, z, -s * PI / 2, () => { L.studyDesk(b, { side: s > 0 ? -1 : 1 }); b.box(dark, 0.34, 0.016, 0.24, -0.1, 0.76, 0.02); b.box(dark, 0.34, 0.22, 0.012, -0.1, 0.875, -0.13, { rx: -0.25 }); let y = 0.75; for (let i = 0; i < 4; i++) { const t = 0.035 + ((i * 2 + k) % 3) * 0.012; b.box(mat('paint', INK[(i + k) % 5]), 0.2, t, 0.27, 0.36, y + t / 2, -0.06, { ry: t * 4 }); y += t; } });
+    const x = wallX(s) - s * 0.33;
+    b.at(x, 0, z, -s * PI / 2, () => {
+      L.studyDesk(b, { side: -s });
+      if (k) notebook(b, -0.05, 0.75, 0.1, -0.1);
+      else b.at(-0.1, 0.75, 0.02, 0.08, () => laptop(b));
+      flask(b, -0.43, 0.75, -0.16, k ? '#35475f' : '#398379');
+      if (valmiki) {
+        b.box(mat('metal', '#848889'), 0.98, 0.58, 0.024, 0, 1.26, -0.315);
+        b.box(mat('plastic', '#efefea'), 0.95, 0.55, 0.01, 0, 1.26, -0.3);
+      } else b.picture(notice(k + 1), 0.68, 0.36, 0, 1.2, -0.318);
+      let y = 0.75;
+      for (let i = 0; i < 4; i++) {
+        const t = 0.035 + ((i * 2 + k) % 3) * 0.012;
+        b.box(mat('paint', INK[(i + k) % 5]), 0.2, t, 0.27, 0.36, y + t / 2, -0.06, { ry: t * 4 });
+        y += t;
+      }
+    });
     b.at(wallX(s) - s * 0.92, 0, z, s * (PI / 2 - 0.25), () => L.plyChair(b)); colliders.push(solid(x, z, 0.62, 1.12));
     const sx = wallX(s) - s * 0.13; for (const y of [1.45, 1.8]) b.box(mat('wood', '#b98d5e'), 0.24, 0.022, 1.0, sx, y, z); for (let i = 0; i < 9; i++) b.boxOn(mat('paint', INK[(i * 2 + k) % 5]), 0.16, 0.2 + ((i + k) % 3) * 0.03, 0.032, sx - s * 0.02, 1.46, z - 0.43 + i * 0.037);
   };
-  bed(1, '#3f5f86', '#b9c3cc');
+  bed(1, '#3f5f86', valmiki ? '#f3e5ac' : '#b9c3cc');
   if (beds > 1) {
     bed(-1, '#6a4b3c', '#d3c7b2'); desk(1, 1.72, 2); desk(-1, 1.82, 0);
     for (const x of [x1 - 0.5, x1 - 1.46]) { b.at(x, 0, 0.27, 0, () => L.almirah(b)); colliders.push(solid(x, 0.27, 0.94, 0.52)); }
@@ -105,11 +158,28 @@ function bedroom(type, beds) {
 }
 
 const BUILD = {
-  classroom: () => planned('classroom', { windows: [[1.9, 1.9], [4.4, 1.9], [6.9, 1.9]], room: { front: 3, wall: 'cream' } }),
+  classroom(variant) {
+    const nab = variant === 'nab';
+    const room = planned('classroom', {
+      windows: [[1.9, 1.9], [4.4, 1.9], [6.9, 1.9]],
+      blind: nab ? 0 : undefined,
+      room: { front: 3, wall: nab ? 'white' : 'cream', wideBoard: nab },
+    });
+    if (nab) {
+      const shades = new Batch();
+      for (const [left, , right, top] of room.panes) {
+        const x = (left + right) / 2, z = ROOM_SIZE.classroom.d - 0.12;
+        shades.box(mat('fabric', '#bd2447'), right - left, 0.42, 0.025, x, top - 0.18, z);
+        shades.box(M.frame(), right - left, 0.025, 0.035, x, top - 0.39, z);
+      }
+      room.group.add(shades.mesh());
+    }
+    return room;
+  },
   office: () => planned('office', { windows: [[1.9, 2.2], [5.3, 2.2]] }),
   faculty: () => planned('faculty', { windows: [[1.7, 1.7]] }),
   hostel: () => bedroom('hostel', 1),
-  double: () => bedroom('double', 2),
+  double: variant => bedroom('double', 2, variant === 'valmiki'),
   living() {
     const R = ROOM_SIZE.living, b = new Batch(), win = { at: R.w / 2, w: 2.2, y0: 0.7, y1: 2.3 }, W = box(b, R, 2.9, { floor: FLOORS.ivory(), walls: mat('paint', '#e8e1d2'), skirt: mat('granite', '#6b5d50', { rough: 0.2 }), window: win });
     const { x0, x1, d } = W, put = (t, v, x, z, ry) => { for (const p of proto(t, v).pieces()) b.add(p.material, p.geometry, xf(x, 0, z, ry), { uv: false }); };
@@ -168,7 +238,7 @@ const shapes = new Map(), cache = new Map();
 /** A room's geometry, shared by all its lightings. */
 function shapeOf(type) {
   let q = shapes.get(type); if (q) return q;
-  const [kind, storey] = type.split(':'), size = ROOM_SIZE[kind], made = kind === 'stairs' ? stairs(+storey) : BUILD[kind](), x0 = -size.door, x1 = size.w - size.door;
+  const [kind, variant] = type.split(':'), size = ROOM_SIZE[kind], made = kind === 'stairs' ? stairs(+variant) : BUILD[kind](variant), x0 = -size.door, x1 = size.w - size.door;
   q = { kind, size, pieces: flatten(made.group), bounds: made.bounds || [x0, 0, x1, size.d], probe: made.probe, cells: made.cells || 100000, panes: made.panes || [],
     colliders: made.colliders.filter((c) => { const x = (c[0] + c[2]) / 2, z = (c[1] + c[3]) / 2; return x > x0 + 0.02 && x < x1 - 0.02 && z > 0.02 && z < size.d - 0.02; }) };      // walls are the building's business
   made.group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); o.geometry?.dispose(); }); shapes.set(type, q); return q;

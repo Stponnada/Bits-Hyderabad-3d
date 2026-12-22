@@ -3,7 +3,7 @@
 // playing fields, terminalia outside the hostels, thorn scrub on unwatered ground, and a uniform
 // eucalyptus plantation over the north-east wall. Trees are never moved, added or removed here.
 import * as THREE from 'three';
-import { pip, distToPoly, bbox } from '../geo.js';
+import { pip, distToPoly, bbox, outsideBox } from '../geo.js';
 import { GATE } from '../world.js';
 
 const hash = (x, z, k = 0) => { const s = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453; return s - Math.floor(s); };
@@ -85,8 +85,10 @@ export function createCountry(data, height, isCanopy, margin) {
     const patch = noise(x / 120, z / 120 + 9), v = (0.82 + hash(x, z, 4) * 0.26) * (0.9 + patch * 0.2), dry = Math.max(0, patch - 0.4) * 0.45;
     out.push({ x, y: height(x, z) - 0.2, z, s, w: s, rot, species, color: new THREE.Color().setRGB(v * (1 + dry * 0.5), v * (1 + dry * 0.1), v * (1 - dry * 0.3)) });
   };
-  const clear = (x, z) => Math.hypot(x - GATE.x, z - GATE.z) > 46 && !data.buildings.some((b) => distToPoly(x, z, b.outer) < 5 || pip(x, z, b.outer))
-    && !data.roads.some((r) => r.pts.some((p, i) => { if (!i) return false; const a = r.pts[i - 1], vx = p[0] - a[0], vz = p[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * vx + (z - a[1]) * vz) / (vx * vx + vz * vz || 1))); return Math.hypot(x - a[0] - t * vx, z - a[1] - t * vz) < (r.w || 5) / 2 + 3; }));
+  const bounds = bbox(data.boundary), buildings = data.buildings.map(b => bbox(b.outer)), roads = data.roads.map(r => bbox(r.pts));
+  const clear = (x, z) => Math.hypot(x - GATE.x, z - GATE.z) > 46 &&
+    !data.buildings.some((b, i) => !outsideBox(x, z, buildings[i], 5) && (distToPoly(x, z, b.outer) < 5 || pip(x, z, b.outer)))
+    && !data.roads.some((r, j) => !outsideBox(x, z, roads[j], (r.w || 5) / 2 + 3) && r.pts.some((p, i) => { if (!i) return false; const a = r.pts[i - 1], vx = p[0] - a[0], vz = p[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * vx + (z - a[1]) * vz) / (vx * vx + vz * vz || 1))); return Math.hypot(x - a[0] - t * vx, z - a[1] - t * vz) < (r.w || 5) / 2 + 3; }));
   // rows run with the wall; a few stems are missing, as in any working plantation
   const c = Math.cos(0.43), q = Math.sin(0.43);
   for (let i = -40; i < 190; i++) for (let j = -40; j < 12; j++) {
@@ -97,7 +99,7 @@ export function createCountry(data, height, isCanopy, margin) {
     place(x + (h - 0.5) * 1.3, z + (hash(x, z, 11) - 0.5) * 1.3, h < 0.62 ? 'euca' : 'euca2', s, h * 6.283);
   }
   for (let x = -1650; x < 1650; x += STEP) for (let z = -1650; z < 1500; z += STEP) {
-    if (pip(x, z, data.boundary) || distToPoly(x, z, data.boundary) < margin) continue;
+    if (!outsideBox(x, z, bounds, margin) && (pip(x, z, data.boundary) || distToPoly(x, z, data.boundary) < margin)) continue;
     const h = hash(x, z, 5);
     if (inPlantation(x, z)) { place(x + (h - 0.5) * 1.5, z + (hash(x, z, 6) - 0.5) * 1.5, 'groveEuca', 0.92 + h * 0.16, Math.floor(h * 4) * 1.5708 + 0.43); continue; }
     const jx = x + (h - 0.5) * 11, jz = z + (hash(x, z, 6) - 0.5) * 11, k = isCanopy(jx, jz);

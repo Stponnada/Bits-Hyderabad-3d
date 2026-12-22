@@ -28,7 +28,7 @@ export function noise2(u, v, cx, cy, seed = 1) {
   const p = a(ix, iy), q = a(ix + 1, iy), r = a(ix, iy + 1), s = a(ix + 1, iy + 1);
   return p + (q - p) * fx + (r - p) * fy + (p - q - r + s) * fx * fy;
 }
-const texCache = new Map(), matCache = new Map();
+const channels = new Map(), texCache = new Map(), matCache = new Map();
 const rgbOf = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
 /**
@@ -38,14 +38,29 @@ const rgbOf = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
  */
 export function textureSet(key, o, fn) {
   if (texCache.has(key)) return texCache.get(key);
-  const { size = 512, metres = [1, 1] } = o, { al, no, ro } = supplied.get(key) || paint(o, fn); supplied.delete(key); onPaint?.(key, { al, no, ro });
-  const T = (d, srgb) => {
-    const t = new THREE.DataTexture(d, size, size, THREE.RGBAFormat); if (srgb) t.userData.mean = meanOf(d); t.onUpdate = () => { t.image.data = null; t.onUpdate = null; };      // the graphics card has its own copy
-    t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  // Finish variants share channels independently. Include UV scale and
+  // resolution in the identity since repeat belongs to the texture.
+  const { size = 512, metres = [1, 1], colorKey = key, normalKey = key, roughKey = key } = o;
+  const ids = [colorKey, normalKey, roughKey].map((k, i) => i + ':' + size + ':' + metres + ':' + k);
+  const missing = ids.map(id => !channels.has(id) && !supplied.has(id));
+  const pixels = missing.some(Boolean) ? paint(o, fn, missing) : [];
+  const [map, normalMap, roughnessMap] = ids.map((id, i) => {
+    if (channels.has(id)) return channels.get(id);
+    const d = supplied.get(id) || pixels[i];
+    supplied.delete(id);
+    // Three's standard roughness shader reads only green. RG8 keeps that
+    // byte intact and halves storage and upload bandwidth.
+    const t = new THREE.DataTexture(d, size, size, i === 2 ? THREE.RGFormat : THREE.RGBAFormat);
+    if (i === 0) t.userData.mean = meanOf(d);
+    t.onUpdate = () => { t.image.data = null; t.onUpdate = null; };
+    t.colorSpace = i === 0 ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
-    t.generateMipmaps = true; t.anisotropy = 8; t.repeat.set(1 / metres[0], 1 / metres[1]); t.needsUpdate = true; return t;
-  };
-  const set = { map: T(al, true), normalMap: T(no), roughnessMap: T(ro) };
+    t.generateMipmaps = true; t.anisotropy = 8; t.repeat.set(1 / metres[0], 1 / metres[1]); t.needsUpdate = true;
+    channels.set(id, t);
+    onPaint?.(id, d);
+    return t;
+  });
+  const set = { map, normalMap, roughnessMap };
   texCache.set(key, set);
   return set;
 }
@@ -53,23 +68,47 @@ export function textureSet(key, o, fn) {
 function meanOf(d) { const n = d.length / 4, step = Math.max(1, Math.floor(n / 4000)) | 1, c = [0, 0, 0]; let k = 0; for (let i = 0; i < n; i += step) { for (let j = 0; j < 3; j++) c[j] += d[i * 4 + j]; k++; } const m = new THREE.Color().setRGB(c[0] / k / 255, c[1] / k / 255, c[2] / k / 255, THREE.SRGBColorSpace); return [m.r, m.g, m.b]; }
 // Painting a texture takes 0.1-0.6 s, so texture-worker.js paints the common ones ahead of time and hands the pixels over here.
 const supplied = new Map(); let onPaint = null;
-export const supplyTexture = (key, data) => { if (!texCache.has(key)) supplied.set(key, data); };
+export const supplyTexture = (key, data) => { if (!channels.has(key)) supplied.set(key, data); };
 export const watchTextures = (fn) => { onPaint = fn; };
-function paint({ size = 512, color = '#888888', bump = 1 }, fn) {
+function paint({ size = 512, color = '#888888', bump = 1 }, fn, [colour, normal, rough]) {
   const [R, G, B] = rgbOf(color), n = size * size;
-  const al = new Uint8Array(n * 4), ro = new Uint8Array(n * 4), no = new Uint8Array(n * 4), H = new Float32Array(n);
+  const al = colour && new Uint8Array(n * 4), ro = rough && new Uint8Array(n * 2);
+  const no = normal && new Uint8Array(n * 4), H = normal && new Float32Array(n);
+  const base = [R, G, B];
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const i = y * size + x, o = i * 4, [t, h, r, c] = fn((x + 0.5) / size, (y + 0.5) / size, x, y);
-    const col = c || [R, G, B];
-    for (let k = 0; k < 3; k++) { al[o + k] = Math.max(0, Math.min(255, col[k] * t)); ro[o + k] = Math.max(0, Math.min(255, r * 255)); }
-    al[o + 3] = ro[o + 3] = no[o + 3] = 255; H[i] = h;
+    if (al) {
+      const col = c || base;
+      for (let k = 0; k < 3; k++) al[o + k] = Math.max(0, Math.min(255, col[k] * t));
+      al[o + 3] = 255;
+    }
+    if (ro) ro[i * 2 + 1] = Math.max(0, Math.min(255, r * 255));
+    if (no) { no[o + 3] = 255; H[i] = h; }
   }
+  if (!no) return [al, no, ro];
   const at = (x, y) => H[((y + size) % size) * size + ((x + size) % size)];
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const nx = (at(x - 1, y) - at(x + 1, y)) * bump, ny = (at(x, y - 1) - at(x, y + 1)) * bump, l = 127.5 / Math.hypot(nx, ny, 1), o = (y * size + x) * 4;
     no[o] = nx * l + 127.5; no[o + 1] = ny * l + 127.5; no[o + 2] = l + 127.5;
   }
-  return { al, no, ro };
+  return [al, no, ro];
+}
+
+// Only the short-lived prepainting workers retain wood noise across finishes.
+// Keep doubles so even texels at quantisation boundaries remain identical.
+let woodNoise;
+function grain(u, v, i) {
+  if (onPaint && !woodNoise) {
+    const n = 1024 * 1024;
+    woodNoise = { ring: new Float64Array(n), fib: new Float64Array(n), pore: new Uint8Array(n), stain: new Float64Array(n), count: 0 };
+  }
+  const m = woodNoise;
+  if (m && i < m.count) return [m.ring[i], m.fib[i], m.pore[i], m.stain[i]];
+  const w = noise2(u, v, 3, 5, 11) * 0.09 + noise2(u, v, 8, 12, 12) * 0.02;
+  const ring = Math.sin((v + w) * Math.PI * 2 * 14) * 0.5 + 0.5, fib = noise2(u, v + w * 0.3, 14, 420, 13);
+  const pore = noise2(u, v + w * 0.3, 60, 512, 14) > 0.8, stain = noise2(u, v, 2, 3, 15);
+  if (m) { m.ring[i] = ring; m.fib[i] = fib; m.pore[i] = pore; m.stain[i] = stain; m.count++; }
+  return [ring, fib, pore, stain];
 }
 
 // Neutral grey that leaves headroom for highlights above a surface's own colour, and the factor that undoes it.
@@ -89,14 +128,20 @@ const RECIPES = {
       return j > 0.5 ? [0.95 + gr * 0.1, 0, 0.9, rgbOf(g)] : [tone, 1 - j, (o.rough ?? 0.16) + f * 0.08 + noise2(u, v, 4, 4, 31) * 0.1];
     }); },
   // speckled granite / terrazzo
-  granite: (c, o) => textureSet('granite' + c + (o.rough ?? ''), { color: c, metres: [0.8, 0.8], bump: 0.05 }, (u, v, x, y) => {
+  granite: (c, o) => textureSet('granite' + c + (o.rough ?? ''), { colorKey: 'granite', normalKey: 'granite', roughKey: 'granite' + (o.rough ?? 0.18), color: c, metres: [0.8, 0.8], bump: 0.05 }, (u, v, x, y) => {
     const a = noise2(u, v, 120, 120, 3), b = noise2(u, v, 60, 60, 4), d = noise2(u, v, 200, 200, 6);
     return [0.72 + a * 0.35 + (b > 0.72 ? 0.35 : 0) - (d > 0.78 ? 0.35 : 0) + (hash(x, y, 2) - 0.5) * 0.1, 0.5, (o.rough ?? 0.18) + a * 0.1]; }),
   // timber veneer / laminate; grain runs along U. contrast = figure strength
-  wood: (c, o) => { const k = o.figure ?? 1; return textureSet(`wood${c}${k}${o.rough ?? ''}`, { color: c, size: 1024, metres: [2.4, 1.2], bump: 0.35 }, (u, v, x, y) => {
-    const w = noise2(u, v, 3, 5, 11) * 0.09 + noise2(u, v, 8, 12, 12) * 0.02;
-    const ring = Math.sin((v + w) * Math.PI * 2 * 14) * 0.5 + 0.5, fib = noise2(u, v + w * 0.3, 14, 420, 13), pore = noise2(u, v + w * 0.3, 60, 512, 14);
-    return [0.94 + (ring - 0.5) * 0.11 * k + (fib - 0.5) * 0.16 * k - (pore > 0.8 ? 0.1 * k : 0) + (noise2(u, v, 2, 3, 15) - 0.5) * 0.1 * k, fib * 0.5 - (pore > 0.8 ? 0.3 : 0), (o.rough ?? 0.42) + fib * 0.12]; }); },
+  wood: (c, o) => {
+    const k = o.figure ?? 1, rough = o.rough ?? 0.42;
+    return textureSet(`wood:${k}:${rough}`, {
+      color: c, size: 1024, metres: [2.4, 1.2], bump: 0.35,
+      colorKey: 'wood' + k, normalKey: 'wood', roughKey: 'wood' + rough,
+    }, (u, v, x, y) => {
+      const [ring, fib, pore, stain] = grain(u, v, y * 1024 + x);
+      return [0.94 + (ring - 0.5) * 0.11 * k + (fib - 0.5) * 0.16 * k - (pore ? 0.1 * k : 0) + (stain - 0.5) * 0.1 * k, fib * 0.5 - (pore ? 0.3 : 0), rough + fib * 0.12];
+    });
+  },
   // cut / loop pile carpet
   carpet: (c) => textureSet('carpet' + c, { color: c, metres: [0.7, 0.7], bump: 2.2 }, (u, v, x, y) => {
     const a = noise2(u, v, 128, 128, 2), b = hash(x >> 1, y >> 1, 3), d = noise2(u, v, 6, 6, 4);
@@ -109,7 +154,7 @@ const RECIPES = {
   leather: (c) => textureSet('leather' + c, { color: c, metres: [0.35, 0.35], bump: 0.8 }, (u, v) => {
     const a = noise2(u, v, 90, 90, 5), b = noise2(u, v, 140, 140, 6); return [0.93 + a * 0.1, Math.min(a, b), 0.4 + a * 0.15]; }),
   // moulded plastic / powder coat: fine orange peel, scuffs
-  plastic: (c, o) => textureSet('plastic' + c + (o.rough ?? ''), { color: c, size: 256, metres: [0.3, 0.3], bump: 0.12 }, (u, v) => [
+  plastic: (c, o) => textureSet('plastic' + c + (o.rough ?? ''), { colorKey: 'plastic', normalKey: 'plastic', roughKey: 'plastic' + (o.rough ?? 0.42), color: c, size: 256, metres: [0.3, 0.3], bump: 0.12 }, (u, v) => [
     0.97 + noise2(u, v, 6, 6, 3) * 0.04, noise2(u, v, 90, 90, 5), (o.rough ?? 0.42) + noise2(u, v, 11, 11, 8) * 0.12]),
   // 600 mm mineral-fibre lay-in ceiling with white T-bars
   ceiling: (c, o) => { const t = o.tile || 0.6; return textureSet('ceil' + c + t, { color: c, size: 1024, metres: [t * 2, t * 2], bump: 0.9 }, (u, v, x, y) => {

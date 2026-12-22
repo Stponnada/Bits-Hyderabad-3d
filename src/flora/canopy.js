@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { leafAtlas } from './atlas.js';
 import { SPECIES, treeGeometry, groveGeometry } from './species.js';
 import { bakeImpostors, impostorMaterials, leafLight, softShadow, ditherGLSL } from './impostor.js';
+import { breezeUniforms, breezePars, breezeVertex } from './breeze.js';
 
 const GROVES = {
   groveEuca: grid('euca', 'euca2', 4, 4.1, 0.94), groveMix: scatter([['round', 1], ['thorn', 1.2], ['scrub', 1.3], ['euca', 0.7], ['pongam', 0.9], ['thorn', 1.1], ['bare', 0.9], ['scrub', 1.5], ['round', 0.8], ['thorn', 1]], 17),
@@ -36,13 +37,16 @@ function applyLevels() {
 function meshMaterial(map, shared, own) {
   const m = new THREE.MeshLambertMaterial({ map, vertexColors: true, alphaTest: 0.5, alphaToCoverage: true, side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, shared, own);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n attribute float aLeaf; varying float vLeaf; varying float vDist; uniform vec3 uCam; uniform float uFloraTime;')
+    Object.assign(s.uniforms, shared, own, breezeUniforms);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n attribute float aLeaf; varying float vLeaf; varying float vDist; uniform vec3 uCam; uniform float uFloraTime;\n' + breezePars)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vLeaf = aLeaf; vec3 fo = instanceMatrix[3].xyz; vDist = length(uCam - fo);
+        if (uWeather.x > 0.0) {${breezeVertex}
+        } else {
         float fph = dot(fo.xz, vec2(0.13, 0.19)), fb = smoothstep(1.0, 9.0, position.y);
         transformed.x += sin(uFloraTime * 1.1 + fph + position.y * 0.45) * fb * 0.06 + sin(uFloraTime * 2.7 + position.z * 2.1 + fph) * aLeaf * 0.012;
-        transformed.z += cos(uFloraTime * 0.8 + fph + position.x * 0.6) * fb * 0.045;`);
+        transformed.z += cos(uFloraTime * 0.8 + fph + position.x * 0.6) * fb * 0.045;
+        }`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n varying float vLeaf; varying float vDist; uniform vec2 uLodIn, uLodOut; uniform float uAmbient;\n${ditherGLSL}`)
       .replace('#include <map_fragment>', `float fn = floraNoise(); if (fn >= smoothstep(uLodIn.x, uLodIn.y, vDist) || fn < smoothstep(uLodOut.x, uLodOut.y, vDist)) discard;\n#include <map_fragment>`)
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
@@ -50,7 +54,7 @@ function meshMaterial(map, shared, own) {
       .replace('#include <lights_fragment_begin>', softShadow(THREE.ShaderChunk.lights_fragment_begin, 'vLeaf'))
       .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n irradiance *= uAmbient;');
   };
-  m.customProgramCacheKey = () => 'flora-mesh-v2';
+  m.customProgramCacheKey = () => 'flora-mesh-v3';
   return m;
 }
 
@@ -100,15 +104,25 @@ function fill(slot) {
     if (slot.mesh) { state.group.remove(slot.mesh); slot.mesh.dispose(); }
     const size = Math.max(32, Math.ceil(count * 1.5)), m = new THREE.InstancedMesh(slot.geometry, slot.material, size);
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(size * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    slot.uploaded = new Int32Array(size).fill(-1);
     m.frustumCulled = false; m.castShadow = false; m.receiveShadow = true; slot.mesh = m; state.group.add(m);
   }
   const { mesh } = slot, M = mesh.instanceMatrix.array, C = mesh.instanceColor.array;
-  for (let k = 0; k < count; k++) {
+  mesh.count = count; mesh.visible = true;
+  // The matrices and colours are immutable. A camera move often leaves
+  // every instance of a particular species in the same slot.
+  let first = 0;
+  while (first < count && slot.uploaded[first] === slot.ids[first]) first++;
+  if (first === count) return;
+  for (let k = first; k < count; k++) {
+    slot.uploaded[k] = slot.ids[k];
     const i = slot.ids[k], a = k * 16, b = i * 16; for (let q = 0; q < 16; q++) M[a + q] = state.matrices[b + q];
     C[k * 3] = state.colors[i * 3]; C[k * 3 + 1] = state.colors[i * 3 + 1]; C[k * 3 + 2] = state.colors[i * 3 + 2];
   }
-  mesh.count = count; mesh.visible = true;
-  for (const [attr, size] of [[mesh.instanceMatrix, 16], [mesh.instanceColor, 3]]) { attr.clearUpdateRanges(); attr.addUpdateRange(0, count * size); attr.needsUpdate = true; }
+  for (const attr of [mesh.instanceMatrix, mesh.instanceColor]) {
+    attr.addUpdateRange(first * attr.itemSize, (count - first) * attr.itemSize);
+    attr.needsUpdate = true;
+  }
 }
 
 const frustum = new THREE.Frustum(), pv = new THREE.Matrix4(), sphere = new THREE.Sphere(), dir = new THREE.Vector3();

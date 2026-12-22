@@ -1,40 +1,64 @@
+import { buildVerge } from './monsoon-verge.js';
+import { createWildlife } from './monsoon-wildlife.js';
+import { campusLife } from './monsoon-life.js';
+import { createSoundscape } from './monsoon-audio.js';
+import { acadWorld } from './academic-doors.js';
+import { afterRain, lightGarden, wetClock } from './monsoon-light.js';
+import { createStudent } from './student.js';
+import { askName } from './player-name.js';
+import { createGamesManager } from './games/manager.js';
+import { WALK, RUN } from './buggy.js';
+import { sitePoint } from './hostel-grade.js';
 import * as THREE from 'three';
 import { prepareMarineDrive } from './marine-drive-layout.js';
-import { buildMarineDrive } from './marine-drive.js';
 import { createAtmosphere, bakeLamps, AIR } from './atmosphere.js';
-import { buildBuildings } from './buildings.js';
-import { makeHeight, buildGround, buildRoads, buildAreas, buildRocks, buildLamps, buildGate, buildBoundaryWall, GATE, prepareGate } from './world.js';
+import { makeHeight, buildGround, tileGround, buildRoads, buildAreas, buildRocks, buildLamps, buildGate, buildBoundaryWall, GATE, gateWorld, prepareGate } from './world.js';
 import { buildTrees, updatePlantLOD, foliageGlow, setTreeRanges } from './plants.js';
 import { setDetailScale } from './detailed-trees.js';
-import { prepareRoundabout, buildRoundabout, RB } from './roundabout.js';
-import { prepareGarden, buildGarden, GARDEN, waterTextures } from './garden.js';
-import { prepareHostels, buildHostels, stairHeight } from './hostels.js';
+import { RB } from './roundabout.js';
+import { GARDEN } from './garden.js';
 import { MARINE_LAWNS } from './marine-drive-layout.js';
-import { prepareNab, buildNab, NAB_RECT } from './nab.js';
-import { prepareSports, buildSports, FIELD, TRACK } from './sports.js';
-import { preparePool, buildPool } from './pool.js';
-import { prepareAcademicWalk, buildAcademicWalk } from './academic-walk.js';
+import { NAB_RECT } from './nab.js';
+import { FIELD, TRACK } from './sports.js';
+import { LAWN_CENTRE } from './academic-grounds.js';
 import { textSprite } from './textures.js';
 import { pip, centroid, distToPoly } from './geo.js';
 import { createContactShading } from './contact-shading.js';
-import { prepareGroundDetail, buildGroundCover, updateGroundCover } from './ground-detail.js';
-import { buildForest, updateForest, forestView, setForestDetail } from './forest.js';
+import { prepareGroundDetail, buildGroundCover, updateGroundCover, adoptLawns } from './ground-detail.js';
+import { loadForestAssets, buildForest, updateForest, forestView, setForestDetail } from './forest.js';
 import { configureForestZones, forestAtmosphereDistance } from './forest-zone.js';
-import { prepareBikeParks, buildBikeParks } from './bikepark.js';
 import { assetLabels } from './labels.js';
-import { prepareTown, buildTown } from './town.js';
 import { createMenu, settingsPane } from './ui.js';
 import { buildSurroundings } from './surroundings.js';
 import { cullOutside, clampToBarrier, buildBackdrop, updateBackdrop } from './barrier.js';
-import { createInteriors } from './interiors/index.js';
+import { releaseSurfaceScratch } from './surfaces.js';
 import { SUN } from './sun.js';
+import * as gateArea from './gate.js';
+import * as porchArea from './monsoon-porch.js';
+import * as marineArea from './marine-drive.js';
+import * as buildingsArea from './buildings.js';
+import * as roundaboutArea from './roundabout.js';
+import * as gardenArea from './garden.js';
+import * as hostelsArea from './hostels.js';
+import * as nabArea from './nab.js';
+import * as sportsArea from './sports.js';
+import * as poolArea from './pool.js';
+import * as walkArea from './academic-walk.js';
+import * as bikeArea from './bikepark.js';
+import * as townArea from './town.js';
+import { createAreas } from './hot.js';
+import { drawsInSoftware, forgetTiny, shrinkTextures, skipTiny } from './light-mode.js';
+import { createTouch, handheld, isTouch, stick } from './touch.js';
 import { buildSolids, slide, floorAt, roofAt, clearSpot, stuck, STEP, HOP } from './solid.js';
-import { warmTextures } from './interiors/warm.js';
 import { buildSprigs, updateSprigs, setSprigRange } from './flora/sprigs.js';
 
 const qs = new URLSearchParams(location.search);
-// Development only: Vite reloads the page on every saved file. The view is remembered per tab, so a
-// reload puts you back where you were and skips the title screen; real visitors always start at the
+const sound = createSoundscape();
+let life, wildlife, dimGarden;
+const garden = new THREE.Group();
+const tour = ['Main Gate', 'Marine Drive', 'Central Lawns', 'Library steps'];
+// Development only: most edits are swapped in live (see "live editing" below); the rest reload the page.
+// The view is remembered per tab, so a reload puts you back where you were and skips the title screen; real visitors always start at the
 // gate. (Open a new tab, or Locations → Main Gate, to start over.)
 const DEV_VIEW = 'bits-dev-view';
 const devView = import.meta.env.DEV && !qs.has('shot') && !qs.has('place') && !qs.has('pos')
@@ -47,7 +71,18 @@ function saveDevView() {
 if (import.meta.env.DEV) { addEventListener('beforeunload', saveDevView); import.meta.hot?.on('vite:beforeFullReload', saveDevView); }
 const $ = (id) => document.getElementById(id);
 
-const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: qs.has('shot') });
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: qs.has('shot') }); } catch (e) {
+  $('log').innerHTML = '<li class="now err">This browser cannot draw 3D graphics. Turn on hardware acceleration in its settings, or try another browser or device.</li>';
+  throw e;
+}
+/** Phones, and computers drawing without a graphics card, get the lightest version of the campus. */
+const light = handheld || qs.has('light') || drawsInSoftware(renderer.getContext());
+renderer.domElement.addEventListener('webglcontextlost', () => {
+  const note = document.createElement('button'); note.id = 'lost'; note.className = 'btn';
+  note.textContent = 'The graphics stopped. Tap to reload'; note.onclick = () => location.reload();
+  document.body.append(note);
+});
 renderer.debug.checkShaderErrors = import.meta.env.DEV;      // reading the logs stalls the page until each shader is built
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
@@ -58,7 +93,8 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 document.body.prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.3, 12000);
+const outdoorFov = () => (innerWidth < innerHeight ? 78 : 62);      // a phone held upright would otherwise see a narrow slit
+const camera = new THREE.PerspectiveCamera(outdoorFov(), innerWidth / innerHeight, 0.3, 12000);
 scene.fog = new THREE.FogExp2('#cfdbe4', 0.0003);
 const contactShading = createContactShading(renderer, scene, camera);
 contactShading.resize(innerWidth, innerHeight);
@@ -89,7 +125,9 @@ const starGeo = new THREE.BufferGeometry();
 const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: '#dfe6ff', size: 1.3, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.4 }));
 stars.visible = false; scene.add(stars);
 
-const env = { nightEmissive: [], nightVisible: [] };
+const env = { porchLights: [], nightEmissive: [], nightVisible: [] };
+const areas = createAreas(scene, env);
+const stairHeight = (x, z) => areas.mod('hostels').stairHeight(x, z);
 const sunDir = new THREE.Vector3();
 // Colours are what the camera would see (the tone curve is close to neutral below the highlights).
 // sky: zenith / mid / horizon (the horizon is `fog`), tint = how much the haze brightens toward the sun,
@@ -107,16 +145,25 @@ const TIMES = {
 };
 let timeKey = TIMES[qs.get('time')] ? qs.get('time') : TIMES[devView?.time] ? devView.time : 'evening';      // visitors arrive at golden hour
 let nightMats = [];
-function applyTime(key) {
+let wet = qs.get('weather') !== 'clear', dusk = qs.get('time') === 'blue' ? 1 : 0;
+let flowing = !qs.has('time') && !qs.has('shot'), elapsed = 0, sunset = 0, skyTime = -1, lighting;
+function chooseTime(key) {
+  flowing = key === 'live';
+  dusk = key === 'blue' ? 1 : 0;
+  sunset = 0; skyTime = -1;
+  applyTime(flowing || key === 'blue' ? 'evening' : key);
+}
+function applyTime(key, refresh = true) {
   timeKey = key;
-  const t = TIMES[key];
+  wetClock(wet && key === 'evening', elapsed, dusk);
+  const t = lighting = wet && key === 'evening' ? afterRain(TIMES.evening, dusk) : TIMES[key];
   const el = THREE.MathUtils.degToRad(t.el), az = THREE.MathUtils.degToRad(t.az);
   sunDir.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
   stars.visible = !!t.night;
   scene.background = null;
-  atmosphere.apply(t, sunDir);
+  atmosphere.apply(t, sunDir, refresh);
   sun.color.set(t.col); sun.intensity = t.int;
-  shadowDirty = true;
+  if (refresh) shadowDirty = true;
   scene.fog.color.set(t.fog); scene.fog.density = t.dens;
   renderer.toneMappingExposure = t.exp;
   scene.environmentIntensity = t.envI;
@@ -124,16 +171,23 @@ function applyTime(key) {
   for (const e of env.nightEmissive) e.mat.emissiveIntensity = t.lamps ? e.on : 0;
   for (const o of env.nightVisible) o.visible = t.lamps && !o.userData.baked;
   for (const o of env.nightOnly || []) o.visible = !!t.night;
+  dimGarden(t.lampE || 0);
+  if (env.streetGlow) {
+    env.streetGlow.visible = !!t.night || (wet && key === 'evening');
+    env.streetGlow.material.opacity = t.night ? 1 : .15+.64*dusk;
+  }
   foliageGlow.value = t.glow;
   contactShading.setNight(!!t.night); contactShading.setGrade(...t.grade); contactShading.setBloom(...t.bloom);
-  syncUI();
+  if (refresh) syncUI();
 }
 
 // --------------------------------------------------------------- build world
 const PLACES = [
   ['Main Gate', GATE.x, GATE.z, 20, 46, 7],
   ['Marine Drive', -20, -250, 10, 120, 22],
+  ['Library steps', ...acadWorld(-244.3,-116)],
   ['Academic Blocks', -150, -150, 70, 190, 60],
+  ['Central Lawns', ...LAWN_CENTRE, -64.22, 5, 1.7, 1.55],
   ['Central Library', -154, -250, 35, 120, 34],
   ['Auditorium', -261, -217, 300, 110, 40],
   ['New Academic Block', -345, -263, 300, 130, 55],
@@ -156,43 +210,68 @@ const PLACES = [
 ];
 
 const player = { yaw: 0, pitch: 0, mode: 'fly', vel: new THREE.Vector3() };
-let height = () => 0, footprints = [], labelSprites = [], named = [], data = null;
+const walls = { buildings: [], town: [] };
+let height = () => 0, footprints = [], named = [], data = null;
 let treePopulation = null;
 
-// Every visit starts on foot in the inbound carriageway just outside the main gate, facing the campus.
+// Every visit starts on foot at the main gate in third-person, with the buggy parked right beside you.
 function startAtGate() {
-  const ex = Math.cos(GATE.ang), ez = Math.sin(GATE.ang);      // along the gate beam
-  const ox = Math.sin(GATE.ang), oz = -Math.cos(GATE.ang);     // outward, away from the campus
-  const x = GATE.x + ex * 6.3 + ox * 10, z = GATE.z + ez * 6.3 + oz * 10;      // in line with the open half of the gate, so that walking straight on leads in
+  const [x,z] = gateWorld(3.8,-14);
   camera.position.set(x, height(x, z) + 1.7, z);
-  player.yaw = Math.atan2(ox, oz); player.pitch = -0.02;
-  setMode('fly');
+  player.yaw = Math.PI - GATE.ang; player.pitch = .05;
+  setMode('person');
+  student?.thirdPerson();
+  student?.parkAtGate(x, z, player.yaw);
 }
 
 function goTo(p) {
+  student?.dismiss();
+  player.vel.set(0,0,0);
   if (p[0] === 'Main Gate') { startAtGate(); return; }
+  if (p[0] === 'Library steps' || (wet && p[0] === 'Marine Drive')) {
+    const drive = p[0] === 'Marine Drive';
+    camera.position.set(drive ? -17 : p[1],1.7,drive ? -352.1 : p[2]);
+    player.yaw = drive ? -2.04 : -.45; player.pitch = -.04;
+    setMode('person'); student.firstPerson(); return;
+  }
+  if (wet && p[0] === 'Central Lawns') {
+    const [x,z] = acadWorld(-246.5,-96);
+    camera.position.set(x,1.7,z);
+    player.yaw = Math.atan2(x-LAWN_CENTRE[0],z-LAWN_CENTRE[1]);
+    player.pitch = -.06; setMode('person'); student.firstPerson(); return;
+  }
   if (p[0].endsWith('Boundary Woods')) {
     camera.position.set(p[1], p[5], p[2]);
     player.yaw = THREE.MathUtils.degToRad(p[3]); player.pitch = -0.02;
-    setMode('walk'); return;
+    setMode('person'); return;
   }
   if (p[0] === 'Woodland Trail') {
     camera.position.set(forestView.x, forestView.y, forestView.z);
     player.yaw = THREE.MathUtils.degToRad(forestView.yaw);
     player.pitch = THREE.MathUtils.degToRad(forestView.pitch);
-    setMode('walk'); return;
+    setMode('person'); return;
   }
-  const [, tx, tz, bearing, dist, h] = p;
+  const [, tx, tz, bearing, dist, h, targetY = 6] = p;
   const b = THREE.MathUtils.degToRad(bearing);
   camera.position.set(tx + Math.sin(b) * dist, h, tz - Math.cos(b) * dist);
   [camera.position.x, camera.position.z] = clampToBarrier(camera.position.x, camera.position.z);
   const dx = tx - camera.position.x, dz = tz - camera.position.z;
   player.yaw = Math.atan2(-dx, -dz);
-  player.pitch = -Math.atan2(h - 6, Math.hypot(dx, dz)) * 0.9;
-  if (player.mode === 'walk' && h > 12) setMode('fly');
+  player.pitch = -Math.atan2(h - targetY, Math.hypot(dx, dz)) * 0.9;
+  if (player.mode !== 'fly') setMode(h > 12 ? 'fly' : 'person');
 }
 function setMode(m) {
-  player.mode = m;
+  if (interiors?.inside) return;
+  student?.reset();
+  player.vel.set(0, 0, 0);
+  player.feet = null; player.hop = 0;
+  player.mode = m === 'walk' ? 'person' : m;
+  document.body.classList.toggle('person', player.mode === 'person');
+  if (player.mode === 'person') {
+    const p = camera.position;
+    p.y = height(p.x, p.z) + stairHeight(p.x, p.z) + 1.7;
+    player.pitch = THREE.MathUtils.clamp(player.pitch, -0.45, 0.12);
+  }
   syncUI();
 }
 
@@ -229,8 +308,16 @@ function lightTheLamps() {
     if (r < 32) lamps.push({ x: c[0], z: c[1], r: r * 2 + 8, h: 14, col: COOL, e: 0.9 });
   }
   lamps.push({ x: GATE.x, z: GATE.z, r: 46, h: 9, col: WHITE, e: 1.6 });
+  // Warm pool of light on the carved stone and flower border.
+  lamps.push({ x: LAWN_CENTRE[0], z: LAWN_CENTRE[1], r: 9, h: 3.5, col: WARM, e: 1.05 });
+  const [rearX, rearZ] = sitePoint(0, -51);
+  lamps.push({ x: rearX, z: rearZ, r: 7, h: 2.4, col: WHITE, e: 2.6 });
+  lightGarden(lamps);
+  lamps.push(...env.porchLights);
   bakeLamps(lamps, [MAP.x0 - 40, MAP.z0 - 160, MAP.x1 + 40, MAP.z1 + 40]);
-
+  return rnd;
+}
+function cityLights(rnd) {
   const p = [], col = [], c = new THREE.Color(), near = new THREE.Vector2();
   while (p.length < 3 * 1500) {
     const a = rnd() * Math.PI * 2, d = 1500 + 2700 * Math.sqrt(rnd());
@@ -280,101 +367,139 @@ function progress(f, text) {
 // that nothing has to be prepared (and nothing freezes) while walking around.
 async function warmUp() {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  // a developer's reload draws the view it left at once and prepares the rest of the campus when it is first seen
+  const quick = !!devView;
   await stage('Compiling shaders', 14);
-  updateForest(camera, performance.now(), scene, TIMES[timeKey]); updateGroundCover(camera.position, 0); updateSprigs(camera, 0);      // the models near the gate are made on demand: make them now
+  updateForest(camera, performance.now(), scene, lighting); updateGroundCover(camera, 0); updateSprigs(camera, 0);      // the models near the gate are made on demand: make them now
   camera.updateMatrixWorld();
-  contactShading.compile();
+  if (light) shrinkTextures(scene);
+  if (!quick) contactShading.compile();
+  // Let the driver link programs while the CPU builds collision data.
+  window.__solids = student.withoutRide(() => buildSolids(scene, footprints));
+  // Moving actors must never be baked into the collision grid.
+  life = campusLife(scene);
+  buildVerge(garden);
+  garden.name = 'Dusk wildlife'; scene.add(garden); wildlife = createWildlife(garden);
+  if (quick) { shadowDirty = true; frame(performance.now()); return; }
   const ready = () => renderer.info.programs.reduce((n, p) => n + (p.isReady() ? 1 : 0), 0);
-  for (let n = 0, all; ;) {
+  for (let n = 0, all, since = performance.now(); ;) {
     all = renderer.info.programs.length; n = ready();
     progress(n / all, `Compiling shaders (${n} of ${all})`);
-    if (n >= all) break;
+    if (n >= all || performance.now() - since > 45000) break;      // a stuck driver must not keep anyone out
     await wait(60);
   }
+  if (light) { shadowDirty = true; frame(performance.now()); return; }      // no memory to spare: things load as they come into view
   await stage('Sending the campus to the graphics card', 6);
-  const groups = scene.children.filter((o) => !o.isLight && !o.isLightProbe && o !== sun.target && o !== sunNear.target), was = groups.map((o) => o.visible);
-  groups.forEach((o) => { o.visible = false; });
-  for (let i = 0, t = performance.now(); i < groups.length; i++) {
-    const g = groups[i], undo = [];
-    g.traverse((o) => { undo.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; if (o.isLOD) o.autoUpdate = false; });      // a LOD would hide its far-away detail again
-    shadowDirty = true; sun.shadow.needsUpdate = true; sunNear.shadow.needsUpdate = true;
-    contactShading.render();
-    for (const [o, v, c] of undo) { o.visible = v; o.frustumCulled = c; if (o.isLOD) o.autoUpdate = true; }
-    g.visible = false;
-    if (performance.now() - t > 120) { progress((i + 1) / groups.length); await wait(0); t = performance.now(); }
+  // Force each LOD and hidden batch through WebGL once. The result is
+  // discarded, so a single tiny viewport suffices for the entire campus.
+  const undo = [];
+  scene.traverse((o) => {
+    if (o.isLight || o.isLightProbe) return;
+    undo.push([o, o.visible, o.frustumCulled, o.autoUpdate]);
+    o.visible = true;
+    o.frustumCulled = false;
+    if (o.isLOD) o.autoUpdate = false;
+  });
+  try {
+    contactShading.upload();
+  } catch (e) {
+    console.warn('Could not send the whole campus ahead of time; it will load as it comes into view.', e);
+  } finally {
+    for (const [o, visible, culled, auto] of undo) {
+      o.visible = visible;
+      o.frustumCulled = culled;
+      if (o.isLOD) o.autoUpdate = auto;
+    }
+    shadowDirty = true;
   }
-  groups.forEach((o, i) => { o.visible = was[i]; });
-  shadowDirty = true;
+  // Warm the real shadow maps and postprocessing once at the starting view.
+  frame(performance.now());
 }
 
 async function init() {
-  warmTextures();                // on other processor cores, while this one builds the campus
+  // Fetch the room builders alongside the survey. Only the entrances need
+  // them before the first frame, so start the outdoor work immediately.
+  const rooms = import('./interiors/index.js').then(({ createInteriors, warmTextures }) => {
+    warmTextures();
+    return createInteriors;
+  });
+  rooms.catch(() => {}); // reported by the await below
+  const forestAssets = loadForestAssets();
+  forestAssets.catch(() => {}); // buildForest awaits and reports any failure at its stage
+  const survey = fetch('campus.json');
+  const groundMap = new THREE.TextureLoader().loadAsync('ground.jpg');
+  groundMap.catch(() => {}); // awaited after the survey
+  const font = document.fonts.load('600 40px Satoshi').catch(() => {});
   await stage('Downloading the campus survey', 0.5);
-  data = await (await fetch('campus.json')).json();
+  data = await (await survey).json();
   await stage('Surveying ' + data.areas.length + ' grounds, gardens and courts', 1);
   // the mapped guard booths are replaced by the modelled gate
   data.buildings = data.buildings.filter((b) => { const c = centroid(b.outer); return !(b.kind === 'kiosk' && Math.hypot(c[0] - GATE.x, c[1] - GATE.z) < 26); });
   prepareGate(data);
-  prepareBikeParks(data);
-  prepareRoundabout(data);
+  areas.prepare('bikepark', bikeArea, data, (m, d) => m.prepareBikeParks(d));
+  areas.prepare('roundabout', roundaboutArea, data, (m, d) => m.prepareRoundabout(d));
   prepareMarineDrive(data);
   configureForestZones(data, GATE);
   prepareGroundDetail(data, RB, GATE);
-  prepareGarden(data);
+  areas.prepare('garden', gardenArea, data, (m, d) => m.prepareGarden(d));
   // the Rock Garden models its own lawn and planting, so it is not one of the formal Marine Drive lawns
   for (let i = MARINE_LAWNS.length - 1; i >= 0; i--) { const c = centroid(MARINE_LAWNS[i]); if (GARDEN.poly && pip(c[0], c[1], GARDEN.poly)) MARINE_LAWNS.splice(i, 1); }
-  prepareHostels(data);
-  prepareTown(data);
-  prepareSports(data);
-  preparePool(data);
-  prepareAcademicWalk();
-  prepareNab(data);
+  areas.prepare('hostels', hostelsArea, data, (m, d) => m.prepareHostels(d));
+  areas.prepare('town', townArea, data, (m, d) => m.prepareTown(d));
+  areas.prepare('sports', sportsArea, data, (m, d) => m.prepareSports(d));
+  areas.prepare('pool', poolArea, data, (m, d) => m.preparePool(d));
+  areas.prepare('academic-walk', walkArea, data, (m) => m.prepareAcademicWalk());
+  areas.prepare('nab', nabArea, data, (m, d) => m.prepareNab(d));
   await stage('Clearing everything beyond the walls', 0.1);
   cullOutside(data);
   await stage('Shaping the terrain', 1.4);
   height = makeHeight(data.boundary);
-  buildGround(data, scene, height, GARDEN.poly, FIELD, TRACK.cut, NAB_RECT);
+  const groundTexture = await groundMap;
+  const ground = buildGround(data, scene, height, GARDEN.poly, FIELD, TRACK.cut, NAB_RECT, groundTexture);
   await stage('Paving ' + data.roads.length + ' roads and footpaths', 0.6);
   buildRoads(data, scene, height);
   await stage('Raising ' + data.buildings.length + ' buildings', 2.5);
-  const B = buildBuildings(data, scene);
-  footprints = B.footprints; nightMats = B.nightMats;
+  const B = areas.build('buildings', buildingsArea, (m) => m.buildBuildings(data, scene));
+  walls.buildings = B.footprints; nightMats = B.nightMats;
   await stage('Laying lawns, pitches and car parks', 0.2);
   const A = buildAreas(data, scene, env, height);
   await stage('Planting trees', 1);
   const trees = buildTrees(data, scene, height);
   treePopulation = { original: trees.original, added: trees.added, total: trees.count };
   await stage('Growing the woodland', 3.8);
-  await buildForest(scene, height, trees.forestTrees, trees.forestOriginals, renderer);
+  await buildForest(scene, height, trees.forestTrees, trees.forestOriginals, renderer, forestAssets, groundTexture.image);
   await stage('Placing ' + data.rocks.length + ' boulders and wiring the street lamps', 0.8);
   buildRocks(data, scene, height);
   buildLamps(data, scene, env);
   await stage('Building the main gate and roundabout', 0.3);
-  buildGate(data, scene);
-  buildRoundabout(scene, env);
+  areas.build('gate', gateArea, (m) => { buildGate(data, scene); env.nightEmissive.push(...m.gateNight()); });
+  areas.build('roundabout', roundaboutArea, (m) => m.buildRoundabout(scene, env));
   await stage('Lining Marine Drive with palms', 0.3);
-  buildMarineDrive(scene);
+  areas.build('marine-drive', marineArea, (m) => m.buildMarineDrive(scene));
   await stage('Landscaping the Rock Garden', 2.1);
-  buildGarden(scene, height, env);
+  areas.build('garden', gardenArea, (m) => m.buildGarden(scene, height, env));
   await stage('Detailing the hostels', 0.2);
-  buildHostels(scene, data, height, env);
+  areas.build('hostels', hostelsArea, (m) => m.buildHostels(scene, data, height, env));
   await stage('Marking out the sports fields', 2.5);
-  buildSports(scene, height, env);
-  buildPool(scene, height, env);
+  areas.build('sports', sportsArea, (m) => m.buildSports(scene, height, env));
+  areas.build('pool', poolArea, (m) => m.buildPool(scene, height, env));
   await stage('Finishing the academic blocks', 1.8);
-  buildAcademicWalk(scene, height, env);
-  buildNab(scene, height, env);
+  areas.build('academic-walk', walkArea, (m) => m.buildAcademicWalk(scene, height, env));
+  dimGarden = areas.build('monsoon-porch', porchArea, (m) => { m.libraryPorch(scene, env); return m.gardenLights(scene, env); });
+  areas.build('nab', nabArea, (m) => m.buildNab(scene, height, env));
   await stage('Walling the campus and roofing the bike sheds', 2.4);
   buildBoundaryWall(data, scene, height);
-  buildBikeParks(data, scene, height);
+  areas.build('bikepark', bikeArea, (m) => m.buildBikeParks(data, scene, height));
   buildBackdrop(scene, data, height);
-  buildSurroundings(scene, data, env);
+  buildSurroundings(scene, data, env, ground);
+  tileGround(ground);
   await stage('Scattering grass and ground cover', 0.7);
   buildGroundCover(scene, height, data);
-  footprints.push(...buildTown(scene, data, height, env).footprints);
+  walls.town = areas.build('town', townArea, (m) => m.buildTown(scene, data, height, env)).footprints;
+  footprints = [...walls.buildings, ...walls.town];
   buildSprigs(scene);
   await stage('Naming every place', 1.5);
-  await document.fonts.load('600 40px Satoshi').catch(() => {});
+  await font;
 
   // labels
   const all = [...B.labels, ...data.labels.map((l) => ({ name: l.name, at: [l.at[0], 26, l.at[1]], major: true })), ...A.places.map((p) => ({ ...p, major: false })),
@@ -384,46 +509,114 @@ async function init() {
   for (const l of all) {
     if (!l.name || seen.has(l.name)) continue; seen.add(l.name);
     l.tier = l.tier || (l.major ? 'major' : 'minor');
-    const s = textSprite(l.name, { size: l.tier === 'detail' ? 30 : l.major ? 44 : 36 });
-    s.position.set(...l.at); s.userData = l;
-    contactShading.overlay.add(s); labelSprites.push(s); named.push(l);
+    named.push(l);
   }
 
-  lightTheLamps();
-  buildUI();
-  window.__solids = buildSolids(scene, footprints);
+  cityLights(lightTheLamps());
+  buildUI(await rooms);
+  if (import.meta.env.DEV) still = new Set(scene.children.filter((o) => o.name !== 'Student'));
+  releaseSurfaceScratch();
   applyQuality(qs.get('q') || (() => { try { return localStorage.getItem('bits-quality'); } catch (e) { return null; } })() || 'auto');
   applyTime(timeKey);
   const start = qs.has('place') && PLACES.find((p) => p[0] === qs.get('place'));
   if (start) goTo(start);
   else if (devView) { camera.position.set(devView.x, devView.y, devView.z); player.yaw = devView.yaw; player.pitch = devView.pitch; setMode(devView.mode); }
   else startAtGate();
-  if (qs.has('shot')) setMode('fly');        // screenshot tools place the camera freely (tools/shot.mjs)
+  if (qs.has('shot') || qs.get('mode') === 'fly' || qs.has('pos')) setMode('fly');        // screenshot tools place the camera freely (tools/shot.mjs)
   if (qs.has('pos')) {
     const [x, y, z] = qs.get('pos').split(',').map(Number); camera.position.set(x, y, z);
     player.yaw = THREE.MathUtils.degToRad(+(qs.get('yaw') || 0)); player.pitch = THREE.MathUtils.degToRad(+(qs.get('pitch') || 0));
   }
-  if (qs.get('mode') === 'walk') setMode('walk');
+  if (['walk', 'person'].includes(qs.get('mode'))) setMode('person');
   if (qs.has('ui')) document.body.classList.add('noui');
   $('stats').textContent = `${data.buildings.length} buildings · ${trees.count.toLocaleString()} trees · ${data.roads.length} road segments`;
+  camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
   await warmUp();
-  await settle();
+  if (!devView) await settle();
   await stage('Ready', 0);
   $('bar').style.transitionDuration = '200ms'; $('bar').style.transform = 'scaleX(1)'; $('pct').textContent = '100%';
   $('boot').classList.add('ready');
-  if (qs.has('shot') || devView) $('boot').remove();
+  if (qs.has('shot') || devView) {
+    $('boot').remove();
+    const unlock = () => {
+      sound.unlock();
+      removeEventListener('pointerdown',unlock); removeEventListener('keydown',unlock);
+    };
+    addEventListener('pointerdown',unlock); addEventListener('keydown',unlock);
+  }
   if (devView?.menu) menu.setOpen(true, devView.menu);
   renderer.setAnimationLoop(frame);
   window.__labels = () => named.map((l) => ({ name: l.name, tier: l.tier, at: l.at.map((v) => Math.round(v)) }));
+  gameTools = {
+    scene,
+    camera,
+    renderer,
+    player,
+    teleportTo: (x, z, yaw = 0) => {
+      student?.dismiss();
+      camera.position.set(x, height(x, z) + 1.7, z);
+      player.yaw = yaw;
+      player.pitch = -0.04;
+      setMode('person');
+    },
+    onEnterGame: () => { keys.clear(); dragging = false; if (document.pointerLockElement) document.exitPointerLock(); },
+    onExitGame: () => { keys.clear(); },
+  };
+  games = createGamesManager(gameTools);
   window.__ready = true;
 }
 
+// ------------------------------------------------------------------ live editing (development)
+// Saving an area, a room or the chess game swaps just that part into the running campus (hot.js). Everything else,
+// including this file and the shared terrain, textures and tree planting, still reloads the page.
+let gameTools = null, still = null;
+if (import.meta.hot) {
+  const AREAS = ['gate', 'monsoon-porch', 'marine-drive', 'buildings', 'roundabout', 'garden', 'hostels', 'nab', 'sports', 'pool', 'academic-walk', 'bikepark', 'town'];
+  let fresh = new Map(), timer = 0, settling = 0;
+  const swap = () => {
+    const changed = fresh; fresh = new Map();
+    const parts = AREAS.filter((k) => changed.has(k)), rooms = changed.get('rooms'), chess = changed.get('chess');
+    // modules that only read an area came along with it; edited on their own they need a new page
+    if (!window.__ready || !(parts.length || rooms || chess)) { location.reload(); return; }
+    const t0 = performance.now(), names = [];
+    if (chess) games?.exitMatch();                              // before the board under it is replaced
+    if (parts.length) {
+      const old = new Set(scene.children), done = areas.swap(changed); names.push(...Object.keys(done));
+      for (const o of scene.children) if (!old.has(o)) still.add(o);
+      if (done.buildings) { walls.buildings = done.buildings.footprints; nightMats = done.buildings.nightMats; }
+      if (done.town) walls.town = done.town.footprints;
+      if (done['monsoon-porch']) dimGarden = done['monsoon-porch'];
+      if (names.length) {
+        adoptLawns(scene); forgetTiny();
+        footprints = [...walls.buildings, ...walls.town];
+        leavesSmooth = false; smoothLeaves(true); applyTime(timeKey);
+        // draw it first: baking the lamplight and what you can bump into take a moment longer
+        clearTimeout(settling); settling = setTimeout(() => { lightTheLamps(); window.__solids = student.withoutRide(() => buildSolids(scene, footprints, (o) => still.has(o))); }, 150);
+      }
+    }
+    if (chess) { games = chess.createGamesManager(gameTools); names.push('chess game'); }
+    if (rooms) try { interiors.adopt(rooms); names.push('interiors'); } catch (e) { console.error('[hot] interiors kept as they were: the new version failed', e); }
+    if (names.length) console.info(`[hot] ${names.join(', ')} swapped in ${Math.round(performance.now() - t0)} ms`);
+    window.__swaps = (window.__swaps || 0) + 1;
+  };
+  import.meta.hot.accept(['./gate.js', './monsoon-porch.js', './marine-drive.js', './buildings.js', './roundabout.js', './garden.js', './hostels.js', './nab.js', './sports.js', './pool.js',
+    './academic-walk.js', './bikepark.js', './town.js', './games/manager.js', './interiors/index.js', './labels.js', './academic-grounds.js', './monsoon-life.js', './monsoon-audio.js'], (mods) => {
+    [...AREAS, 'chess', 'rooms'].forEach((key, i) => { if (mods[i]) fresh.set(key, mods[i]); });
+    if (mods.some(Boolean)) { clearTimeout(timer); timer = setTimeout(swap, 0); }
+  });
+}
+
 // ------------------------------------------------------------------ controls
+let games = null;
 const keys = new Set();
 addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT' || !menu) return;
+  if (games?.inGame) {
+    if (e.code === 'Escape') games.exitMatch();
+    return;
+  }
   const boot = $('boot');
-  if (boot) { if (e.code === 'Enter' && boot.classList.contains('ready')) boot.remove(); return; }   // title screen
+  if (boot) { if (e.code === 'Enter' && boot.classList.contains('ready') && e.target.tagName !== 'BUTTON') $('enter').click(); return; }   // title screen
   if (e.code === 'KeyI' || (e.code === 'Escape' && menu.open)) { menu.setOpen(!menu.open); return; }
   if (menu.open) {
     // the menu takes the keyboard: Q/E, arrows or Tab flip tabs, 1-9 jump to one
@@ -436,12 +629,17 @@ addEventListener('keydown', (e) => {
   }
   keys.add(e.code);
   if (e.key === 'Shift') lastHud = 0;              // show / hide labels straight away
-  if (e.code === 'KeyF') setMode(player.mode === 'fly' ? 'walk' : 'fly');
-  if (e.code === 'KeyT') applyTime({ day: 'evening', evening: 'night', night: 'day' }[timeKey]);
+  if (!e.repeat && !interiors?.inside) {
+    if (e.code === 'KeyF') setMode(player.mode === 'fly' ? 'person' : 'fly');
+    if (e.code === 'KeyB' && player.mode === 'person') student.toggleBuggy();
+    if (e.code === 'KeyV' && player.mode === 'person') student.toggleView();
+  }
+  if (e.code === 'KeyP' && !e.repeat) menu.setOpen(true, 'student');
+  if (!e.repeat && e.code === 'KeyT') chooseTime(timeKey === 'evening' && wet && dusk < 1 ? 'blue' : { day: 'evening', evening: 'night', night: 'day' }[timeKey]);
   if (e.code === 'KeyL') setPref('labels', { shift: 'always', always: 'off', off: 'shift' }[prefs.labels]);
   if (e.code === 'KeyM') menu.setOpen(true, 'map');
   if (e.code === 'KeyH') document.body.classList.toggle('noui');
-  if (e.code === 'KeyG') applyQuality({ auto: 'high', high: 'medium', medium: 'low', low: 'auto' }[qKey]);
+  if (!e.repeat && e.code === 'KeyG') applyQuality({ auto: 'high', high: 'medium', medium: 'low', low: 'auto' }[qKey]);
   if (e.code === 'Space') e.preventDefault();
 });
 addEventListener('keyup', (e) => { keys.delete(e.code); if (e.key === 'Shift') lastHud = 0; });
@@ -450,7 +648,7 @@ let dragging = false;
 
 // UI preferences, remembered per browser
 const PREFS_KEY = 'bits-ui';
-const prefs = { labels: 'shift', labelDetail: 'all', minimap: 'open', fps: 'off' };
+const prefs = { motion: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : 'on', sound: 'on', labels: 'shift', labelDetail: 'all', minimap: 'open', fps: 'off' };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem(PREFS_KEY)) || {}); } catch (e) { /* private mode */ }
 if (qs.has('labels')) prefs.labels = qs.get('labels');      // e.g. ?labels=always for screenshots
 function setPref(k, v) {
@@ -462,18 +660,35 @@ function applyPrefs() {
   $('mapWrap').classList.toggle('min', prefs.minimap === 'min');
   $('mapMin').textContent = prefs.minimap === 'min' ? '+' : '–';
   $('mapMin').title = prefs.minimap === 'min' ? 'Show map' : 'Minimise map';
+  sound.setEnabled(prefs.sound === 'on');
+  for (const id of ['startSound','soundSwitch']) {
+    const b = $(id);
+    if (b) { b.textContent = prefs.sound === 'on' ? 'Sound on' : 'Sound off'; b.setAttribute('aria-pressed', prefs.sound === 'on'); }
+  }
   $('fps').hidden = prefs.fps !== 'on';
   $('labelHint').hidden = prefs.labels !== 'shift';
   lastHud = 0; syncUI();
 }
-let menu = null, settings = null, interiors = null;
-const syncUI = () => settings?.sync();
+let student = null, menu = null, settings = null, interiors = null;
+function syncQuickHud() {
+  const curTime = timeKey === 'evening' && dusk === 1 ? 'blue' : timeKey;
+  document.querySelectorAll('#hudTime button').forEach((b) => {
+    b.classList.toggle('on', b.dataset.time === curTime);
+  });
+  const qBtn = $('hudQuality');
+  if (qBtn) qBtn.textContent = qKey === 'auto' ? 'Auto' : QUALITY[qKey]?.label || qKey;
+  const lBtn = $('hudLabels');
+  if (lBtn) lBtn.textContent = prefs.labels === 'always' ? 'Labels: On' : prefs.labels === 'off' || isTouch() ? 'Labels: Off' : 'Labels: Shift';
+}
+const syncUI = () => { settings?.sync(); syncQuickHud(); };
 const cv = renderer.domElement;
 cv.addEventListener('mousedown', () => { dragging = true; });
 addEventListener('mouseup', () => { dragging = false; });
-cv.addEventListener('dblclick', () => cv.requestPointerLock?.());
+// In a game the pointer belongs to the game: two quick clicks (a piece, then its square) count as a double click, and
+// locking the pointer there froze the cursor, so that every later click landed on one spot.
+cv.addEventListener('dblclick', () => { if (!games?.inGame && !isTouch()) cv.requestPointerLock?.(); });
 addEventListener('mousemove', (e) => {
-  if (!(dragging || document.pointerLockElement === cv)) return;
+  if (games?.inGame || !(dragging || document.pointerLockElement === cv)) return;
   const k = document.pointerLockElement === cv ? 0.0021 : 0.0032;
   player.yaw -= e.movementX * k;
   player.pitch = THREE.MathUtils.clamp(player.pitch - e.movementY * k, -1.5, 1.5);
@@ -484,16 +699,10 @@ cv.addEventListener('wheel', (e) => {
   const f = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(player.pitch, player.yaw, 0, 'YXZ'));
   camera.position.addScaledVector(f, -e.deltaY * 0.12);
 }, { passive: false });
-// touch: one finger looks, two fingers move forward
-let lastTouch = null;
-cv.addEventListener('touchstart', (e) => { lastTouch = e.touches[0]; }, { passive: true });
-cv.addEventListener('touchmove', (e) => {
-  const t = e.touches[0];
-  if (lastTouch) { player.yaw -= (t.clientX - lastTouch.clientX) * 0.004; player.pitch = THREE.MathUtils.clamp(player.pitch - (t.clientY - lastTouch.clientY) * 0.004, -1.5, 1.5); }
-  lastTouch = t;
-  if (e.touches.length > 1) keys.add('KeyW');
-}, { passive: true });
-cv.addEventListener('touchend', () => { lastTouch = null; keys.delete('KeyW'); });
+const touch = createTouch({ canvas: cv, keys,
+  look: (dx, dy) => { player.yaw -= dx; player.pitch = THREE.MathUtils.clamp(player.pitch - dy, -1.5, 1.5); },
+  busy: () => !!games?.inGame || !!menu?.open || !!$('boot'),
+  mode: () => (games?.inGame || menu?.open || $('boot') ? '' : interiors?.inside ? 'inside' : player.cart ? 'drive' : player.mode === 'fly' ? 'fly' : 'walk') });
 
 function blocked(x, z, y) {
   for (const f of footprints) {
@@ -507,10 +716,13 @@ function blocked(x, z, y) {
 
 const tmp = new THREE.Vector3(), fwd = new THREE.Vector3(), right = new THREE.Vector3();
 function move(dt) {
-  const walk = player.mode === 'walk';
-  const fast = keys.has('ShiftLeft') || keys.has('ShiftRight');
+  if (player.cart) { student.driveFrame(dt, menu.open); return; }
+  const walk = player.mode !== 'fly';
+  const fast = keys.has('ShiftLeft') || keys.has('ShiftRight') || stick.run;
   const alt = Math.max(0, camera.position.y - height(camera.position.x, camera.position.z));
-  const speed = walk ? (fast ? 16 : 5.5) : (fast ? 150 : 38) * (1 + alt / 220);
+  const cruise = THREE.MathUtils.smoothstep(alt, 2, 34);
+  const speed = walk ? (fast ? RUN : wet ? 1.85 : WALK)
+    : THREE.MathUtils.lerp(fast ? 24 : 6, fast ? 150 : 38, cruise) * (1 + alt / 220);
   fwd.set(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
   right.set(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
   tmp.set(0, 0, 0);
@@ -521,15 +733,17 @@ function move(dt) {
   if (keys.has('ArrowLeft')) player.yaw += dt * 1.6;
   if (keys.has('ArrowRight')) player.yaw -= dt * 1.6;
   if (tmp.lengthSq() > 0) tmp.normalize();
+  tmp.addScaledVector(fwd, stick.y).addScaledVector(right, stick.x);
   if (!walk) {
     // fly along the view direction for forward/back
     const f3 = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(player.pitch, player.yaw, 0, 'YXZ'));
-    const fAmt = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
-    const rAmt = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
+    const fAmt = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) + stick.y;
+    const rAmt = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0) + stick.x;
     tmp.copy(f3).multiplyScalar(fAmt).addScaledVector(right, rAmt);
     if (keys.has('Space') || keys.has('KeyE')) tmp.y += 0.8;
     if (keys.has('KeyQ') || keys.has('KeyC')) tmp.y -= 0.8;
   }
+  tmp.clampLength(0, 1);
   player.vel.lerp(tmp.multiplyScalar(speed), 1 - Math.exp(-dt * (walk ? 12 : 6)));
   const p = camera.position;
   let ny = p.y + player.vel.y * dt;
@@ -583,8 +797,12 @@ function drawMapBase() {
   g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 2; g.setLineDash([8, 6]); poly(data.boundary); g.stroke();
   return c;
 }
+let mapX, mapZ, mapYaw;
 function drawMap() {
-  const c = $('map'); if (!c.offsetParent) return;   // minimised and not in the menu
+  const p = camera.position;
+  if (p.x === mapX && p.z === mapZ && player.yaw === mapYaw) return;
+  const c = $('map'); if (!c.offsetParent) return;
+  mapX = p.x; mapZ = p.z; mapYaw = player.yaw;
   const g = c.getContext('2d');
   const W = c.width, H = c.height;
   g.clearRect(0, 0, W, H);
@@ -598,13 +816,15 @@ function drawMap() {
   g.beginPath(); g.moveTo(0, -11); g.lineTo(7, 8); g.lineTo(0, 4); g.lineTo(-7, 8); g.closePath(); g.fill(); g.stroke();
   g.restore();
 }
-function buildUI() {
+function buildUI(createInteriors) {
   mapBase = drawMapBase();
   const c = $('map'); c.width = 1220; c.height = 1020;
   c.addEventListener('click', (e) => {
     const r = c.getBoundingClientRect();
     const x = MAP.x0 + ((e.clientX - r.left) / r.width) * (MAP.x1 - MAP.x0), z = MAP.z0 + ((e.clientY - r.top) / r.height) * (MAP.z1 - MAP.z0);
+    student.dismiss();
     [camera.position.x, camera.position.z] = clampToBarrier(x, z);
+    if (player.mode === 'person') setMode('person');
     if (player.mode === 'fly') camera.position.y = Math.max(camera.position.y, 30);
     if (blocked(camera.position.x, camera.position.z, camera.position.y)) { setMode('fly'); camera.position.y = Math.max(camera.position.y, 40); }
   });
@@ -615,27 +835,73 @@ function buildUI() {
     b.onclick = () => { goTo(p); b.blur(); };
     ul.appendChild(b);
   });
-  $('enter').onclick = () => { $('boot').remove(); };
+  $('enter').onclick = () => { $('boot').remove(); sound.unlock(); askName(); };
+  const toggleSound = () => {
+    setPref('sound', prefs.sound === 'on' ? 'off' : 'on');
+    if (!$('boot')) sound.unlock();
+  };
+  $('startSound').onclick = $('soundSwitch').onclick = toggleSound;
+  $('nextStop').onclick = () => {
+    const dest = $('nextStop').dataset.stop;
+    keys.clear();
+    goTo(PLACES.find(p => p[0] === dest));
+    lastHud = 0; $('nextStop').blur();
+  };
 
-  interiors = createInteriors({ renderer, camera, player, keys, qs, blocked, setMode, scene, buildings: data.buildings, quality: () => Q, time: () => timeKey,
-    ground: (x, z) => height(x, z) + stairHeight(x, z), closeMenu: () => menu.setOpen(false), refresh: () => { lastHud = 0; } });
+  const ground = (x, z) => height(x, z) + stairHeight(x, z);
+  student = createStudent({ scene, camera, player, keys, ground });
+  interiors = createInteriors({ renderer, camera, player, keys, stick, qs, blocked, setMode, scene, buildings: data.buildings, quality: () => Q, time: () => timeKey,
+    ground, dismissBuggy: student.dismiss, closeMenu: () => menu.setOpen(false), refresh: () => { lastHud = 0; } });
   menu = createMenu();
+  $('modeBtn').onclick = () => setMode(player.mode === 'fly' ? 'person' : 'fly');
+  $('summon').onclick = student.toggleBuggy;
+  $('mobility').addEventListener('click', () => document.activeElement?.blur());
+  $('styleBtn').onclick = () => menu.setOpen(true, 'student');
+  $('playStudent').onclick = () => { setMode('person'); menu.setOpen(false); };
   // one map canvas: it moves into the Map pane while that pane is open, and back to the corner after
   menu.onChange((open, pane) => {
+    if (open && pane === 'student') {
+      student.showPreview();
+      $('playStudent').hidden = interiors.inside;
+    }
     (open && pane === 'map' ? $('bigSlot') : $('miniSlot')).appendChild(c);
     $('mapWrap').classList.toggle('away', open && pane === 'map');
-    if (open) { keys.clear(); dragging = false; document.exitPointerLock?.(); }
+    if (open) { keys.clear(); touch.release(); dragging = false; document.exitPointerLock?.(); }
   });
   for (const b of ul.children) b.addEventListener('click', () => menu.setOpen(false));
   $('menuBtn').onclick = () => menu.setOpen(true);
   $('mapMin').onclick = () => setPref('minimap', prefs.minimap === 'min' ? 'open' : 'min');
+  // Quick top-bar controls for time-of-day, quality, and labels (surfaced from Settings).
+  document.querySelectorAll('#hudTime button').forEach((btn) => {
+    btn.onclick = () => {
+      const v = btn.dataset.time;
+      if (v === 'blue') wet = true;
+      chooseTime(v);
+      syncQuickHud();
+      btn.blur();
+    };
+  });
+  const qBtn = $('hudQuality');
+  if (qBtn) qBtn.onclick = () => { applyQuality({ auto: 'high', high: 'medium', medium: 'low', low: 'auto' }[qKey]); qBtn.blur(); };
+  const lBtn = $('hudLabels');
+  if (lBtn) lBtn.onclick = () => { setPref('labels', { shift: 'always', always: 'off', off: 'shift' }[prefs.labels]); lBtn.blur(); };
+  const vBtn = $('viewBtn');
+  if (vBtn) vBtn.onclick = () => { student?.toggleView(); vBtn.blur(); };
   settings = settingsPane($('settings'), [
-    { label: 'Labels', hint: 'Hold Shift to show them, or keep them on', options: [['shift', 'Hold Shift'], ['always', 'Always'], ['off', 'Off']], get: () => prefs.labels, set: (v) => setPref('labels', v) },
+    { label: 'Labels', hint: 'Hold Shift in Fly mode, or keep them on', options: [['shift', 'Hold Shift'], ['always', 'Always'], ['off', 'Off']], get: () => prefs.labels, set: (v) => setPref('labels', v) },
     { label: 'Label detail', hint: 'Small features (courts, lawns, stairs) appear up close', options: [['all', 'Everything'], ['main', 'Main places only']], get: () => prefs.labelDetail, set: (v) => setPref('labelDetail', v) },
     { label: 'Minimap', options: [['open', 'Shown'], ['min', 'Minimised']], get: () => prefs.minimap, set: (v) => setPref('minimap', v) },
-    { label: 'Movement', options: [['fly', 'Fly'], ['walk', 'Walk']], get: () => player.mode, set: (v) => setMode(v) },
-    { label: 'Time of day', options: Object.entries(TIMES).map(([k, t]) => [k, t.label]), get: () => timeKey, set: (v) => applyTime(v) },
-    { label: 'Graphics quality', hint: 'Auto adjusts resolution to keep frames smooth', options: [['auto', 'Auto'], ...Object.entries(QUALITY).map(([k, q]) => [k, q.label])], get: () => qKey, set: (v) => applyQuality(v) },
+    { label: 'Movement', options: [['fly', 'Fly'], ['person', 'Person']], get: () => player.mode, set: (v) => setMode(v) },
+    { label: 'Walking camera', options: [['on','Natural'],['off','Steady']], get: () => prefs.motion, set: v => setPref('motion',v) },
+    { label: 'Campus sounds', options: [['on','On'],['off','Off']], get: () => prefs.sound,
+      set: v => { setPref('sound',v); sound.unlock(); } },
+    { label: 'Weather', options: [['wet','After the Monsoon'],['dry','Clear']], get: () => wet ? 'wet' : 'dry',
+      set: v => { wet = v === 'wet'; chooseTime(wet ? 'live' : timeKey); } },
+    { label: 'Time of day', hint: 'Sunset gradually fades into blue hour on wet evenings',
+      options: [['live','Sunset'],['day','Midday'],['evening','Golden'],['blue','Blue hour'],['night','Night']],
+      get: () => flowing && wet ? 'live' : timeKey === 'evening' && dusk === 1 ? 'blue' : timeKey,
+      set: v => { if (v === 'live' || v === 'blue') wet = true; chooseTime(v); } },
+    { label: 'Graphics quality', hint: 'Auto adjusts resolution. Switching to High may pause while shaders compile.', options: [['auto', 'Auto'], ...Object.entries(QUALITY).map(([k, q]) => [k, q.label])], get: () => qKey, set: (v) => applyQuality(v) },
     { label: 'Frame rate counter', options: [['on', 'On'], ['off', 'Off']], get: () => prefs.fps, set: (v) => setPref('fps', v) },
   ]);
   applyPrefs();
@@ -652,13 +918,33 @@ function hud(now) {
     if (d < bd) { bd = d; best = l; }
   }
   $('where').textContent = best && bd < 170 ? `Near ${best.name}` : pip(camera.position.x, camera.position.z, data.boundary) ? 'On campus' : 'Outside the campus';
+  const {x,z} = camera.position;
+  const nearPoint = ([u,v], r) => Math.hypot(x-u,z-v) < r;
+  const dest = nearPoint(acadWorld(-244.3,-124),11) ? 0 : nearPoint(LAWN_CENTRE,42) ? 3
+    : x > -37 && x < 104 && z > -390 && z < -94 ? 2 : 1;
+  if (wet && nearPoint([-17,-352],15)) $('where').textContent = 'Marine Drive';
+  if (wet && nearPoint(LAWN_CENTRE,33)) $('where').textContent = 'Central Lawns';
+  if (wet && nearPoint(acadWorld(-244.3,-124),11)) $('where').textContent = 'Central Library';
   $('mapWhere').textContent = $('where').textContent;
-  const on = prefs.labels === 'always' || (prefs.labels === 'shift' && (keys.has('ShiftLeft') || keys.has('ShiftRight')));
-  for (const s of labelSprites) {
-    const t = s.userData.tier;
-    // small features: judged by ground distance so they still show when flying low over them
-    const d = t === 'detail' ? (camera.position.y - s.position.y < 140 ? Math.hypot(s.position.x - camera.position.x, s.position.z - camera.position.z) : 1e9) : s.position.distanceTo(camera.position);
-    s.visible = on && d < LABEL_RANGE[t] && (prefs.labelDetail === 'all' || t !== 'detail');
+  const stop = $('nextStop');
+  stop.hidden = !wet;
+  stop.dataset.stop = tour[dest];
+  stop.textContent = 'Jump to ' + tour[dest] + ' →';
+  const on = prefs.labels === 'always' || (player.mode === 'fly' && prefs.labels === 'shift' && (keys.has('ShiftLeft') || keys.has('ShiftRight')));
+  const overlay = contactShading.overlay;
+  overlay.visible = on;
+  if (!on) return;
+  for (const l of named) {
+    const t = l.tier, [x, y, z] = l.at, p = camera.position;
+    const visible = (t !== 'detail' || (prefs.labelDetail === 'all' && p.y - y < 140)) &&
+      Math.hypot(x - p.x, t === 'detail' ? 0 : y - p.y, z - p.z) < LABEL_RANGE[t];
+    if (visible && !l.sprite) {
+      const sprite = textSprite(l.name, { size: t === 'detail' ? 30 : l.major ? 44 : 36 });
+      sprite.position.set(x, y, z);
+      overlay.add(sprite);
+      l.sprite = sprite;
+    }
+    if (l.sprite) l.sprite.visible = visible;
   }
 }
 
@@ -671,10 +957,15 @@ const QUALITY = {
   high: { label: 'High', maxRatio: 2, samples: 4, ao: true, shadow: 4096, shadowStep: 2, treeNear: 330, shell: 330, detail: 1, forest: 0, treeShadows: true, sharp: true },
   medium: { label: 'Medium', maxRatio: 1.5, samples: 2, ao: true, shadow: 2048, shadowStep: 4, treeNear: 220, shell: 220, detail: 0.75, forest: 2, treeShadows: true },
   low: { label: 'Low', maxRatio: 1.25, samples: 0, ao: false, shadow: 2048, shadowStep: 8, treeNear: 130, shell: 110, detail: 0.5, forest: 3, treeShadows: false },
+  lite: { label: 'Lightest', maxRatio: 1.25, samples: 0, ao: false, shadow: 1024, shadowStep: 8, treeNear: 38, shell: 30, detail: 0.25, forest: 3, treeShadows: false },
 };
 let Q = QUALITY.medium, qKey = 'auto', ratio = 1, shadowDirty = true;
 function setRatio(r) {
-  ratio = r; renderer.setPixelRatio(r); renderer.setSize(innerWidth, innerHeight); contactShading.resize(innerWidth, innerHeight);
+  ratio = r;
+  if (renderer.getPixelRatio() !== r) renderer.setPixelRatio(r);
+  const canvas = renderer.domElement;
+  if (canvas.width !== Math.floor(innerWidth * r) || canvas.height !== Math.floor(innerHeight * r)) renderer.setSize(innerWidth, innerHeight);
+  contactShading.resize(innerWidth, innerHeight);
 }
 // Cut-out leaves and grass use the multisamples for soft edges. Switched on once, before the shaders are built, and left
 // on at every quality level (it does nothing without multisampling): changing it later rebuilds every leaf shader.
@@ -689,35 +980,49 @@ function smoothLeaves(on) {
 }
 function applyQuality(key) {
   qKey = QUALITY[key] || key === 'auto' ? key : 'auto';
-  Q = QUALITY[qKey === 'auto' ? 'medium' : qKey];
+  Q = QUALITY[qKey === 'auto' ? (light ? 'lite' : 'medium') : qKey];      // phones start low: they have the least memory to spare
   try { localStorage.setItem('bits-quality', qKey); } catch (e) { /* private mode */ }
   contactShading.setAO(Q.ao); contactShading.setSamples(Q.samples); contactShading.setFinish(!!Q.sharp);
-  sunNear.visible = !!Q.sharp; smoothLeaves(true);
+  sunNear.visible = !!Q.sharp; smoothLeaves(true); forgetTiny();
   if (sun.shadow.mapSize.x !== Q.shadow) { sun.shadow.mapSize.set(Q.shadow, Q.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null; }
   shadowDirty = true;
-  setSprigRange({ high: 62, medium: 46, low: 26 }[Object.keys(QUALITY).find((k) => QUALITY[k] === Q)] || 46); setTreeRanges(Q.treeNear, Q.shell); setDetailScale(Q.detail, Q.treeShadows); setForestDetail(Q.forest, Q.treeShadows);
+  setSprigRange({ high: 62, medium: 46, low: 26, lite: 13 }[Object.keys(QUALITY).find((k) => QUALITY[k] === Q)] || 46); setTreeRanges(Q.treeNear, Q.shell); setDetailScale(Q.detail, Q.treeShadows); setForestDetail(Q.forest, Q.treeShadows);
   setRatio(Math.min(window.devicePixelRatio, Q.maxRatio));
   syncUI();
 }
 // dynamic resolution: nudge the pixel ratio so frames stay near 50 fps; in auto mode fall
 // back to the low preset if even the minimum resolution cannot keep up
 let frames = 0, tick = 0, slow = 0, quick = 0, fps = 60;
-const floorRatio = () => Math.min(window.devicePixelRatio, Q.maxRatio, Q === QUALITY.low ? 1 : window.devicePixelRatio >= 2 ? 1.25 : 1);
+const floorRatio = () => Math.min(window.devicePixelRatio, Q.maxRatio, Q === QUALITY.lite ? 0.8 : Q === QUALITY.low ? 1 : window.devicePixelRatio >= 2 ? 1.25 : 1);
 // Everything that changes here can change without a new shader or a pause: samples, contact shading, reach, resolution.
 function dropToLow() {
   Q = QUALITY.low; contactShading.setAO(false); contactShading.setSamples(0); setSprigRange(26); setTreeRanges(Q.treeNear, Q.shell); setDetailScale(Q.detail, false); setForestDetail(Q.forest, false); shadowDirty = true; syncUI();
 }
 /** Behind the loading screen: draw the first view at each level and start with the best one this computer runs smoothly. */
 async function settle() {
-  if (qKey !== 'auto' || qs.has('shot')) return;
+  if (qKey !== 'auto' || qs.has('shot') || light) return;      // phones already start at the lightest level
   const gl = renderer.getContext(), px = new Uint8Array(4), cost = () => { const t = []; for (let i = 0; i < 7; i++) { const a = performance.now(); frame(a); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); if (i > 1) t.push(performance.now() - a); } return t.sort((a, b) => a - b)[2]; };
+  // A 1x display collapses both medium trials to the same resolution.
+  // Reuse that measurement and avoid timing the unconditional fallback.
+  let previous, ms;
   for (const [low, r, limit] of [[false, 1.5, 24], [false, 1.25, 26], [true, 1.25, 36], [true, 1]]) {
-    if (low && Q !== QUALITY.low) dropToLow(); setRatio(Math.min(window.devicePixelRatio, r)); const ms = cost(); await new Promise((q) => setTimeout(q, 0)); window.__settle = [...(window.__settle || []), [low, r, Math.round(ms)]]; if (ms < limit) break;
+    if (low && Q !== QUALITY.low) dropToLow();
+    const actual = Math.min(window.devicePixelRatio, r);
+    if (ratio !== actual) setRatio(actual);
+    if (!limit) break;
+    const key = low + ':' + actual;
+    if (key !== previous) {
+      ms = cost(); previous = key;
+      await new Promise(resolve => setTimeout(resolve, 0));
+      window.__settle = [...(window.__settle || []), [low, actual, Math.round(ms)]];
+    }
+    if (ms < limit) break;
   }
   frames = 0; tick = 0; slow = quick = 0;
 }
 // While walking the resolution follows the frame rate, slowly: each change costs a moment, so it takes a few seconds of evidence.
 function tuneResolution(now) {
+  if (!window.__ready) return;
   frames++;
   if (!tick) { tick = now; return; }
   if (now - tick < 1000) return;
@@ -726,7 +1031,7 @@ function tuneResolution(now) {
   if (qs.has('shot') || document.hidden) return;
   const max = Math.min(window.devicePixelRatio, Q.maxRatio), min = floorRatio();
   slow = fps < 38 ? slow + 1 : 0; quick = fps > 57 ? quick + 1 : 0;
-  if (slow >= 3 && ratio > min) { setRatio(Math.max(min, ratio - 0.15)); slow = 0; } else if (slow >= 6 && fps < 28 && qKey === 'auto' && Q !== QUALITY.low) { dropToLow(); slow = 0; }
+  if (slow >= 3 && ratio > min) { setRatio(Math.max(min, ratio - 0.15)); slow = 0; } else if (slow >= 6 && fps < 28 && qKey === 'auto' && Q !== QUALITY.low && Q !== QUALITY.lite) { dropToLow(); slow = 0; }
   if (quick >= 8 && ratio < max) { setRatio(Math.min(max, ratio + 0.15)); quick = 0; }
 }
 
@@ -755,8 +1060,37 @@ const clock = new THREE.Clock();
 const st = new THREE.Vector3();
 function frame(now) {
   const dt = Math.min(0.05, clock.getDelta());
-  if (interiors?.frame(dt, now)) { tuneResolution(now); return; }      // inside a room: the campus is not drawn
-  move(dt);
+  touch.update();
+  const indoor = interiors?.frame(dt, now);
+  const darkness = timeKey === 'night' ? 1 : timeKey === 'evening' ? .23+.77*dusk : 0;
+  if (indoor) {
+    sound.update(dt,camera,player,true,wet,darkness,null);
+    if (indoor === 'idle') frames = tick = 0;
+    else tuneResolution(now);
+    return;
+  }
+  if (!games?.inGame) move(dt);
+  games?.update(now, dt);
+  const playing = window.__ready && !$('boot') && !menu.open && !document.hidden;
+  if (playing) {
+    elapsed += dt;
+    if (wet && flowing && timeKey === 'evening' && dusk < 1) {
+      sunset += dt;
+      if (sunset > skyTime + .35) {
+        skyTime = sunset;
+        dusk = THREE.MathUtils.smoothstep(sunset, 20, 260);
+        if (dusk > 0) applyTime('evening', dusk === 1);
+      }
+    }
+  }
+  const rainy = wet && timeKey === 'evening' && dusk > 0.35;
+  wetClock(wet && timeKey === 'evening', elapsed, dusk);
+  contactShading.reflectWet(rainy && Q !== QUALITY.lite, Q === QUALITY.low);
+  garden.visible = wet;
+  if (wet) wildlife(elapsed,camera,darkness);
+  const passing = life.update(playing ? dt : 0,camera.position,wet);
+  sound.update(dt,camera,player,false,wet,darkness,passing);
+  if (games?.inGame) student.hideTag(); else student.follow(dt, wet && prefs.motion === 'on');
   updateBackdrop(camera, height(camera.position.x, camera.position.z));
   tuneResolution(now);
   // Shadows: everything that casts one is static, so a sun map is redrawn only when the viewer has
@@ -766,22 +1100,24 @@ function frame(now) {
   if (sunNear.visible) aimShadow(sunNear, Math.min(170, 48 + Math.ceil(Math.max(0, camera.position.y - 8) / 12) * 16), 2048, 5);
   shadowDirty = false;
   stars.position.copy(camera.position); atmosphere.update(now); atmosphere.setIndoors(!atmosphere.sky.visible);
+  if (Q === QUALITY.lite) skipTiny(scene, camera.position);
   updatePlantLOD(camera.position, now, 2.8 / Math.max(scene.fog.density, 0.0001));
-  updateGroundCover(camera.position, now); updateSprigs(camera, now);
-  updateForest(camera, now, scene, TIMES[timeKey]);
-  for (const t of waterTextures) t.offset.y += dt * 0.55;
+  updateGroundCover(camera, now); updateSprigs(camera, now);
+  updateForest(camera, now, scene, lighting);
+  for (const t of areas.mod('garden').waterTextures) t.offset.y += dt * 0.55;
   contactShading.render();
+  if (!games?.inGame) student.restore();
   drawMap(); hud(now);
 }
 addEventListener('resize', () => {
-  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  camera.aspect = innerWidth / innerHeight; if (!interiors?.inside) camera.fov = outdoorFov(); camera.updateProjectionMatrix();
   setRatio(ratio);
 });
 window.__where = () => { const p = camera.position; return { x: Math.round(p.x * 10) / 10, z: Math.round(p.z * 10) / 10, mode: player.mode, outsideWall: pip(p.x, p.z, data.boundary) ? 0 : Math.round(distToPoly(p.x, p.z, data.boundary) * 10) / 10 }; };
 window.__go = (x, y, z, yaw, pitch) => { camera.position.set(x, y, z); player.yaw = THREE.MathUtils.degToRad(yaw); player.pitch = THREE.MathUtils.degToRad(pitch); };
-window.__time = applyTime;
+window.__time = chooseTime;
 window.__TIMES = TIMES; window.__AIR = AIR; window.THREE = THREE;
-window.__scene = scene; window.__renderer = renderer; window.__sun = sun;
+window.__scene = scene; window.__camera = camera; window.__renderer = renderer; window.__sun = sun;
 // for tools/walls.mjs: walk without drawing. step() returns the eye position
 window.__walk = { slide, floorAt, stuck, ground: (x, z) => height(x, z) + stairHeight(x, z), blocked: (x, z) => blocked(x, z, height(x, z) + 1.7), start(x, z, yaw, mode) { keys.clear(); camera.position.set(x, height(x, z) + stairHeight(x, z) + 1.7, z); player.yaw = yaw; player.pitch = 0; player.vel.set(0, 0, 0); player.mode = mode; player.feet = null; }, step(dt) { keys.add('KeyW'); move(dt); keys.clear(); return camera.position.toArray(); } };
 window.__quality = applyQuality; window.__contact = contactShading; window.__ratio = setRatio; window.__frame = (t) => frame(t);

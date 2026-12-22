@@ -73,10 +73,15 @@ export function furnish(P) {
     } else if (type === 'classroom' || type === 'theatre') {
       // board at the end away from local "back"; bench desks in two blocks with a centre aisle, all facing the board
       const px = 1.22, py = 1.05, gap = 1.2, per = Math.max(1, Math.floor((W / 2 - gap / 2 - 0.35) / px)), rows = Math.max(1, Math.floor((D - 3.1) / py));
-      for (let r = 0; r < rows; r++) for (let c = 0; c < per; c++) for (const s of [-1, 1]) add('benchdesk', s * (gap / 2 + px * (c + 0.5)), 0.75 + r * py, 0);
-      add('podium', -W / 2 + 1.5, D - 1.35, 2); fit('green', -W * 0.2, D - B, 2, 1.6, { w: Math.min(3.2, W * 0.42), h: 1.2 }); fit('screen', W * 0.24, D - B, 2, 1.9, { w: Math.min(2.4, W * 0.34), h: 1.5 }); fittings.push({ type: 'projector', ...(() => { const [x, z, q] = at(W * 0.24, D - 3); return { x, z, ry: ((q + 2) * Math.PI) / 2 }; })(), y: room.h, room: room.id });
+      for (let r = 0; r < rows; r++) for (let c = 0; c < per; c++) for (const s of [-1, 1]) add('benchdesk', s * (gap / 2 + px * (c + 0.5)), 0.75 + r * py, 0, { v: (r * 7 + c * 3 + s + 2) % 5 });
+      add('podium', -W / 2 + 1.5, D - 1.35, 2);
+      if (room.wideBoard) {
+        fit('green', 0, D - B, 2, 1.65, { w: W * 0.78, h: 1.45 });
+      } else {
+        fit('waves', -W * 0.2, D - B, 2, 1.6, { w: Math.min(3.2, W * 0.42), h: 1.2 }); fit('screen', W * 0.24, D - B, 2, 1.9, { w: Math.min(2.4, W * 0.34), h: 1.5 }); fittings.push({ type: 'projector', ...(() => { const [x, z, q] = at(W * 0.24, D - 3); return { x, z, ry: ((q + 2) * Math.PI) / 2 }; })(), y: room.h, room: room.id });
+      }
       for (const s of [-1, 1]) for (let d = 1.6; d < D - 1.6; d += 3.4) fittings.push({ type: 'cfan', ...(() => { const [x, z] = at((s * W) / 4, d); return { x, z }; })(), y: room.h, ry: 0.4 * d, room: room.id });
-      fit('clock', 0, D - B, 2, 2.5);
+      fit('clock', 0, D - B, 2, room.wideBoard ? 2.68 : 2.5);
     } else if (type === 'lab') {
       for (let d = 1.1; d < D - 1.3; d += 2.2) for (let a = -W / 2 + 2.2; a < W / 2 - 1.5; a += 3.5) { if (add('labbench', a, d, 0, { v: seed })) for (const s of [-1, 0, 1]) add('stool', a + s * 0.9, d + 0.72, 0, { soft: true }); }
       fit('green', 0, D - B, 2, 1.6, { w: Math.min(3, W * 0.5), h: 1.2 }); for (const a of [-W / 2 + B + 0.26]) add('almirah', a, D - 0.7, 1);

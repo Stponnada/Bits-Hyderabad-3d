@@ -2,6 +2,7 @@
 // its sunken reading floor and gallery, and the book stacks seen beyond the glass.
 // Local frames: the atrium is centred on its own origin with the stacks to the north (-z) and the lobby to the south.
 import { THREE, Batch, mat, glow, glass, wall, panelLight, windowUnit, door, grille, downlight, picture, rng, wallClock, switchPlate, xf } from './core-kit.js';
+import { flask, notebook } from './study-kit.js';
 import * as F from './core-furniture.js';
 const { PI } = Math;
 
@@ -11,9 +12,10 @@ export const M = {
   veneer: () => mat('wood', '#a06c43', { rough: 0.35, figure: 0.9 }), walnut: () => mat('wood', '#4b2c1f', { rough: 0.4, figure: 0.6 }), skirt: () => mat('tile', '#c9bfab', { rough: 0.15 }), alu: () => mat('plastic', '#4a453d', { rough: 0.4 }), stone: () => mat('granite', '#c28a3e', { rough: 0.18 }),
 };
 export const PROTOS = {
-  sled: (b) => F.sledChair(b), sledArm: (b) => F.sledChair(b, { arms: true }), sledMesh: (b) => F.sledChair(b, { plasticBack: true }), tub: (b) => F.tubChair(b), reading: (b) => F.readingTable(b), study: (b) => F.studyTable(b), studyLong: (b) => F.studyTable(b, { w: 2.4, d: 1.05 }),
+  sled: (b) => F.sledChair(b, { compact: true }), sledArm: (b) => F.sledChair(b, { arms: true }), sledMesh: (b) => F.sledChair(b, { plasticBack: true }), tub: (b) => F.tubChair(b), reading: (b) => F.readingTable(b), study: (b) => F.studyTable(b), studyLong: (b) => F.studyTable(b, { w: 2.4, d: 1.05 }),
   bay1: (b) => F.stackBay(b, { seed: 1 }), bay2: (b) => F.stackBay(b, { seed: 2 }), bay3: (b) => F.stackBay(b, { seed: 3 }), end: (b) => F.stackEnd(b),
   rack: (b) => F.magazineRack(b, { seed: 1 }), rack2: (b) => F.magazineRack(b, { seed: 2, kind: 'book' }), beanBlue: (b) => F.beanBag(b), beanTan: (b) => F.beanBag(b, { a: '#a9702c', c: '#b5793a' }), beanRed: (b) => F.beanBag(b, { a: '#5b1f2e', c: '#1e1c1f' }), beanGrey: (b) => F.beanBag(b, { a: '#9d978a', c: '#b1ab9e' }),
+  notes: (b) => notebook(b, 0, 0, 0, 0.08), flask: (b) => flask(b, 0, 0, 0),
   laptop: (b) => F.laptop(b), paper: (b) => F.paperwork(b, 1), paper2: (b) => F.paperwork(b, 4), pc: (b) => F.workstation(b), post: (b) => F.post(b),
 };
 /** Run of back-to-back stacks along x, n bays, with timber ends. */
@@ -30,20 +32,107 @@ export function studyGroup(r, x, z, { ry = 0, long = false, seed = 1, chair = 's
   const q = rng(Math.round(Math.abs(seed * 97 + x * 13 + z * 29)) + 1), w = long ? 2.4 : 1.8;
   r.at(x, 0, z, ry, () => {
     r.put(long ? 'studyLong' : 'study', 0, 0, 0, 0, [w, 1]); const n = long ? 3 : 2;
-    for (let s = 0; s < sides; s++) for (let i = 0; i < n; i++) { const X = (i - (n - 1) / 2) * 0.78, f = s ? 1 : -1; r.put(chair, X + (q() - 0.5) * 0.12, 0, f * (0.62 + q() * 0.22), (f > 0 ? PI : 0) + (q() - 0.5) * 0.5); if (things && q() < 0.45) r.put(q() < 0.5 ? 'laptop' : q() < 0.5 ? 'paper' : 'paper2', X, 0.75, f * 0.22, f > 0 ? 0 : PI); }
+    for (let s = 0; s < sides; s++) for (let i = 0; i < n; i++) {
+      const X = (i - (n - 1) / 2) * 0.78, f = s ? 1 : -1;
+      r.put(chair, X + (q() - 0.5) * 0.12, 0, f * (0.62 + q() * 0.22), (f > 0 ? PI : 0) + (q() - 0.5) * 0.5, [0.43, 0.42]);
+      if (!things || q() > 0.56) continue;
+      r.put(q() < 0.5 ? 'laptop' : 'notes', X, 0.75, f * 0.23, f > 0 ? 0 : PI);
+      if (q() < 0.45) r.put('flask', X + 0.27, 0.75, f * 0.14);
+    }
   });
 }
 export const octagon = (a) => Array.from({ length: 8 }, (_, i) => { const t = ((i + 0.5) * PI) / 4, R = a / Math.cos(PI / 8); return [Math.sin(t) * R, -Math.cos(t) * R]; });
 const T8 = Math.tan(PI / 8);
 
-/** Stacks and study tables beyond a glass wall: 16 m wide, 9 m deep, north of z = 0. */
-export function stacksBeyond(r, { furniture = true, depth = 9 } = {}) {
-  const b = r.b; b.box(M.cream(), 18, 0.1, depth, 0, -0.05, -depth / 2, { world: true }); b.box(M.ceil(), 18, 0.1, depth, 0, 3.15, -depth / 2, { world: true });
-  const ops = [-5.5, -1.9, 1.9, 5.5].map((x) => ({ at: 9 + x, w: 3.2, y0: 0.9, y1: 2.6 })), w = wall(b, M.wall(), [-9, -depth], [9, -depth], 3.1, { openings: ops });
-  for (const o of ops) windowUnit(b, w, o, { cols: 4, rows: 2, frame: M.alu(), fw: 0.04 });
-  wall(b, M.wall(), [-9, 0], [-9, -depth], 3.1); wall(b, M.wall(), [9, -depth], [9, 0], 3.1);
-  for (const x of [-5.4, -1.8, 1.8, 5.4]) for (const z of [-2.5, -6]) panelLight(b, x, 3.1, z);
-  if (furniture) { for (const x of [-5, 5]) { stackRow(r, x, -2.6, 4, { solid: false, label: 'GENERAL STACKS' }); stackRow(r, x, -4.6, 4, { solid: false }); } for (const z of [-2.6, -4.8, -7]) { studyGroup(r, 0.2, z, { things: false, chair: 'sled' }); } studyGroup(r, -5, -7, { things: false, chair: 'sled' }); studyGroup(r, 5, -7, { things: false, chair: 'sled' }); }
+// The glazed stacks open onto a central aisle. Keep sightlines through to the
+// window desks and the gallery, with a shared stairwell cut through both slabs.
+export const wingHalf = 18, wingDepth = 22, gallery = 4.3;
+export const stair = { x: 3, width: 2.4, start: 5.6, run: 9, tread: 0.3, landing: 1.2, count: 26 };
+export function stairY(distance) {
+  const t = distance - stair.start;
+  const walked = t - Math.min(stair.landing, Math.max(0, t - stair.run / 2 + stair.landing / 2));
+  return Math.min(stair.count, Math.max(0, Math.ceil(walked / stair.tread))) * gallery / stair.count;
+}
+
+function flight(r) {
+  const b = r.b, stone = mat('granite', '#545556'), steel = F.steel();
+  const { x, width, start, tread, landing, count } = stair;
+  for (let i = 0; i < count; i++) {
+    const d = start + i * tread + (i >= count / 2 ? landing : 0);
+    const depth = tread + (i === count / 2 - 1 ? landing : 0), y = stairY(d + 0.01);
+    b.boxOn(stone, width, y, depth, x, 0, -d - depth / 2);
+    b.box(steel, width, 0.012, 0.035, x, y, -d - 0.02);
+  }
+  for (const side of [-1, 1]) {
+    const u = x + side * width / 2;
+    for (const [a, c, y, dy] of [[0, 3.9, 0, gallery / 2], [3.9, 5.1, gallery / 2, 0], [5.1, 9, gallery / 2, gallery / 2]]) {
+      for (const h of [0.46, 0.98]) b.box(steel, 0.055, 0.055, Math.hypot(c - a, dy), u, y + h + dy / 2, -start - (a + c) / 2, { rx: Math.atan2(dy, c - a) });
+      for (let i = 0; i < c - a; i++) b.boxOn(steel, 0.045, 1, 0.045, u, y + dy * i / (c - a), -start - i);
+    }
+    b.boxOn(steel, 0.045, 1, 0.045, u, gallery, -start - stair.run);
+  }
+  b.boxOn(M.wall(), width, 1.05, 0.12, x, gallery, -start);
+  F.hung(b, 'FIRST FLOOR  ↑', x, 2.65, -start + 0.4, 1.65, 0.29, { rods: 0.39 });
+}
+
+export function stacksBeyond(r, upper) {
+  const b = r.b, H = upper ? 3.7 : 3.2, W = wingHalf, D = wingDepth;
+  const rect = (a, z, w, d) => [[a, z], [a + w, z], [a + w, z + d], [a, z + d]];
+  const hole = rect(stair.x - stair.width / 2, -stair.start - stair.run, stair.width, stair.run);
+  const outer = rect(-W, -D, 2 * W, D);
+  b.slab(M.cream(), outer, 0, 0.13, { holes: upper ? [hole] : [] });
+  b.slab(M.ceil(), outer, H + 0.12, 0.12, { holes: upper ? [] : [hole] });
+  if (!upper) flight(r);
+  for (const s of [-1, 1]) {
+    b.box(M.wall(), W - 5.38, H, 0.16, s * (W + 5.38) / 2, H / 2, 0);
+    b.box(M.rosy(), 12, 0.006, 1.5, s * 11.6, 0, -4.3, { world: true });
+    b.box(M.rosy(), 1.45, 0.006, 11.5, s * 5.95, 0, -10.8, { world: true });
+    const side = wall(b, M.wall(), [s * W, s > 0 ? -D : 0], [s * W, s > 0 ? 0 : -D], H,
+      { openings: [3, 8, 13, 18].map(at => ({ at, w: 4.5, y0: 0.72, y1: H - 0.28 })) });
+    for (const at of [3, 8, 13, 18]) windowUnit(b, side, { at, w: 4.5, y0: 0.72, y1: H - 0.28 }, { cols: 4, rows: 2, power: 1.2 });
+    for (const z of [-4.3, -10.4, -16.5]) {
+      const x = s * 5.95;
+      b.boxOn(M.wall(), 0.55, H, 0.55, x, 0, z);
+      b.boxOn(M.skirt(), 0.59, 0.12, 0.59, x, 0, z);
+      r.solid(x, z, 0.59, 0.59);
+      for (const dz of [-0.69, 0.69]) {
+        const teal = mat('leather', '#1c8279');
+        b.box(teal, 0.55, 0.27, 0.55, x, 0.21, z + dz, { bevel: 0.04 });
+        b.box(teal, 0.57, 0.12, 0.57, x, 0.39, z + dz, { bevel: 0.05 });
+        for (const dx of [-0.2, 0.2]) b.boxOn(F.steel(), 0.05, 0.09, 0.4, x + dx, 0, z + dz);
+        r.solid(x, z + dz, 0.57, 0.57);
+      }
+    }
+    for (let i = 0; i < (upper ? 3 : 5); i++) {
+      const z = -6.3 - 2.15 * i;
+      stackRow(r, s * 10, z, 5, { ry: s > 0 ? PI : 0 });
+      const num = (s > 0 ? 1 : 6) + i;
+      b.at(s * 7.575, 0, z, -s * PI / 2, () => {
+        for (const j of [-1, 1]) b.picture(F.sign(num + (j > 0 ? 'A' : ''), { w: 128, h: 96 }), 0.14, 0.105, j * 0.18, 2.12, 0);
+        b.picture(F.sign('←  ' + (num * 50) + ' – ' + (num * 50 + 49) + '  →', { bg: '#e7cc72', fg: '#403420' }), 0.36, 0.19, 0, 1.86, 0);
+      });
+    }
+    for (const z of [-2, -6, -10, -14, -18.8]) studyGroup(r, s * 15.5, z, { ry: PI / 2, chair: 'sled', seed: 3 });
+    for (const x of [8, 11.4]) {
+      studyGroup(r, s * x, -2, { chair: 'sled' });
+      studyGroup(r, s * x, -19.3, { chair: 'sled', long: true });
+      if (upper) studyGroup(r, s * x, -14.6, { chair: 'sled', long: true });
+    }
+    F.hung(b, upper ? 'READING ROOM' : s > 0 ? 'SCIENCE / ENGINEERING' : 'E-ZONE / DIGITAL LIBRARY', s * 6, 2.55, -3, 2.2, 0.29, { rods: H - 2.7 });
+  }
+  for (const z of [-6.7, -10.5, -14.3, -19.3]) {
+    studyGroup(r, -3, z, { long: true, chair: 'sled' });
+    if (!upper) r.put('pc', -3, 0.75, z, PI);
+  }
+  const ops = Array.from({ length: 8 }, (_, i) => ({ at: 2.25 + 4.5 * i, w: 4.12, y0: 0.65, y1: H - 0.22 }));
+  const rear = wall(b, M.wall(), [-W, -D], [W, -D], H, { openings: ops });
+  for (const o of ops) windowUnit(b, rear, o, { cols: 4, rows: 2, frame: M.alu(), power: 1.4 });
+  for (let x = -16; x <= 16; x += 4) for (let z = -2; z > -D; z -= 4) {
+    if (!upper && x === 4 && z < -5 && z > -15) continue;
+    panelLight(b, x, H, z, { power: 12 });
+    if (x % 8 === 0) F.louvreLight(b, x + 1.1, H, z, { power: 1 });
+    else if (z === -6 || z === -14) grille(b, x + 1.1, H, z, { color: '#989a9c' });
+  }
 }
 
 /**
@@ -85,8 +174,13 @@ export function atrium(r, { full = true, beyond = [0, 1], north = true, frostSou
   // gallery walls with clerestory glazing, then the roof steps up to a lantern
   const pale = mat('paint', '#a9c9d6');
   for (let k = 0; k < 8; k++) b.at(0, 0, 0, (-k * PI) / 4, () => {
-    const ops = [{ at: L, w: 8.4, y0: 1.2, y1: 3.5 }], w = wall(b, M.wall(), [-L, -B], [L, -B], 4.2, { y: G, openings: ops });
-    b.at(0, G, 0, 0, () => windowUnit(b, w, ops[0], { cols: 8, rows: 2, frame: mat('plastic', '#e2e2de'), fw: 0.05, power: 4 }));
+    if (k === 0) {
+      for (const sign of [-1, 1]) b.box(M.wall(), L - 2, 4.2, 0.14, sign * (L + 2) / 2, G + 2.1, -B);
+      b.box(M.wall(), 4, 1.35, 0.14, 0, G + 3.525, -B);
+    } else {
+      const ops = [{ at: L, w: 8.4, y0: 1.2, y1: 3.5 }], w = wall(b, M.wall(), [-L, -B], [L, -B], 4.2, { y: G, openings: ops });
+      b.at(0, G, 0, 0, () => windowUnit(b, w, ops[0], { cols: 8, rows: 2, frame: mat('plastic', '#e2e2de'), fw: 0.05, power: 4 }));
+    }
     const l2 = A * T8, g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-L, 8.85, -B, -l2, 9.6, -A, l2, 9.6, -A, L, 8.85, -B], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.computeVertexNormals(); const nrm = g.attributes.normal; if (nrm.getY(0) > 0) { g.setIndex([0, 2, 1, 0, 3, 2]); g.computeVertexNormals(); } b.add(M.ceil(), g);
     const o2 = [{ at: l2, w: 5.6, y0: 0.25, y1: 1.35 }], w2 = wall(b, pale, [-l2, -A], [l2, -A], 1.6, { y: 9.6, openings: o2 }); b.at(0, 9.6, 0, 0, () => windowUnit(b, w2, o2[0], { cols: 7, rows: 1, frame: mat('plastic', '#dfe6e8'), power: 5 }));
     b.box(pale, 0.16, 0.3, A, 0, 11.1, -A / 2);
@@ -97,13 +191,13 @@ export function atrium(r, { full = true, beyond = [0, 1], north = true, frostSou
   const side = (k, fn) => r.at(0, Y, 0, (-k * PI) / 4, fn), W = (ops = []) => wall(b, M.wall(), [-L, -B], [L, -B], 3.1, { openings: ops, skirt: M.skirt() });
   const glazed = (stripe) => { const n = 7, gap = [3]; for (let i = 0; i < n; i++) if (!gap.includes(i)) b.at(-L + (2 * L * (i + 0.5)) / n, 0, -B, 0, () => F.glassPanel(b, (2 * L) / n, 2.6, { seed: i + 3, stripe })); b.box(M.veneer(), 2 * L, 0.5, 0.12, 0, 2.85, -B); for (const s of [-1, 1]) r.solid(s * L * 0.57, -B, L * 0.85, 0.15); };
   const tables = (n = 2, q = 1) => { if (full) for (let i = 0; i < n; i++) { const x = (i - (n - 1) / 2) * 3.4; r.put('reading', x, 0, -10.9, 0.2 * (i - 0.5), [1.5, 1]); for (const [cx, cz, cr] of [[-0.95, 0.1, PI / 2], [0.98, -0.1, -PI / 2], [0.1, 0.85, PI], [-0.1, -0.82, 0]].slice(0, 2 + ((i + q) % 3))) r.put((i + q) % 2 ? 'sled' : 'sledMesh', x + cx, 0, -10.9 + cz, cr + (cx + i) * 0.2); if ((i + q) % 2) r.put('laptop', x + 0.2, 0.74, -10.75, 0.2); else r.put('paper', x - 0.1, 0.74, -10.8, 0.4); } };
-  side(0, () => { if (north) { glazed(); F.hung(b, 'GENERAL STACKS', 0, 2.48, -B + 0.25, 1.1, 0.24, { rods: 0.3 }); if (full) b.at(0.1, 0, -B + 0.7, 0, () => F.standee(b, F.poster('libA', { bands: ['#a4483a', '#b9b4a8'], bg: '#ded9ce', seed: 4 }))); } });
-  side(1, () => { if (beyond.includes(1)) { glazed(); tables(2, 2); } });
+  side(0, () => { if (north) { glazed(); F.hung(b, 'GENERAL STACKS', 0, 2.48, -B + 0.25, 1.1, 0.24, { rods: 0.3 }); if (full) b.at(1.52, 0, -B + 0.7, 0, () => F.standee(b, F.poster('libA', { bands: ['#a4483a', '#b9b4a8'], bg: '#ded9ce', seed: 4 }))); } });
+  side(1, () => { if (beyond.includes(1)) glazed(); else W(); tables(2, 2); });
   side(7, () => { const w = W([{ at: 2.0, w: 1.1, y0: 0, y1: 2.15 }, { at: 4.3, w: 1.1, y0: 0, y1: 2.15 }, { at: 8.2, w: 4, y0: 0, y1: 2.6 }]); door(b, w, { at: 2.0, w: 1.0, h: 2.1, color: '#a9692e' }); door(b, w, { at: 4.3, w: 1.0, h: 2.1, color: '#a3202a', kind: 'plastic', vision: false, handle: 'bar' }); b.at(8.2 - L, 0, -B, 0, () => { for (const i of [-1, 0, 1]) b.at(i * 1.33, 0, 0, 0, () => F.glassPanel(b, 1.33, 2.6, { seed: 9 + i })); }); const s = (t, x) => b.picture(F.sign(t), 0.75, 0.15, x - L, 2.36, -B + 0.03); s('STORE ROOM', 2.0); s('EMERGENCY EXIT', 4.3); tables(1, 1); });
-  for (const k of [2, 6]) side(k, () => { const ops = [{ at: 2.4, w: 3.1, y0: 0.75, y1: 2.6 }, { at: 8.4, w: 3.1, y0: 0.75, y1: 2.6 }], w = W(ops); for (const o of ops) windowUnit(b, w, o, { cols: 4, rows: 2, frame: M.alu(), fw: 0.045, power: 4.5 }); F.framed(b, w.place(L, 1.55, 0.005), folk(k), 1.45, 1.75, { frame: '#1a1a1c', fw: 0.05 }); if (k === 6) { const p = w.place(6.5, 1.7, 0); b.at(p.x, p.y, p.z, p.ry, () => b.cyl(mat('plastic', '#a82522', { rough: 0.3 }), 0.27, 0.12, 0, 0, 0.1, { rx: PI / 2, seg: 28 })); } tables(2, k); });
+  for (const k of [2, 6]) side(k, () => { const ops = [{ at: 2.4, w: 3.1, y0: 0.75, y1: 2.6 }, { at: 8.4, w: 3.1, y0: 0.75, y1: 2.6 }], w = W(ops); for (const o of ops) windowUnit(b, w, o, { cols: 4, rows: 2, frame: M.alu(), fw: 0.045, power: 1.3 }); F.framed(b, w.place(L, 1.55, 0.005), folk(k), 1.45, 1.75, { frame: '#1a1a1c', fw: 0.05 }); if (k === 6) { const p = w.place(6.5, 1.7, 0); b.at(p.x, p.y, p.z, p.ry, () => b.cyl(mat('plastic', '#a82522', { rough: 0.3 }), 0.27, 0.12, 0, 0, 0.1, { rx: PI / 2, seg: 28 })); } tables(2, k); });
   for (const k of [3, 5]) side(k, () => { const ops = [{ at: 2.3, w: 2.6, y0: 1.0, y1: 2.2 }, { at: 7.6, w: 2.6, y0: 1.0, y1: 2.2 }], w = W(ops); for (const o of ops) windowUnit(b, w, o, { cols: 4, frame: M.walnut(), fw: 0.06, power: 1.2 }); for (const x of [-3.9 + 3.35, 4.6]) { r.put(x > 0 ? 'rack' : 'rack2', x, 0, -B + 0.02, 0, [0.9, 0.7]); r.put('rack', x - 0.92, 0, -B + 0.02, 0, [0.9, 0.7]); } tables(2, k); });
-  side(4, () => { if (frostSouth) glazed('#2747a0'); if (full) for (const s of [-1, 1]) { b.at(s * 3.3, 0, -9.0, 0, () => { for (const q of [-1, 1]) b.box(F.beech(), 0.75, 1.95, 0.02, 0, 0.97, q * 0.2, { rx: q * 0.16, rot: true }); for (let i = 1; i < 5; i++) b.box(F.beech(), 0.72, 0.018, 0.5 - i * 0.07, 0, i * 0.36, 0); }); r.solid(s * 3.3, -9.0, 0.8, 0.8); } });
-  if (full) { const bags = ['beanRed', 'beanGrey', 'beanTan', 'beanTan', 'beanRed', 'beanBlue', 'beanRed', 'beanRed']; octagon(A - 0.55).forEach(([x, z], i) => { if (i !== 7) r.put(bags[i], x * 0.99, 0.01, z * 0.99, Math.atan2(-x, -z), [0.8, 0.8]); }); r.put('beanBlue', octagon(A - 0.5)[7][0] * -1, 0.01, octagon(A - 0.5)[7][1], 0.6); }
+  side(4, () => { if (frostSouth) glazed('#2747a0'); if (full) for (const s of [-1, 1]) { b.at(s * 4.85, 0, -9.85, 0, () => { for (const q of [-1, 1]) b.box(F.beech(), 0.75, 1.95, 0.02, 0, 0.97, q * 0.2, { rx: q * 0.16, rot: true }); for (let i = 1; i < 5; i++) b.box(F.beech(), 0.72, 0.018, 0.5 - i * 0.07, 0, i * 0.36, 0); }); r.solid(s * 4.85, -9.85, 0.8, 0.8); } });
+  if (full) { const bags = ['beanRed', 'beanGrey', 'beanTan', 'beanTan', 'beanRed', 'beanBlue', 'beanRed', 'beanRed']; octagon(A - 0.55).forEach(([x, z], i) => { r.put(bags[i], x * 0.99, 0.01, z * 0.99, Math.atan2(-x, -z), [0.8, 0.8]); }); }
   return { A, B, Y, L };
 }
 /** Abstract folk-style panel, invented for these walls. */

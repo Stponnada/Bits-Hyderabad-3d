@@ -1,10 +1,12 @@
+import { prepareLowerLawns, buildLowerLawns } from './hostel-lawns.js';
+import { drop, sitePoint } from './hostel-grade.js';
 import * as THREE from 'three';
 import { blockAxes } from './rooftops.js';
 import { Geo, centroid, pip, polyArea } from './geo.js';
 import { canvasTex, plainTex, signTex, rng } from './textures.js';
 import { STYLES, weatheredMaterial } from './facades.js';
 import { extraPlants, noTreeZones } from './plants.js';
-import { hedgeLine, hedgeMesh } from './garden.js';
+import { hedgeLine, hedgeMesh } from './hedges.js';
 import { leafBall } from './flora/sprigs.js';
 
 // Three generations of hostel, told apart by their facades in the drone and street views, with the
@@ -15,6 +17,7 @@ export const hostelFamily = (b) => FAMILY[b.name] || 'hostel';
 // entrance porches: centre on the wall line, outward direction, clear width / height, projection, depth inside
 const PORTALS = {
   'Valmiki Bhavan': { c: [179.75, -252.2], out: [0.447, -0.894], w: 14.6, h: 3.05, proj: 1.6, deep: 5, name: ['VALMIKI', 'BHAVAN'], cols: [-5.2, -1.9, 1.9, 5.2] },
+  'Vishwakarma Bhavan': { c: sitePoint(199, -6.3), out: [0.47, -0.883], w: 14.6, h: 3.05, proj: 1.6, deep: 5, name: ['VISHWAKARMA', 'BHAVAN'], cols: [-5.2, -1.9, 1.9, 5.2] },
   'Malviya Bhavan': { c: [199.8, 266.9], out: [0.894, 0.447], w: 13.2, h: 3.35, proj: 1.2, deep: 5.2, name: ['Pandit Madan Mohan', 'MALAVIYA BHAWAN'], cols: [-1.9, 2.2] },
 };
 const state = { clothes: [], signs: [], courts: [] };
@@ -85,6 +88,7 @@ export function hostelWalls(b) {
 
 export function buildHostelBlock(b, H, { G, walls, pick }) {
   const fam = hostelFamily(b), st = STYLES[fam], wall = 'h_' + fam, r = rng((Math.abs(b.id) % 997) + 3), top = H + st.parapet;
+  const firstCloth = state.clothes.length;
   const front = (p, q, isHole) => {          // everything standing proud of one wall
     const [dx, dz, l] = seg(p, q), s = isHole ? -1 : 1, n = [dz * s, -dx * s], ang = Math.atan2(dz, dx), style = pick(p, q, l, isHole);
     const at = (t, o) => [p[0] + dx * t + n[0] * o, p[1] + dz * t + n[1] * o];
@@ -114,6 +118,7 @@ export function buildHostelBlock(b, H, { G, walls, pick }) {
   b.outer.forEach((p, i) => { const q = b.outer[(i + 1) % b.outer.length]; if (seg(p, q)[2] > 0.6) front(p, q, false); });
   for (const h of b.holes) h.forEach((p, i) => { const q = h[(i + 1) % h.length]; if (seg(p, q)[2] > 0.6) front(p, q, true); });
   if (PORTALS[b.name]) porch(b, H, PORTALS[b.name], { G, walls, wall, fam, front });
+  if (fam === 'hostelB') for (let i = firstCloth; i < state.clothes.length; i++) state.clothes[i][2] -= drop;
 }
 
 function porch(b, H, P, { G, walls, wall, fam, front }) {
@@ -133,10 +138,10 @@ function porch(b, H, P, { G, walls, wall, fam, front }) {
   if (fam === 'hostelB') { const a = at(-hw, bk), c = at(hw, bk); G('h_grille').quad([a[0], 0.4, a[1]], [a[0], P.h, a[1]], [c[0], P.h, c[1]], [c[0], 0.4, c[1]], [o[0], 0, o[1]], [0, 0], [0, 1], [2, 1], [2, 0]); G('h_grille').quad([c[0], 0.4, c[1]], [c[0], P.h, c[1]], [a[0], P.h, a[1]], [a[0], 0.4, a[1]], [o[0], 0, o[1]], [2, 0], [2, 1], [0, 1], [0, 0]); box('h_granite', 0, P.proj - 2.6, P.w * 0.86, 0.5, 0.1, 0.62); }
   else { box(wall, 0, bk - 0.1, P.w, 0.2, 0, P.h); for (const u of [-3.6, 0, 3.9]) { box('h_door', u, bk + 0.05, 1.7, 0.12, 0.4, 2.65); box('h_granite', u, bk + 0.1, 0.05, 0.12, 0.4, 2.65); } box('h_notice', 1.9, bk + 0.06, 1.5, 0.05, 1.5, 2.25); box('h_notice', -1.6, bk + 0.06, 0.8, 0.05, 1.5, 2.3); }
   state.posts = state.posts || []; for (const u of P.cols) state.posts.push([...at(u, P.proj - 0.55), P.h, fam]);
-  state.signs.push({ p: at(fam === 'hostelB' ? 0 : -1.2, P.proj + (fam === 'hostelB' ? 1.28 : 0.14)), y: fam === 'hostelB' ? H + 0.52 : P.h + 1.75, rot: Math.atan2(o[0], o[1]), P, fam });
+  state.signs.push({ p: at(fam === 'hostelB' ? 0 : -1.2, P.proj + (fam === 'hostelB' ? 1.28 : 0.14)), y: fam === 'hostelB' ? H + 0.52 - drop : P.h + 1.75, rot: Math.atan2(o[0], o[1]), P, fam });
   // potted plants at the threshold
   state.pots = state.pots || []; const r = rng(17);
-  for (let i = 0; i < 11; i++) { const s = i % 2 ? 1 : -1, v = P.proj - 0.5 - Math.floor(i / 2) * 0.8; state.pots.push([...at(fam === 'hostelB' ? (i - 5) * 0.62 + (r() - 0.5) * 0.3 : s * (hw - 0.5 - r() * 0.4), fam === 'hostelB' ? P.proj - 2.6 : v), fam === 'hostelB' ? 0.62 : 0.1, r()]); }
+  for (let i = 0; i < 11; i++) { const s = i % 2 ? 1 : -1, v = P.proj - 0.5 - Math.floor(i / 2) * 0.8; state.pots.push([...at(fam === 'hostelB' ? (i - 5) * 0.62 + (r() - 0.5) * 0.3 : s * (hw - 0.5 - r() * 0.4), fam === 'hostelB' ? P.proj - 2.6 : v), fam === 'hostelB' ? 0.62 - drop : 0.1, r()]); }
 }
 
 // ------------------------------------------------------------------ grounds
@@ -155,7 +160,7 @@ export function prepareHostelGrounds(data) {
       const busy = data.areas.some((a) => a.kind === 'pitch' && inH(centroid(a.pts)));
       data.areas.push({ kind: 'grass', name: '', pts: h.map((p) => { const d = seg(C, p); return [C[0] + d[0] * (d[2] - 2), C[1] + d[1] * (d[2] - 2)]; }) });
       if (fam === 'hostelB') { // Valmiki: paved cross-walk, sand court, clipped yellow hedging and shrubs along the gallery side
-        data.areas.push({ kind: 'plaza', name: '', pts: rect(m - 2, m + 2, c0 + 1.5, c1 - 1.5) }, { kind: 'plaza', surface: 'dirt', name: '', pts: rect(m + 5, a1 - 6, c0 + 6, c0 + 14) });
+        data.areas.push({ kind: 'plaza', name: '', y: -drop, pts: rect(m - 2, m + 2, c0 + 1.5, c1 - 1.5) }, { kind: 'plaza', surface: 'dirt', name: '', y: -drop, pts: rect(m + 5, a1 - 6, c0 + 6, c0 + 14) });
       } else if (!busy) {
         const red = (k + Math.abs(b.id)) % 3 === 2;
         data.areas.push({ kind: 'pooldeck', name: '', pts: rect(m - 0.7, m + 0.7, c0 + 1.5, c1 - 1.5) });
@@ -165,13 +170,14 @@ export function prepareHostelGrounds(data) {
       if (fam === 'hostelB') for (let i = 0; i < 9; i++) { const p = at(a0 + 5 + ((a1 - a0 - 10) * i) / 8, c1 - 3.6); if (inH(p) && i !== 4) extraPlants.push({ x: p[0], z: p[1], kind: 'scrub', s: 0.6 }); }
     });
   }
+  prepareLowerLawns(data);
   // forecourts
   const V = PORTALS['Valmiki Bhavan'], vy = data.buildings.find((b) => b.name === 'Valmiki Bhavan');
   if (vy) {
     const o = V.out, t = [-o[1], o[0]], at = (u, v) => [V.c[0] + t[0] * u + o[0] * v, V.c[1] + t[1] * u + o[1] * v];
     for (const rd of data.roads) if ((rd.kind === 'path' || rd.kind === 'foot') && rd.pts.some((p) => { const x = p[0] - V.c[0], z = p[1] - V.c[1]; return Math.abs(x * t[0] + z * t[1]) < 38 && x * o[0] + z * o[1] > 0 && x * o[0] + z * o[1] < 30; })) rd.garden = true;
     const q = (a, b, c, d) => [at(a, c), at(b, c), at(b, d), at(a, d)];
-    data.areas.push({ kind: 'grass', name: '', pts: q(-36, -5, 12.6, 28.5) }, { kind: 'grass', name: '', pts: q(5, 36, 12.6, 28.5) }, { kind: 'plaza', name: '', pts: q(-38, 38, 7.4, 11.4) });
+    data.areas.push({ kind: 'grass', name: '', pts: q(-36, -5, 12.6, 28.5) }, { kind: 'grass', name: '', pts: q(5, 36, 12.6, 28.5) });
     for (let u = -34; u <= 34; u += 8.5) for (const v of [6, 15, 24]) noTreeZones.push([...at(u, v), 6.5]);
     for (const [u, v, s] of [[-9.5, 14.5, 0.95], [9, 14, 0.9], [-13, 22, 1.05], [14.5, 20.5, 1.05], [-24, 18, 0.9], [26, 17, 0.9]]) extraPlants.push({ x: at(u, v)[0], z: at(u, v)[1], kind: 'tall', s });
     for (const u of [-31, -26, -21, -16, -11.5, 11.5, 16, 21, 26, 31]) extraPlants.push({ x: at(u, 3.4)[0], z: at(u, 3.4)[1], kind: 'palm', s: 0.28 });
@@ -193,7 +199,7 @@ export function finishHostelBlocks(group) {
     state.clothes.forEach((c, i) => { d.position.set(c[0], c[2], c[1]); d.rotation.set(0, c[3], (c[4] - 0.5) * 0.12); d.scale.set(0.7 + c[4] * 0.9, 0.7 + ((c[4] * 7) % 1) * 0.6, 1); d.updateMatrix(); m.setMatrixAt(i, d.matrix); m.setColorAt(i, col.set(pal[Math.floor(c[4] * 97) % pal.length])); });
   }
   d.rotation.set(0, 0, 0); d.scale.set(1, 1, 1);
-  if (state.posts?.length) { const m = inst(new THREE.CylinderGeometry(0.31, 0.31, 1, 18), new THREE.MeshStandardMaterial({ map: plainTex('#cfc6b4', 620, 0.06), roughness: 0.9 }), state.posts.length, 'porch columns'); state.posts.forEach((c, i) => { d.position.set(c[0], c[2] / 2, c[1]); d.scale.set(1, c[2], 1); d.updateMatrix(); m.setMatrixAt(i, d.matrix); m.setColorAt(i, col.set(c[3] === 'hostelB' ? '#eef0f2' : '#ffffff')); }); d.scale.set(1, 1, 1); }
+  if (state.posts?.length) { const m = inst(new THREE.CylinderGeometry(0.31, 0.31, 1, 18), new THREE.MeshStandardMaterial({ map: plainTex('#cfc6b4', 620, 0.06), roughness: 0.9 }), state.posts.length, 'porch columns'); state.posts.forEach((c, i) => { d.position.set(c[0], c[2] / 2 - (c[3] === 'hostelB' ? drop : 0), c[1]); d.scale.set(1, c[2], 1); d.updateMatrix(); m.setMatrixAt(i, d.matrix); m.setColorAt(i, col.set(c[3] === 'hostelB' ? '#eef0f2' : '#ffffff')); }); d.scale.set(1, 1, 1); }
   if (state.pots?.length) {
     const pot = inst(new THREE.CylinderGeometry(0.17, 0.12, 0.28, 10).translate(0, 0.14, 0), new THREE.MeshStandardMaterial({ roughness: 0.75 }), state.pots.length, 'porch pots'), leaf = new THREE.IcosahedronGeometry(0.3, 1), lp = leaf.attributes.position;
     for (let i = 0; i < lp.count; i++) { const k = 0.7 + ((i * 7919) % 13) / 20; lp.setXYZ(i, lp.getX(i) * k, lp.getY(i) * k * 1.3 + 0.55, lp.getZ(i) * k); } leaf.computeVertexNormals();
@@ -208,7 +214,7 @@ export function finishHostelBlocks(group) {
   }
 }
 
-export function buildHostelGrounds(scene, height) {
+export function buildHostelGrounds(scene, height, env) {
   const geo = new Geo(), flat = (x, z) => height(x, z);
   for (const c of state.courts) for (const [p, q] of c.lines) hedgeLine(geo, [p, q], 0.8, c.yellow ? 0.7 : 0.55, c.yellow ? '#8f9a34' : '#8a3a2e', c.yellow ? '#4c5a22' : '#3f2a1c', flat, (x, z) => !c.inH([x, z]));
   const V = PORTALS['Valmiki Bhavan'], o = V.out, t = [-o[1], o[0]], at = (u, v) => [V.c[0] + t[0] * u + o[0] * v, V.c[1] + t[1] * u + o[1] * v];
@@ -216,11 +222,8 @@ export function buildHostelGrounds(scene, height) {
   for (const s of [-1, 1]) {
     H([[s * 6.2, 12.4], [s * 36, 12.4]], 1.0, 0.75, 'g'); H([[s * 6, 14], [s * 20, 14]], 1.2, 0.7, 'r'); H([[s * 6.1, 14], [s * 6.1, 17]], 1.1, 0.7, 'r');
     H([[s * 9, 6.6], [s * 36, 6.6]], 1.0, 0.6, 'g'); H([[s * 9, 5.5], [s * 36, 5.5]], 0.9, 0.55, 'r'); H([[s * 22, 16.5], [s * 34, 16.5], [s * 34, 24], [s * 22, 24]], 0.9, 0.6, 'y');
-    H([[s * 7, 26.4], [s * 34, 26.4]], 2.2, 1.1, 'r'); H([[s * 18, 20], [s * 30, 20]], 0.8, 0.5, 'y');
+
   }
+  buildLowerLawns(scene, geo, env);
   const m = hedgeMesh(geo); m.name = 'hostel hedges'; scene.add(m);
-  // flagged approach to the Valmiki porch
-  const path = new Geo(), quad = (u0, u1, v0, v1, y) => { const P = [at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)].map((p) => [p[0], height(p[0], p[1]) + y, p[1]]), uv = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].map((q) => q.map((x) => x / 6)); path.quad(P[3], P[2], P[1], P[0], [0, 1, 0], uv[3], uv[2], uv[1], uv[0]); };
-  quad(-5.2, 5.2, 1.5, 17, 0.06); quad(-5.2, 5.2, 17, 25.4, 0.07);
-  const pm = new THREE.Mesh(path.build(), new THREE.MeshStandardMaterial({ map: slabTex(), roughness: 0.82, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); pm.receiveShadow = true; pm.name = 'Valmiki approach'; scene.add(pm);
 }

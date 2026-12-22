@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { Geo, pip, bbox, centroid, distToPoly, addFlatPoly } from './geo.js';
+import { Geo, pip, bbox, centroid, outsideBox, distToPoly, addFlatPoly } from './geo.js';
 import { rng, canvasTex, plainTex, signTex, grassTex } from './textures.js';
 import { surfaceMaterial } from './surfaces.js';
 import { heightMods, fbm } from './world.js';
 import { noTreeZones, extraPlants } from './plants.js';
-import { hedgeLine, hedgeMesh } from './garden.js';
+import { hedgeLine, hedgeMesh } from './hedges.js';
 import { Kit, buildPylons, tarp } from './sports-kit.js';
 import { fieldMaterial, floodMap, paintOldGround, paintTrack, paintCricket, paintCourtYard, basketballTex, tennisTex, volleyTex, kabaddiTex, padTex } from './sports-surfaces.js';
 
@@ -80,6 +80,7 @@ const BL = { o: [221, 242], a: [0.436, -0.9], d: [0.894, 0.447], len: 34.4, dep:
 export const TRACK = { poly: null, cut: null, c: null };
 const TRACK_DEPTH = 2.2, TRACK_MARGIN = 6;
 const TA = [0.4532, -0.8915], TV = [0.8915, 0.4532];         // track long axis (NNE) and across (ESE)
+export const TRACK_FRAME = { TA, TV, depth: TRACK_DEPTH, goals: [[-46, 6], [48, 6]] };
 const HILL = { rise: 7.5, flat: 2.5, fall: 6.0, crest: 1.1 }; // metres out from the track edge; crest above road level
 const HILL_W = HILL.rise + HILL.flat + HILL.fall;
 const courtSide = (x, z) => (x - TRACK.c[0]) * -0.9 + (z - TRACK.c[1]) * -0.44 > 30;
@@ -134,7 +135,9 @@ function shapeTrackHill(data) {
     const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
     return Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz) > hw + m;
   });
-  const clearOfBuildings = (x, z, m) => data.buildings.every((b) => !pip(x, z, b.outer) && distToPoly(x, z, b.outer) > m);
+  const buildingBoxes = data.buildings.map(b => bbox(b.outer));
+  const clearOfBuildings = (x, z, m) => data.buildings.every((b, i) =>
+    outsideBox(x, z, buildingBoxes[i], m) || (!pip(x, z, b.outer) && distToPoly(x, z, b.outer) > m));
   // walk the track edge, sampling outward normals
   const samples = [];
   for (let i = 0; i < n; i++) {

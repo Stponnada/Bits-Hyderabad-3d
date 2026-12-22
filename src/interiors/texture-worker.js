@@ -4,7 +4,7 @@ import { mat, watchTextures } from './core-kit.js';
 import { FLOORS } from './plans/furniture.js';
 import { paintSurface } from './labs-textures.js';
 
-watchTextures((key, d) => postMessage({ key, ...d }, [d.al.buffer, d.no.buffer, d.ro.buffer]));
+watchTextures((key, d) => postMessage({ key, pixels: d }, [d.buffer]));
 onmessage = (e) => {
   for (const a of e.data) {
     try {

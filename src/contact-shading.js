@@ -1,3 +1,4 @@
+import { reflectionGLSL } from './monsoon-surfaces.js';
 import * as THREE from 'three';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
@@ -61,7 +62,8 @@ export function createContactShading(renderer, scene, camera) {
 
   const output = new OutputPass();
   Object.assign(output.uniforms, {
-    tAO: { value: ao.gtaoMap }, tDepth: { value: target.depthTexture },
+    wetProjection: { value: camera.projectionMatrix }, wetUp: { value: new THREE.Vector3() },
+    wetQuality: { value: 0 }, tAO: { value: ao.gtaoMap }, tDepth: { value: target.depthTexture },
     contactStrength: { value: 0.38 }, tBloom: { value: null }, bloom: { value: 0 },
     grade: { value: new THREE.Vector4(1, 1, 0, 0) }, aspect: { value: 1 },
     clipNear: { value: camera.near }, clipFar: { value: camera.far },
@@ -69,11 +71,15 @@ export function createContactShading(renderer, scene, camera) {
   output.material.fragmentShader = output.material.fragmentShader
     .replace('uniform sampler2D tDiffuse;', `uniform sampler2D tDiffuse;
       uniform sampler2D tAO; uniform sampler2D tDepth;
-      uniform sampler2D tBloom; uniform float bloom; uniform vec4 grade; uniform float aspect; uniform float contactStrength; uniform float clipNear; uniform float clipFar;`)
+      uniform sampler2D tBloom; uniform float bloom; uniform vec4 grade; uniform float aspect; uniform float contactStrength; uniform float clipNear; uniform float clipFar;
+      ${reflectionGLSL}`)
     .replace('gl_FragColor = texture2D( tDiffuse, vUv );', `
       gl_FragColor = texture2D(tDiffuse, vUv);
       float depth = texture2D(tDepth, vUv).r;
       float distance = clipNear * clipFar / (clipFar - depth * (clipFar - clipNear));
+      if (wetQuality > .5 && gl_FragColor.a < (wetQuality > 1. ? .982 : .78) && distance < 64.)
+        gl_FragColor.rgb = reflections(gl_FragColor.rgb, 1.-gl_FragColor.a, distance, vUv);
+      gl_FragColor.a = 1.;
       float strength = contactStrength * (1.0 - smoothstep(100.0, 350.0, distance));
       gl_FragColor.rgb *= mix(1.0, clamp(texture2D(tAO, vUv).r, 0.0, 1.0), strength);
       if (bloom > 0.0) gl_FragColor.rgb += texture2D(tBloom, vUv).rgb * bloom;
@@ -108,6 +114,7 @@ export function createContactShading(renderer, scene, camera) {
   const overlay = new THREE.Scene();
   return {
     overlay,
+    reflectWet(on, low) { output.uniforms.wetQuality.value = on ? (low ? 1 : 2) : 0; },
     setNight(night) { isNight = night; strength(); },
     // bloom and the final antialiasing pass (High only)
     setFinish(on) { finish = on; output.uniforms.bloom.value = on ? glowAmount : 0; },
@@ -128,6 +135,17 @@ export function createContactShading(renderer, scene, camera) {
     },
     // Shaders differ between drawing to the screen and to this pass's target, so they have to be compiled
     // with the target bound: otherwise every one is built again, blocking, the first time it is seen.
+    upload() {
+      const saved = target.viewport.clone(), previous = renderer.getRenderTarget();
+      try {
+        target.viewport.set(0, 0, 1, 1);
+        renderer.setRenderTarget(target);
+        renderer.render(scene, camera);
+      } finally {
+        target.viewport.copy(saved);
+        renderer.setRenderTarget(previous);
+      }
+    },
     compile(from = scene) {
       renderer.setRenderTarget(target); renderer.compile(from, camera, scene); renderer.setRenderTarget(null);
     },
@@ -136,6 +154,7 @@ export function createContactShading(renderer, scene, camera) {
       renderer.info.reset();
       renderer.setRenderTarget(target);
       renderer.render(scene, camera);
+      output.uniforms.wetUp.value.set(0,1,0).transformDirection(camera.matrixWorldInverse);
       if (aoOn) ao.render(renderer, null, target);
       if (finish) {
         bloom.render(renderer, target);
@@ -144,7 +163,7 @@ export function createContactShading(renderer, scene, camera) {
       } else output.render(renderer, null, target);
       // Labels are drawn afterwards so contact shading never dirties the text. They have a scene of their own: drawing
       // the campus scene a second time, without its lights, made three.js re-check every shader on every frame.
-      if (!overlay.children.some((o) => o.visible)) return;
+      if (!overlay.visible || !overlay.children.some((o) => o.visible)) return;
       const autoClear = renderer.autoClear; renderer.autoClear = false; renderer.clearDepth(); renderer.render(overlay, camera); renderer.autoClear = autoClear;
     },
   };

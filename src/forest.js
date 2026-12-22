@@ -114,8 +114,7 @@ function fernGeometry() {
 }
 
 // How wooded the country beyond the wall is, read from the painted ground map (dark green is canopy).
-async function groundCanopy(data) {
-  const image = new Image(); image.src = 'ground.jpg';
+async function groundCanopy(data, image) {
   await image.decode();
   const w = 512, h = 440, c = document.createElement('canvas'); c.width = w; c.height = h;
   const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(image, 0, 0, w, h);
@@ -128,12 +127,8 @@ async function groundCanopy(data) {
   };
 }
 
-export async function buildForest(scene, height, allTrees, allOriginals, renderer) {
-  const { trees: planted, data } = plantedTrees();
-  const inPilot = (x, z) => pilotForestDistance(x, z) < 1;
-  const trees = allTrees.filter((t) => inPilot(t.x, t.z));
-  const originals = allOriginals.filter((t) => inPilot(t.x, t.z));
-  const perimeter = [...allOriginals, ...allTrees].filter((t) => !inPilot(t.x, t.z));
+// Fetch and decode the woodland while the other builders run.
+export function loadForestAssets() {
   const loader = new THREE.TextureLoader();
   const load = async (name, color = false) => {
     const texture = await loader.loadAsync(`/forest/${name}`);
@@ -141,16 +136,37 @@ export async function buildForest(scene, height, allTrees, allOriginals, rendere
     texture.wrapS = texture.wrapT = THREE.RepeatWrapping; texture.anisotropy = 8;
     return texture;
   };
-  const [ash, bark, barkNormal, dirt, dirtNormal, grass] = await Promise.all([
+  return Promise.all([
     load('ash.png', true), load('oak-color.jpg', true), load('oak-normal.jpg'),
     load('floor-color.jpg', true), load('floor-normal.jpg'), new GLTFLoader().loadAsync('/forest/grass.glb'),
   ]);
-  buildCanopy(scene, renderer, [...planted, ...createCountry(data, height, await groundCanopy(data), BAND + 10)], { bark: bark.image });
+}
+
+export async function buildForest(scene, height, allTrees, allOriginals, renderer, assets, groundImage) {
+  const { trees: planted, data } = plantedTrees();
+  const inPilot = (x, z) => pilotForestDistance(x, z) < 1;
+  const trees = allTrees.filter((t) => inPilot(t.x, t.z));
+  const originals = allOriginals.filter((t) => inPilot(t.x, t.z));
+  const perimeter = [...allOriginals, ...allTrees].filter((t) => !inPilot(t.x, t.z));
+  const [[ash, bark, barkNormal, dirt, dirtNormal, grass], canopy] = await Promise.all([assets, groundCanopy(data, groundImage)]);
+  buildCanopy(scene, renderer, [...planted, ...createCountry(data, height, canopy, BAND + 10)], { bark: bark.image });
   if (!allTrees.length) return;
   ash.wrapS = ash.wrapT = THREE.ClampToEdgeWrapping;
   root = new THREE.Group(); root.name = 'Woodland trail'; scene.add(root);
   const trail = makeTrail([...originals, ...trees]);
   const stand = [...originals, ...trees];
+  // Bin trunks by their exclusion circles. Preserve the random sequence
+  // used to place grass by rejecting exactly the same sample points.
+  const trunks = new Map(), key = (x, z) => x * 4096 + z;
+  for (const t of stand) {
+    const r = t.s * 0.55;
+    for (let x = Math.floor((t.x - r) / 4); x <= Math.floor((t.x + r) / 4); x++)
+      for (let z = Math.floor((t.z - r) / 4); z <= Math.floor((t.z + r) / 4); z++) {
+        const k = key(x, z);
+        if (!trunks.has(k)) trunks.set(k, []);
+        trunks.get(k).push(t);
+      }
+  }
   const random = rng(1771), object = new THREE.Object3D();
   let defaultParent = root;
   const makeInstances = (geometry, material, records, shadow = false, depth = null, parent = defaultParent) => {
@@ -210,7 +226,7 @@ export async function buildForest(scene, height, allTrees, allOriginals, rendere
       if (zone > 0.96 || random() > (1 - THREE.MathUtils.smoothstep(zone, 0.75, 1))) continue;
       const pathDistance = Math.abs(px - trailX(pz));
       if (pathDistance < 0.78 + random() * 0.42) continue;
-      if (stand.some((t) => Math.hypot(px - t.x, pz - t.z) < t.s * 0.55)) continue;
+      if (trunks.get(key(Math.floor(px / 4), Math.floor(pz / 4)))?.some((t) => Math.hypot(px - t.x, pz - t.z) < t.s * 0.55)) continue;
       const scale = 0.19 + random() * 0.25;
       const record = { x: px, y: height(px, pz) + floorHeight(px, pz), z: pz,
         scale, sx: scale * 1.25, sy: scale * (0.9 + random() * 0.55), rot: random() * Math.PI * 2 };
