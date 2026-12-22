@@ -142,6 +142,7 @@ export function startChess3D({ scene, camera, renderer, hudEl, match = {}, onExi
       <div class="live-actions">
         <button class="g-btn sm ghost" id="c3dFlip">Rotate View</button>
         <button class="g-btn sm ghost" id="c3dReset">Reset</button>
+        <button class="g-btn sm ghost" data-snapshot title="Save a picture of the view (O)"><span class="say">Take snapshot</span></button>
         <button class="g-btn sm" id="c3dExit">Leave Courtyard</button>
       </div>
     </div>

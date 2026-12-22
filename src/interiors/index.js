@@ -15,6 +15,7 @@
 // add to the contract: hit(x, z) walker collision, place(spec) -> spawn, prompt(camera position, yaw), toggle(door), title,
 // light(renderer, time) instead of the bake, update(t, dt, camera) and host, which the stage sets. A room module with
 // `door: { side, at, w, box }` can stand behind one of those doors; list it in buildings/layouts.js.
+import { snapshotWanted } from '../snapshot.js';
 import { portalFocus, focus } from './doorway.js';
 import * as THREE from 'three';
 import { createContactShading } from '../contact-shading.js';
@@ -156,7 +157,7 @@ export function createStage({ renderer, camera, player, keys, stick = { x: 0, y:
       // Keep input, collision and prompts live. Only reuse the composited
       // image if the room has no animation or explicitly reports no change.
       const view = [size, qSeen, cur.time, p.x, p.y, p.z, player.pitch, player.yaw, room.exposure].join('|');
-      if (!dynamic && view === lastView && projection.equals(camera.projectionMatrix)) return false;
+      if (!dynamic && !snapshotWanted() && view === lastView && projection.equals(camera.projectionMatrix)) return false;
       lastView = view;
       projection.copy(camera.projectionMatrix);
       const e = renderer.toneMappingExposure;
@@ -190,7 +191,7 @@ export function createInteriors(g) {
   let inside = false, back = null, near = null, busy = false, lastCheck = 0, from = null, title = '';
 
   const css = document.createElement('style');
-  css.textContent = `#door{left:50%;bottom:12vh;transform:translateX(-50%);padding:12px 18px;font-weight:700;font-size:15px;display:flex;gap:12px;align-items:center;cursor:pointer;color:var(--ink);z-index:2}
+  css.textContent = `#door{left:50%;bottom:12vh;transform:translateX(-50%);padding:12px 18px;border-radius:10px;background:rgba(6,10,18,.78);border-color:rgba(255,255,255,.3);font-weight:700;font-size:15px;display:flex;gap:12px;align-items:center;cursor:pointer;color:var(--ink);z-index:2}
 #door[hidden]{display:none}body.inside #mapWrap,body.inside #labelHint{display:none}#veil{position:fixed;inset:0;background:#000;color:#fff;display:grid;place-items:center;font:600 18px Satoshi,system-ui,sans-serif;opacity:0;pointer-events:none;transition:opacity .25s;z-index:2}#veil.on{opacity:1}
 #rooms{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}#rooms button{text-align:left;cursor:pointer;border:1px solid var(--line);background:none;color:var(--ink);padding:18px;font:700 15px/1.2 var(--font)}#rooms button:hover{background:var(--ink);color:#000}`;
   document.head.appendChild(css);

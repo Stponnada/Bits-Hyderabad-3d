@@ -38,6 +38,11 @@ Vite + three.js walkable campus model. ESM, no TypeScript, no linter, no CI.
 - `src/light-mode.js`: phones and software renderers use the `lite` quality, 1024 px textures, no bulk upload to the graphics card, and `skipTiny` (hides through `layers`, not `visible`). Try it with `?light`.
 - Never use `transmission` on a material: three.js then draws the whole campus a second time whenever it is in view.
 
+## Overlay and snapshots
+
+- `#hud` in `index.html` has no box: place name (top left), hour dial (top centre, `sunDial()` in `main.js`), tools (top right), movement (bottom left), map (bottom right). Settings such as quality and labels live in the menu only; keep new controls there unless they are used all the time. `body.quiet` fades the controls when the mouse rests (never on touch).
+- `src/snapshot.js`: any element with `data-snapshot` (containing a `.say` span), or the O key, saves the next drawn frame as a PNG without the overlay. The canvas is cleared after each frame, so `saveSnapshot` must be called right after drawing; idle rooms redraw when `snapshotWanted()`.
+
 ## Gotchas
 
 - Chess is the only game (`src/games/`): `chess-engine.js` holds the rules and search (strength in `STRENGTH`), `chess-worker.js` runs it, `chess3d.js` is the board, whose pieces come from `court-pieces.js`. A human checkmate fires `chess:won`, which unlocks the astronaut (`student.js`). Run `node --test tools/chess*.test.mjs` after touching them; `node tools/chess-play.mjs` plays it in a browser.

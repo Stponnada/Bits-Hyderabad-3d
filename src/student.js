@@ -509,8 +509,6 @@ export function createStudent({ scene, camera, player, ground, keys }) {
     root.visible = tagged = false;
     const onFoot = player.mode === 'person';
     const speed = onFoot ? player.vel.length() : 0;
-    const modeLabel = onFoot ? 'Walk' : 'Fly';
-    if ($('travel').textContent !== modeLabel) $('travel').textContent = modeLabel;
     const speedo = $('speedo');
     if (speedo) {
       speedo.hidden = !cart;
@@ -523,7 +521,7 @@ export function createStudent({ scene, camera, player, ground, keys }) {
         if (arcEl) {
           const frac = THREE.MathUtils.clamp(kmh / 94, 0, 1);
           arcEl.style.strokeDashoffset = String(220 * (1 - frac));
-          arcEl.style.stroke = braking ? '#ff5f4c' : kmh > 65 ? '#f5a623' : '#38bdf8';
+          arcEl.style.stroke = braking ? '#ff5f4c' : kmh > 65 ? '#f5a623' : '#ffffff';
         }
       }
     }
@@ -532,7 +530,7 @@ export function createStudent({ scene, camera, player, ground, keys }) {
       lastMode = mode;
       $('summon').hidden = !onFoot;
       $('brakeHint').hidden = !cart;
-      $('viewHint').hidden = !onFoot;
+      $('viewBtn').hidden = !onFoot;
       $('buggyAction').textContent = cart ? 'Exit' : 'Ride';
       $('runHint').hidden = !onFoot || !!cart;
     }

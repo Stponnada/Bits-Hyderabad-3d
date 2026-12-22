@@ -30,34 +30,60 @@
   .iconbtn:hover { background: var(--ink); color: #000; border-color: var(--ink); }
 
   /* ---------------------------------------------------------------- HUD */
-  #hud { top: 16px; left: 16px; padding: 8px 10px; max-width: calc(100vw - 32px); }
-  #hud.panel { background: rgba(10, 15, 22, 0.72); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 12px; backdrop-filter: blur(16px); box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35); }
-  .hud-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-  .hud-row + .hud-row { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
-  .hud-pill { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 7px; font-size: 12px; font-weight: 600; color: rgba(255, 255, 255, 0.88); background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.08); transition: background 0.15s, border-color 0.15s, color 0.15s; white-space: nowrap; }
-  .hud-pill:hover { background: rgba(255, 255, 255, 0.15); border-color: rgba(255, 255, 255, 0.25); color: #fff; }
-  .hud-pill .key { font-size: 10px; font-weight: 700; opacity: 0.52; letter-spacing: 0.04em; }
-  .hud-pill.primary { background: rgba(244, 217, 172, 0.16); border-color: rgba(244, 217, 172, 0.35); color: #f9e6c4; }
-  .hud-pill.primary:hover { background: rgba(244, 217, 172, 0.28); }
-  .hud-seg { display: inline-flex; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 7px; padding: 2px; gap: 2px; }
-  .hud-seg button { all: unset; cursor: pointer; padding: 4px 8px; border-radius: 5px; font-size: 11px; font-weight: 700; color: rgba(255, 255, 255, 0.62); letter-spacing: 0.02em; transition: background 0.15s, color 0.15s; }
-  .hud-seg button:hover { color: #fff; }
-  .hud-seg button.on { background: #f4d9ac; color: #121820; }
-  #hudHintRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 11.5px; color: rgba(255, 255, 255, 0.58); padding: 0 2px; }
-  #hudHintRow .hint-sep { opacity: 0.35; }
-  #fps { color: var(--dim); font-size: 11px; margin-top: 4px; padding-left: 2px; font-variant-numeric: tabular-nums; }
-  #playerNotice:not(:empty) { font-size: 12px; color: #f4d9ac; margin-top: 6px; padding: 4px 8px; background: rgba(244, 217, 172, 0.08); border-radius: 6px; }
+  /* Nothing sits in a box: words on the picture, held up by a soft shade along the top and bottom edges. Each corner has one
+     job: where you are, the hour, tools, how you move, the map. The controls fade while you explore (body.quiet, main.js). */
+  #hud { position: fixed; inset: 0; pointer-events: none; color: #fff; --edge: 24px; }
+  .noui #hud, body:has(#boot) #hud, body.in-3d-game #hud { display: none; }
+  #hud::before, #hud::after { content: ''; position: absolute; left: 0; right: 0; height: 150px; z-index: -1; background: linear-gradient(rgba(6, 10, 18, 0.62), rgba(6, 10, 18, 0.28) 55%, transparent); }
+  #hud::before { top: 0; } #hud::after { bottom: 0; height: 120px; transform: scaleY(-1); }
+  #hud button { all: unset; box-sizing: border-box; cursor: pointer; pointer-events: auto; font: 600 14px/1 var(--font); -webkit-tap-highlight-color: transparent; }
+  #hud button:focus-visible, #mapMin:focus-visible { outline: 2px solid #fff; outline-offset: 2px; border-radius: 8px; }
+  #hudPlace, #hudTime, #hudTools, #mobility { position: absolute; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55); }
+  #hudPlace { top: 20px; left: var(--edge); max-width: calc(50vw - 160px); }
+  #where { font-size: 22px; line-height: 1.2; font-weight: 700; letter-spacing: -0.01em; text-wrap: balance; }
+  #hud #nextStop { margin-top: 2px; padding: 6px 0; color: rgba(255, 255, 255, 0.78); }
+  #hud #nextStop:hover { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
+  #playerNotice:not(:empty) { margin-top: 6px; font-weight: 600; color: #ffe2ae; }
+  #fps { margin-top: 6px; font-size: 12px; color: rgba(255, 255, 255, 0.78); font-variant-numeric: tabular-nums; }
+  #hudTools { top: 14px; right: calc(var(--edge) - 12px); display: flex; align-items: center; }
+  #hud .tool { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border-radius: 8px; white-space: nowrap; transition: background 0.15s; }
+  #hud .tool:hover { background: rgba(255, 255, 255, 0.16); }
+  .tool svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45)); }
+  .tool .key { font-size: 12px; font-weight: 600; color: rgba(255, 255, 255, 0.78); }
+  #soundSwitch .off, #soundSwitch[aria-pressed=false] .on { display: none; } #soundSwitch[aria-pressed=false] .off { display: inline; }
+  #mobility { left: calc(var(--edge) - 12px); bottom: 14px; display: flex; align-items: center; }
+  #hud #modeBtn { gap: 12px; }
+  #modeBtn b { font-weight: 600; color: rgba(255, 255, 255, 0.74); padding: 4px 0; border-bottom: 2px solid transparent; }
+  body.person #modeBtn .walk, body:not(.person) #modeBtn .fly { color: #fff; border-color: #fff; }
+  #hints { margin-left: 12px; font-size: 13px; color: rgba(255, 255, 255, 0.86); }
+
+  /* the hour: a sun over a horizon. It climbs down as the evening passes, and is the moon at night */
+  #hudTime { top: 14px; left: 50%; width: 264px; margin-left: -132px; display: grid; grid-template-columns: repeat(4, 1fr); }
+  #hudTime .sky { grid-column: 1 / -1; position: relative; height: 24px; overflow: hidden; border-bottom: 1px solid rgba(255, 255, 255, 0.5); }
+  #hudTime .sky i { position: absolute; left: -8px; top: -8px; width: 16px; height: 16px; border-radius: 50%; background: var(--sun, #fff3c4); box-shadow: 0 0 14px 2px var(--sun, #fff3c4);
+    transform: translate(var(--x, 33px), var(--y, 9px)); transition: transform 0.7s cubic-bezier(0.3, 0, 0.2, 1), background 0.7s, box-shadow 0.7s; }
+  #hudTime[data-hour=night] .sky i { background: transparent; box-shadow: inset -5px -2px 0 0 #eef2ff; }
+  #hud #hudTime button { height: 30px; margin-top: -24px; padding-top: 32px; box-sizing: content-box; height: 24px; text-align: center; font-size: 13px; color: rgba(255, 255, 255, 0.8); position: relative; }
+  #hud #hudTime button:hover, #hud #hudTime button.on { color: #fff; }
+  #hud #hudTime button.on { font-weight: 700; }
+
+  #mobility, #hudTime, #hudTools, #nextStop, #mapMin { transition: opacity 0.5s; }
+  body.quiet:not(.touch) #hud:not(:has(:hover, :focus-visible)) :is(#mobility, #hudTime, #hudTools, #nextStop) { opacity: 0; }
+  body.quiet:not(.touch) #mapWrap:not(:hover, .min) #mapMin { opacity: 0; }
+  @media (prefers-reduced-motion: reduce) { #hudTime .sky i, #mobility, #hudTime, #hudTools, #nextStop, #mapMin { transition: none; } }
+  [data-snapshot] .say { display: inline-block; min-width: 6.9em; white-space: nowrap; }
+  #flash { position: fixed; inset: 0; background: #fff; pointer-events: none; z-index: 7; }
 
   /* --------------------------------------------------------- speedometer */
-  #speedo { position: fixed; left: 20px; bottom: 20px; width: 174px; height: 148px; display: flex; flex-direction: column; align-items: center; justify-content: center;
-    background: rgba(10, 15, 22, 0.72); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 16px; backdrop-filter: blur(16px); box-shadow: 0 10px 32px rgba(0, 0, 0, 0.42); z-index: 2; pointer-events: none; }
+  #speedo { position: fixed; left: 24px; bottom: 60px; width: 174px; height: 148px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    border-radius: 50%; background: radial-gradient(closest-side, rgba(6, 10, 18, 0.5), rgba(6, 10, 18, 0.28) 60%, transparent); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55); z-index: 2; pointer-events: none; }
   #speedo[hidden], .noui #speedo, body.inside #speedo, body:has(#boot) #speedo { display: none !important; }
   #speedo svg { position: absolute; top: 8px; left: 17px; width: 140px; height: 96px; overflow: visible; }
   #speedoCenter { position: relative; margin-top: 18px; text-align: center; }
   #speedoVal { font-size: 40px; font-weight: 800; line-height: 0.95; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: #fff; }
   #speedoUnit { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; color: rgba(255, 255, 255, 0.5); margin-top: 3px; }
   #speedoFoot { margin-top: 8px; display: flex; align-items: center; gap: 8px; font-size: 10px; font-weight: 700; letter-spacing: 0.08em; color: rgba(255, 255, 255, 0.6); }
-  #speedoGear { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 5px; background: rgba(56, 189, 248, 0.18); border: 1px solid rgba(56, 189, 248, 0.45); color: #7dd3fc; font-size: 11px; }
+  #speedoGear { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 5px; background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.4); color: #fff; font-size: 11px; }
 
   /* ------------------------------------------------------ chess courtyard */
   #venuePrompt { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 4; display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
@@ -72,19 +98,19 @@
   .g-btn.ghost:hover { background: rgba(255,255,255,0.12); }
   .g-btn.sm { padding: 6px 10px; font-size: 11px; }
 
-  body.in-3d-game #hud, body.in-3d-game #mapWrap, body.in-3d-game #speedo { display: none !important; }
+  body.in-3d-game #mapWrap, body.in-3d-game #speedo { display: none !important; }
   #liveGameHud { position: fixed; inset: 0; pointer-events: none; z-index: 6; }
   #liveGameHud[hidden] { display: none !important; }
   .live-hud { pointer-events: auto; position: fixed; left: 50%; transform: translateX(-50%); bottom: 20px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
     padding: 10px 16px; border-radius: 14px; background: rgba(10, 15, 22, 0.84); border: 1px solid rgba(255,255,255,0.2); backdrop-filter: blur(16px); box-shadow: 0 12px 32px rgba(0,0,0,0.48); }
   .live-badge { font-size: 11.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #f4d9ac; }
   .live-status { font-size: 13.5px; font-weight: 700; color: #fff; }
-  .live-actions { display: flex; gap: 8px; }
+  .live-actions { display: flex; flex-wrap: wrap; gap: 8px; } .live-actions button { white-space: nowrap; }
   /* ------------------------------------------------------------ minimap */
-  #mapWrap { right: 16px; bottom: 16px; padding: 0; border-radius: 12px; }
-  #mapBar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 8px 8px 12px; }
-  #where { font-size: 13px; font-weight: 700; letter-spacing: 0.01em; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 245px; }
-  #miniSlot { border-top: 1px solid var(--line); }
+  #mapWrap { right: 24px; bottom: 24px; padding: 0; border-radius: 10px; border-color: rgba(255, 255, 255, 0.3); overflow: hidden; }
+  #mapMin { position: absolute; z-index: 1; right: 6px; top: 6px; cursor: pointer; border: 0; border-radius: 6px; padding: 7px 10px; background: rgba(6, 10, 18, 0.62); color: #fff; font: 600 13px/1 var(--font); }
+  #mapMin:hover { background: rgba(6, 10, 18, 0.9); }
+  #mapWrap.min { width: 64px; height: 34px; border: 0; background: none; } #mapWrap.min #mapMin { right: 0; top: auto; bottom: 0; }
   #miniSlot canvas { width: 305px; height: 255px; }
   #mapWrap.min #miniSlot { display: none; }
   #mapWrap.away { display: none; }
@@ -155,12 +181,8 @@
     padding: clamp(28px, 6vh, 64px) clamp(24px, 6vw, 80px); transition: background 0.6s; }
   #boot { overflow: auto; }
   #boot.ready { background: rgba(0, 0, 0, 0.6); }
-  #walkStops button { color: #fce9c9; font: 600 13px var(--font); border: 0; padding: 4px 0; background: none; cursor: pointer; }
-  #walkStops button:hover { color: white; text-decoration: underline; }
   #boot .quiet { cursor: pointer; border: 0; background: none; padding: 4px 0; color: var(--dim); font: 700 11px/1 var(--font); letter-spacing: 0.16em; text-transform: uppercase; }
   #boot .quiet:hover { color: var(--ink); text-decoration: underline; }
-  #hud.panel, #mapWrap.panel { background: #0b1622bd; border-color: #ffffff24; border-radius: 6px; overflow: hidden; backdrop-filter: blur(12px); }
-  #walkStops { display: flex; justify-content: space-between; gap: 12px; border-top: 1px solid var(--line); margin-top: 10px; padding-top: 6px; }
   body.inside #nextStop { display: none; }
   #boot h1 { margin: 10px 0 0; font-size: clamp(40px, 7vw, 96px); line-height: 0.95; font-weight: 900; letter-spacing: -0.02em; text-transform: uppercase; }
   #slow { margin: 0 0 20px; max-width: 560px; color: #f4d9ac; }
@@ -192,7 +214,6 @@
     .keys, #start .keys { grid-template-columns: 1fr; }
   }
   #hud [hidden], body.inside #mobility, body.inside #playerNotice, body.person #labelHint { display: none !important; }
-  #walkStops { display: flex; justify-content: space-between; gap: 12px; margin-top: 4px; padding: 2px 2px 0; }
   body.inside #nextStop { display: none; }
   #menuNav { min-width: 0; }
   #menuTabs { overflow-x: auto; }
@@ -265,12 +286,13 @@
   #thumbs button { display: none; width: 68px; height: 68px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.38); background: rgba(10,15,22,0.5); color: #fff; font: 700 13px/1 var(--font); pointer-events: auto; touch-action: none; padding: 0; }
   #thumbs button.down { background: rgba(255,255,255,0.85); color: #000; }
   #touch[data-mode=fly] [data-for=fly], #touch[data-mode=walk] [data-for=walk], #touch[data-mode=drive] [data-for=drive], #touch[data-mode=inside] [data-for=inside] { display: block; }
-  body.touch #hud { top: calc(10px + env(safe-area-inset-top)); left: calc(10px + env(safe-area-inset-left)); max-width: calc(100vw - 20px - env(safe-area-inset-left) - env(safe-area-inset-right)); }
-  body.touch .hud-pill { padding: 10px 13px; font-size: 13px; } body.touch .hud-seg button { padding: 9px 11px; font-size: 12px; }
-  body.touch #styleBtn, body.touch #hudQuality, body.touch #hudLabels, body.touch #soundSwitch, body.touch #hudHintRow, body.touch #speedoFoot span:last-child { display: none; }
-  body.touch #mapWrap { top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); bottom: auto; }
-  body.touch #miniSlot canvas { width: 168px; height: 140px; } body.touch #where { max-width: 150px; }
-  body.touch .iconbtn { width: 40px; height: 40px; } body.touch #mapMin { width: 32px; height: 32px; }
+  body.touch #hud { inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); --edge: 16px; }
+  body.touch #hudPlace { top: 17px; } body.touch #where { font-size: 18px; } body.touch #hudTools { top: 6px; }
+  body.touch #hud .tool { height: 44px; } body.touch #soundSwitch, body.touch #nextStop { display: none !important; }
+  body.touch #mobility { top: 56px; bottom: auto; } body.touch #hud #hudTime button { height: 32px; }
+  body.touch #mapWrap { top: calc(56px + env(safe-area-inset-top)); right: calc(16px + env(safe-area-inset-right)); bottom: auto; }
+  body.touch #miniSlot canvas { width: 168px; height: 140px; }
+  body.touch .iconbtn { width: 40px; height: 40px; } body.touch #mapMin { padding: 12px 14px; }
   body.touch #speedo { left: 50%; bottom: calc(8px + env(safe-area-inset-bottom)); transform: translateX(-50%) scale(0.72); transform-origin: bottom; }
   body.touch #door, body.touch #venuePrompt { bottom: calc(24px + env(safe-area-inset-bottom)); max-width: calc(100vw - 340px); }
   body.touch .g-btn { padding: 12px 16px; } body.touch input { font-size: max(16px, 1em); }
@@ -280,6 +302,8 @@
   .touch-only.how { gap: 0; max-width: 560px; } .how div { display: flex; justify-content: space-between; gap: 20px; padding: 10px 0; border-bottom: 1px solid var(--line); font-weight: 600; } .how div span:last-child { color: var(--dim); text-align: right; }
   @media (orientation: portrait) {
     body.touch #mapWrap { display: none; }                         /* the map is in the menu */
+    body.touch #hudPlace { max-width: calc(100vw - 236px); } body.touch #hudTime { top: 62px; } body.touch #mobility { top: 124px; left: 50%; transform: translateX(-50%); }
+    body.touch #hud::before { height: 210px; }
     body.touch #door, body.touch #venuePrompt { bottom: calc(172px + env(safe-area-inset-bottom)); max-width: calc(100vw - 24px); width: max-content; }
   }
   @media (max-height: 480px) {
@@ -325,52 +349,44 @@
       <div><span>Look around</span><span>Drag mouse</span></div>
       <div><span>Hop, or fly up / down</span><span><kbd>Space</kbd><kbd>Q</kbd></span></div>
       <div><span>Walk / fly</span><span><kbd>F</kbd></span></div>
-      <div><span>Run, or show labels</span><span>Hold <kbd>Shift</kbd></span></div>
+      <div><span>Run, or fly faster</span><span>Hold <kbd>Shift</kbd></span></div>
       <div><span>Menu</span><span><kbd>I</kbd></span></div>
     </div>
     <div id="enterWrap"><button id="enter" class="btn">Enter the campus</button><span class="caps keys-only">or press <kbd>Enter</kbd></span><button class="quiet" id="startSound">Sound on</button></div>
   </div>
 </div>
 
-<div id="hud" class="panel">
-  <div class="hud-row">
-    <button id="menuBtn" class="hud-pill primary" title="Open menu (I)">Menu <span class="key">I</span></button>
-    <div id="mobility" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-      <button id="modeBtn" class="hud-pill" title="Switch Walk / Fly (F)"><span id="travel">Walk</span> <span class="key">F</span></button>
-      <button id="viewBtn" class="hud-pill" title="Switch 1st / 3rd person view (V)">View <span class="key">V</span></button>
-      <button id="summon" class="hud-pill" hidden title="Enter, exit, or summon buggy (B)"><span id="buggyAction">Buggy</span> <span class="key">B</span></button>
-      <button id="styleBtn" class="hud-pill" title="Customize character & ride (P)">Avatar <span class="key">P</span></button>
-      <button id="gamesBtn" class="hud-pill" title="Go to the chess courtyard">Chess</button>
-    </div>
+<div id="hud">
+  <div id="hudPlace">
+    <div id="where">Loading…</div>
+    <button id="nextStop"></button>
+    <div id="playerNotice" role="status"></div>
+    <div id="fps" hidden></div>
   </div>
-  <div class="hud-row">
-    <div id="hudTime" class="hud-seg" aria-label="Time of day">
-      <button data-time="day">Day</button>
-      <button data-time="evening">Golden</button>
-      <button data-time="blue">Blue</button>
-      <button data-time="night">Night</button>
-    </div>
-    <button id="hudQuality" class="hud-pill" title="Cycle graphics quality (G)">Auto</button>
-    <button id="hudLabels" class="hud-pill" title="Cycle labels (L)">Labels</button>
-    <button id="soundSwitch" class="hud-pill" aria-label="Toggle sound">Sound</button>
+  <div id="hudTime" role="group" aria-label="Time of day">
+    <div class="sky" aria-hidden="true"><i></i></div>
+    <button data-time="day">Midday</button>
+    <button data-time="evening">Golden</button>
+    <button data-time="blue">Blue</button>
+    <button data-time="night">Night</button>
   </div>
-  <div id="hudHintRow">
-    <button id="nextStop" style="all:unset;cursor:pointer;color:#fce9c9;font-weight:600;"></button>
-    <span style="display:flex;gap:8px;align-items:center;">
-      <span id="runHint" hidden>Shift Run</span>
-      <span id="viewHint" hidden>V View</span>
-      <span id="brakeHint" hidden>Space Brake</span>
-      <span id="labelHint">Shift Labels</span>
-    </span>
+  <div id="hudTools">
+    <button id="snapBtn" class="tool" data-snapshot title="Save a picture of the view (O)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3.5L9 5.5h6L16.500 8H20a1 1 0 0 1 1 1v9.500a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.500" r="3.500"/></svg><span class="say" role="status">Take snapshot</span></button>
+    <button id="soundSwitch" class="tool" aria-label="Sound" title="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path class="on" d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/><path class="off" d="M16 9.500l5 5M21 9.500l-5 5"/></svg></button>
+    <button id="menuBtn" class="tool" title="Open the menu (I)">Menu</button>
   </div>
-  <div id="playerNotice" role="status"></div>
-  <div id="fps" hidden></div>
+  <div id="mobility">
+    <button id="modeBtn" class="tool" title="Switch between walking and flying (F)"><b class="walk">Walk</b><b class="fly">Fly</b> <span class="key">F</span></button>
+    <button id="viewBtn" class="tool" title="First or third person (V)">View <span class="key">V</span></button>
+    <button id="summon" class="tool" hidden title="Call, or leave, your buggy (B)"><span id="buggyAction">Ride</span> <span class="key">B</span></button>
+    <span id="hints" class="keys-only"><span id="runHint" hidden>Hold Shift to run</span><span id="brakeHint" hidden>Space to brake</span><span id="labelHint">Hold Shift for names</span></span>
+  </div>
 </div>
 
 <div id="speedo" hidden aria-label="Buggy speedometer">
   <svg viewBox="0 0 140 96">
     <path d="M 16 82 A 56 56 0 1 1 124 82" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="8" stroke-linecap="round" />
-    <path id="speedoArc" d="M 16 82 A 56 56 0 1 1 124 82" fill="none" stroke="#38bdf8" stroke-width="8" stroke-linecap="round" stroke-dasharray="220" stroke-dashoffset="220" style="transition:stroke-dashoffset 0.08s linear, stroke 0.15s;" />
+    <path id="speedoArc" d="M 16 82 A 56 56 0 1 1 124 82" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-dasharray="220" stroke-dashoffset="220" style="transition:stroke-dashoffset 0.08s linear, stroke 0.15s;" />
   </svg>
   <div id="speedoCenter">
     <div id="speedoVal">0</div>
@@ -378,12 +394,11 @@
   </div>
   <div id="speedoFoot">
     <span id="speedoGear">N</span>
-    <span>SPACE BRAKE</span>
   </div>
 </div>
 
 <div id="mapWrap" class="panel">
-  <div id="mapBar"><span id="where">Loading…</span><button id="mapMin" class="iconbtn" title="Minimise map">–</button></div>
+  <button id="mapMin"></button>
   <div id="miniSlot"><canvas id="map"></canvas></div>
 </div>
 
@@ -418,7 +433,7 @@
         <div class="note">Click or tap anywhere on the map to go there.</div>
       </div>
     </section>
-    <section class="pane" data-pane="places" data-title="Locations"><h2 class="caps">Jump to</h2><div id="places"></div></section>
+    <section class="pane" data-pane="places" data-title="Locations"><h2 class="caps">Jump to</h2><div id="places"><button id="gamesBtn">Chess courtyard</button></div></section>
     <section class="pane" data-pane="student" data-title="Student">
       <div class="student-layout">
         <div class="studio">
@@ -449,16 +464,17 @@
         <div><span>Move</span><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span></div>
         <div><span>Look around (double-click locks the pointer)</span><span>Drag mouse</span></div>
         <div><span>Hop onto a ledge when walking; fly up / down</span><span><kbd>Space</kbd><kbd>Q</kbd></span></div>
-        <div><span>Run, or fly faster with labels</span><span>Hold <kbd>Shift</kbd></span></div>
+        <div><span>Run, or fly faster</span><span>Hold <kbd>Shift</kbd></span></div>
         <div><span>Switch Fly / Person</span><span><kbd>F</kbd></span></div>
         <div><span>Customize student / change walking view</span><span><kbd>P</kbd><kbd>V</kbd></span></div>
         <div><span>Summon or dismiss buggy in Person mode</span><span><kbd>B</kbd></span></div>
         <div><span>Accelerate / reverse, steer, brake</span><span><kbd>W S</kbd><kbd>A D</kbd><kbd>Space</kbd></span></div>
         <div><span>Midday, golden hour, night</span><span><kbd>T</kbd></span></div>
         <div><span>Graphics quality</span><span><kbd>G</kbd></span></div>
-        <div><span>Labels: hold Shift, always, off</span><span><kbd>L</kbd></span></div>
+        <div><span>Labels: off, hold Shift, always</span><span><kbd>L</kbd></span></div>
         <div><span>Open the menu / open it on the map</span><span><kbd>I</kbd><kbd>M</kbd></span></div>
         <div><span>Previous / next tab</span><span><kbd>Q</kbd><kbd>E</kbd></span></div>
+        <div><span>Take a snapshot (saves a picture)</span><span><kbd>O</kbd></span></div>
         <div><span>Hide the interface</span><span><kbd>H</kbd></span></div>
       </div>
       <div id="stats"></div>

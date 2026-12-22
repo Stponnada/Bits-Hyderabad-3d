@@ -14,7 +14,7 @@ await page.waitForFunction('window.__ready === true || !!document.querySelector(
 if (await page.$('#log .err')) { console.log(errors.join('\n')); await browser.close(); process.exit(1); }
 if (await page.$('#enter')) await page.click('#enter'); await wait(300);
 const deco = () => page.evaluate(() => { let a = 0; window.__scene.traverse((o) => { if (o.userData.chessDeco && o.visible) a++; }); return a; }), decoBefore = await deco();
-await page.click('#gamesBtn'); await page.waitForSelector('#vpPlay', { visible: true }); await page.click('#vpPlay'); await wait(2500);
+await page.evaluate(() => document.querySelector('#gamesBtn').click()); await page.waitForSelector('#vpPlay', { visible: true }); await page.click('#vpPlay'); await wait(2500);
 
 let n = 0; const shot = async () => { if (prefix) await page.screenshot({ path: `${prefix}${n++}.jpg`, type: 'jpeg', quality: 88 }); };
 const status = () => page.$eval('#c3dStatus', (e) => e.textContent);

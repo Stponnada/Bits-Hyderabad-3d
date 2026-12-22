@@ -28,6 +28,7 @@ import { prepareGroundDetail, buildGroundCover, updateGroundCover, adoptLawns } 
 import { loadForestAssets, buildForest, updateForest, forestView, setForestDetail } from './forest.js';
 import { configureForestZones, forestAtmosphereDistance } from './forest-zone.js';
 import { assetLabels } from './labels.js';
+import { askSnapshot, saveSnapshot } from './snapshot.js';
 import { createMenu, settingsPane } from './ui.js';
 import { buildSurroundings } from './surroundings.js';
 import { cullOutside, clampToBarrier, buildBackdrop, updateBackdrop } from './barrier.js';
@@ -614,6 +615,7 @@ addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT' || !menu) return;
   if (games?.inGame) {
     if (e.code === 'Escape') games.exitMatch();
+    if (e.code === 'KeyO' && !e.repeat) askSnapshot();
     return;
   }
   const boot = $('boot');
@@ -639,6 +641,7 @@ addEventListener('keydown', (e) => {
   if (!e.repeat && e.code === 'KeyT') chooseTime(timeKey === 'evening' && wet && dusk < 1 ? 'blue' : { day: 'evening', evening: 'night', night: 'day' }[timeKey]);
   if (e.code === 'KeyL') setPref('labels', { shift: 'always', always: 'off', off: 'shift' }[prefs.labels]);
   if (e.code === 'KeyM') menu.setOpen(true, 'map');
+  if (e.code === 'KeyO' && !e.repeat && !e.metaKey && !e.ctrlKey) askSnapshot();
   if (e.code === 'KeyH') document.body.classList.toggle('noui');
   if (!e.repeat && e.code === 'KeyG') applyQuality({ auto: 'high', high: 'medium', medium: 'low', low: 'auto' }[qKey]);
   if (e.code === 'Space') e.preventDefault();
@@ -649,8 +652,14 @@ let dragging = false;
 
 // UI preferences, remembered per browser
 const PREFS_KEY = 'bits-ui';
-const prefs = { motion: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : 'on', sound: 'on', labels: 'shift', labelDetail: 'all', minimap: 'open', fps: 'off' };
-try { Object.assign(prefs, JSON.parse(localStorage.getItem(PREFS_KEY)) || {}); } catch (e) { /* private mode */ }
+const prefs = { motion: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : 'on', sound: 'on', labels: 'off', labelDetail: 'all', minimap: 'open', fps: 'off' };
+try {
+  const saved = JSON.parse(localStorage.getItem(PREFS_KEY)) || {};
+  // 'shift' used to be the default and was saved along with any other setting: it only counts as a choice since version 2
+  if (!saved.v && saved.labels === 'shift') delete saved.labels;
+  Object.assign(prefs, saved);
+} catch (e) { /* private mode */ }
+prefs.v = 2;
 if (qs.has('labels')) prefs.labels = qs.get('labels');      // e.g. ?labels=always for screenshots
 function setPref(k, v) {
   prefs[k] = v;
@@ -659,13 +668,12 @@ function setPref(k, v) {
 }
 function applyPrefs() {
   $('mapWrap').classList.toggle('min', prefs.minimap === 'min');
-  $('mapMin').textContent = prefs.minimap === 'min' ? '+' : '–';
-  $('mapMin').title = prefs.minimap === 'min' ? 'Show map' : 'Minimise map';
+  $('mapMin').textContent = prefs.minimap === 'min' ? 'Map' : 'Hide';
+  $('mapMin').title = prefs.minimap === 'min' ? 'Show the map' : 'Hide the map';
   sound.setEnabled(prefs.sound === 'on');
-  for (const id of ['startSound','soundSwitch']) {
-    const b = $(id);
-    if (b) { b.textContent = prefs.sound === 'on' ? 'Sound on' : 'Sound off'; b.setAttribute('aria-pressed', prefs.sound === 'on'); }
-  }
+  const said = prefs.sound === 'on' ? 'Sound on' : 'Sound off';
+  $('soundSwitch').title = said; $('soundSwitch').setAttribute('aria-pressed', prefs.sound === 'on');
+  if ($('startSound')) { $('startSound').textContent = said; $('startSound').setAttribute('aria-pressed', prefs.sound === 'on'); }
   $('fps').hidden = prefs.fps !== 'on';
   $('labelHint').hidden = prefs.labels !== 'shift';
   lastHud = 0; syncUI();
@@ -676,11 +684,26 @@ function syncQuickHud() {
   document.querySelectorAll('#hudTime button').forEach((b) => {
     b.classList.toggle('on', b.dataset.time === curTime);
   });
-  const qBtn = $('hudQuality');
-  if (qBtn) qBtn.textContent = qKey === 'auto' ? 'Auto' : QUALITY[qKey]?.label || qKey;
-  const lBtn = $('hudLabels');
-  if (lBtn) lBtn.textContent = prefs.labels === 'always' ? 'Labels: On' : prefs.labels === 'off' || isTouch() ? 'Labels: Off' : 'Labels: Shift';
+  sunDial();
 }
+// The sun over the overlay's horizon: high at midday, half set at golden hour, sinking with `dusk`, a moon at night.
+let dialAt = '';
+function sunDial() {
+  const t = timeKey === 'day' ? 0 : timeKey === 'night' ? 3 : 1 + dusk, at = timeKey + t.toFixed(2);
+  if (at === dialAt) return; dialAt = at;
+  const y = t < 1 ? 9 : t > 2 ? 10 : 20 + 9 * dusk, el = $('hudTime');
+  el.dataset.hour = timeKey;
+  el.style.setProperty('--x', 33 + 66 * t + 'px'); el.style.setProperty('--y', y + 'px');
+  el.style.setProperty('--sun', t < 1 ? '#fff6d6' : `hsl(${34 - 20 * dusk} 100% ${70 - 6 * dusk}%)`);
+}
+// The controls step back while you explore: they fade once the pointer has rested for a while, or is only turning your
+// head, and return as soon as it moves.
+let restAt = 0;
+const wake = (e) => {
+  if (dragging || document.pointerLockElement) return;
+  restAt = performance.now() + (e ? 6000 : 15000); document.body.classList.remove('quiet');
+};
+addEventListener('mousemove', wake); addEventListener('focusin', wake);
 const syncUI = () => { settings?.sync(); syncQuickHud(); };
 const cv = renderer.domElement;
 cv.addEventListener('mousedown', () => { dragging = true; });
@@ -836,7 +859,7 @@ function buildUI(createInteriors) {
     b.onclick = () => { goTo(p); b.blur(); };
     ul.appendChild(b);
   });
-  $('enter').onclick = () => { $('boot').remove(); sound.unlock(); askName(); };
+  $('enter').onclick = () => { $('boot').remove(); sound.unlock(); wake(); askName(); };
   const toggleSound = () => {
     setPref('sound', prefs.sound === 'on' ? 'off' : 'on');
     if (!$('boot')) sound.unlock();
@@ -857,7 +880,6 @@ function buildUI(createInteriors) {
   $('modeBtn').onclick = () => setMode(player.mode === 'fly' ? 'person' : 'fly');
   $('summon').onclick = student.toggleBuggy;
   $('mobility').addEventListener('click', () => document.activeElement?.blur());
-  $('styleBtn').onclick = () => menu.setOpen(true, 'student');
   $('playStudent').onclick = () => { setMode('person'); menu.setOpen(false); };
   // one map canvas: it moves into the Map pane while that pane is open, and back to the corner after
   menu.onChange((open, pane) => {
@@ -872,7 +894,6 @@ function buildUI(createInteriors) {
   for (const b of ul.children) b.addEventListener('click', () => menu.setOpen(false));
   $('menuBtn').onclick = () => menu.setOpen(true);
   $('mapMin').onclick = () => setPref('minimap', prefs.minimap === 'min' ? 'open' : 'min');
-  // Quick top-bar controls for time-of-day, quality, and labels (surfaced from Settings).
   document.querySelectorAll('#hudTime button').forEach((btn) => {
     btn.onclick = () => {
       const v = btn.dataset.time;
@@ -882,14 +903,10 @@ function buildUI(createInteriors) {
       btn.blur();
     };
   });
-  const qBtn = $('hudQuality');
-  if (qBtn) qBtn.onclick = () => { applyQuality({ auto: 'high', high: 'medium', medium: 'low', low: 'auto' }[qKey]); qBtn.blur(); };
-  const lBtn = $('hudLabels');
-  if (lBtn) lBtn.onclick = () => { setPref('labels', { shift: 'always', always: 'off', off: 'shift' }[prefs.labels]); lBtn.blur(); };
   const vBtn = $('viewBtn');
   if (vBtn) vBtn.onclick = () => { student?.toggleView(); vBtn.blur(); };
   settings = settingsPane($('settings'), [
-    { label: 'Labels', hint: 'Hold Shift in Fly mode, or keep them on', options: [['shift', 'Hold Shift'], ['always', 'Always'], ['off', 'Off']], get: () => prefs.labels, set: (v) => setPref('labels', v) },
+    { label: 'Labels', hint: 'Names of places. Hold Shift shows them in Fly mode', options: [['off', 'Off'], ['shift', 'Hold Shift'], ['always', 'Always']], get: () => prefs.labels, set: (v) => setPref('labels', v) },
     { label: 'Label detail', hint: 'Small features (courts, lawns, stairs) appear up close', options: [['all', 'Everything'], ['main', 'Main places only']], get: () => prefs.labelDetail, set: (v) => setPref('labelDetail', v) },
     { label: 'Minimap', options: [['open', 'Shown'], ['min', 'Minimised']], get: () => prefs.minimap, set: (v) => setPref('minimap', v) },
     { label: 'Movement', options: [['fly', 'Fly'], ['person', 'Person']], get: () => player.mode, set: (v) => setMode(v) },
@@ -912,6 +929,7 @@ let lastHud = 0;
 const LABEL_RANGE = { major: 480, minor: 150, detail: 110 };
 function hud(now) {
   if (now - lastHud < 200) return; lastHud = now;
+  sunDial();
   let best = null, bd = 1e9;
   for (const l of named) {
     // small features only count when you're right next to them
@@ -930,7 +948,7 @@ function hud(now) {
   const stop = $('nextStop');
   stop.hidden = !wet;
   stop.dataset.stop = tour[dest];
-  stop.textContent = 'Jump to ' + tour[dest] + ' →';
+  stop.textContent = 'Jump to ' + tour[dest];
   const on = prefs.labels === 'always' || (player.mode === 'fly' && prefs.labels === 'shift' && (keys.has('ShiftLeft') || keys.has('ShiftRight')));
   const overlay = contactShading.overlay;
   overlay.visible = on;
@@ -1062,12 +1080,13 @@ const st = new THREE.Vector3();
 function frame(now) {
   const dt = Math.min(0.05, clock.getDelta());
   touch.update();
+  if (now > restAt && !$('boot')) document.body.classList.add('quiet');
   const indoor = interiors?.frame(dt, now);
   const darkness = timeKey === 'night' ? 1 : timeKey === 'evening' ? .23+.77*dusk : 0;
   if (indoor) {
     sound.update(dt,camera,player,true,wet,darkness,null);
     if (indoor === 'idle') frames = tick = 0;
-    else tuneResolution(now);
+    else { saveSnapshot(renderer.domElement); tuneResolution(now); }
     return;
   }
   if (!games?.inGame) move(dt);
@@ -1107,6 +1126,7 @@ function frame(now) {
   updateForest(camera, now, scene, lighting);
   for (const t of areas.mod('garden').waterTextures) t.offset.y += dt * 0.55;
   contactShading.render();
+  saveSnapshot(renderer.domElement);
   if (!games?.inGame) student.restore();
   drawMap(); hud(now);
 }

@@ -43,7 +43,7 @@ For a walkthrough test with Chrome and the dev server running, use `node tools/m
 | Drag (or double-click to lock the pointer) | Look |
 | Space / Q | Fly up / down |
 | F | Switch between Fly and Person |
-| Shift | Run on foot, or fly faster and show labels |
+| Shift | Run on foot, or fly faster (and show labels, if set to Hold Shift) |
 | P | Choose your character and name. Saved in this browser. |
 | V / Space | Toggle first-person view / hop while walking outdoors |
 | B | Summon and board a buggy in an open space in Person mode, or dismount and dismiss it |
